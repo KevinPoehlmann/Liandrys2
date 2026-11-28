@@ -102,7 +102,7 @@ def patch_champion(old: NewChampion, old_spells: dict[str, LoadedSpell], raw: Ra
 
     champion.changes += [line for lines in notes.values() for line in lines]
     apply_loader_part(champion, new_spells)
-    champion.validated = all(container.validated for _, container in _containers(champion))
+    champion.refresh_validated()
     return PatchedChampion(champion, unvalidated)
 
 

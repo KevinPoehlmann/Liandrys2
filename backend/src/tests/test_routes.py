@@ -7,6 +7,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
+from src.server.models.change import Change
 from src.server.models.champion import Champion
 from src.server.models.image import Image
 from src.server.models.item import Item
@@ -107,7 +108,8 @@ def test_put_rejects_an_invalid_body(monkeypatch, module, prefix, path, model, _
 
 # The types whose PUT already takes only the hand-made part; the others follow. Per type: where a hand-made
 # container is, and who holds the loader's values (an item's effects share the item's).
-PARTS = {summonerspell: (lambda doc: doc.ability, lambda doc: doc.ability),
+PARTS = {champion: (lambda doc: doc.q, lambda doc: doc.q),
+         summonerspell: (lambda doc: doc.ability, lambda doc: doc.ability),
          rune: (lambda doc: doc.passive, lambda doc: doc.passive),
          item: (lambda doc: doc.passives[0], lambda doc: doc)}
 HAND_MADE_CASES = [(*case, *PARTS[case[0]]) for case in CASES if case[0] in PARTS]
@@ -189,6 +191,62 @@ class TestHandMadePut():
 
         assert self.put(module, prefix, model.parse_obj(load(path))).status_code == 404
         saved.assert_not_called()
+
+
+def put_champion(monkeypatch, stored: Champion, body: Champion) -> Champion:
+    saved = saving(monkeypatch, champion, "update_champion")
+    stored_lookup(monkeypatch, "fetch_champion_by_id", stored)
+    patch_lookup(monkeypatch, preview=False)
+    response = request(champion, "champion", "PUT", "/admin/champion/", content=body.json(by_alias=True),
+                       headers={"Content-Type": "application/json"})
+    assert response.status_code == 200
+    return saved.await_args.args[0]
+
+
+class TestChampionPut():
+
+    def test_the_loaders_part_of_an_ability_stays_stored(self, monkeypatch):
+        stored = Champion.parse_obj(load("test_group/champions/riven.json"))
+        body = stored.copy(deep=True)
+        body.q.maxrank, body.q.image.full, body.hp, body.adaptive_type = 9, "stale.png", 1.0, "magic"
+        body.q.assumptions = ["edited"]
+
+        written = put_champion(monkeypatch, stored, body)
+
+        assert (written.q.maxrank, written.q.image, written.hp) == (stored.q.maxrank, stored.q.image, stored.hp)
+        assert written.adaptive_type == stored.adaptive_type
+        assert written.q.assumptions == ["edited"]
+
+    def test_a_known_extra_ability_is_merged(self, monkeypatch):
+        stored = Champion.parse_obj(load("test_group/champions/nidalee.json"))
+        stored.extra_abilities[0].changes = [Change(source="data", text="hotfix")]
+        body = Champion.parse_obj(load("test_group/champions/nidalee.json"))
+        body.extra_abilities[0].values, body.extra_abilities[0].assumptions = {"BaseDamage": "999"}, ["edited"]
+
+        written = put_champion(monkeypatch, stored, body)
+
+        assert written.extra_abilities[0].values == stored.extra_abilities[0].values
+        assert written.extra_abilities[0].changes == [Change(source="data", text="hotfix")]
+        assert written.extra_abilities[0].assumptions == ["edited"]
+
+    def test_a_new_extra_ability_comes_without_the_loaders_data(self, monkeypatch):
+        stored = Champion.parse_obj(load("test_group/champions/nidalee.json"))
+        body = stored.copy(deep=True)
+        new = body.extra_abilities[0].copy(update={"key": "new", "name": "New", "tooltip": "made up"})
+        body.extra_abilities = [*body.extra_abilities[1:], new]
+
+        written = put_champion(monkeypatch, stored, body)
+
+        assert [extra.key for extra in written.extra_abilities] == ["pounce", "swipe", "new"]
+        assert (written.extra_abilities[-1].values, written.extra_abilities[-1].tooltip) == ({}, "")
+        assert (written.extra_abilities[-1].name, written.extra_abilities[-1].rules) == ("New", new.rules)
+
+    def test_an_unvalidated_extra_ability_unvalidates_the_champion(self, monkeypatch):
+        stored = Champion.parse_obj(load("test_group/champions/nidalee.json"))
+        body = stored.copy(deep=True)
+        body.extra_abilities[1].validated = False
+
+        assert not put_champion(monkeypatch, stored, body).validated
 
 
 def test_a_passive_can_be_removed_by_hand(monkeypatch):

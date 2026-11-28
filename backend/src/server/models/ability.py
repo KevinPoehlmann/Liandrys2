@@ -59,12 +59,18 @@ class ChampionAbility(Ability):
     maxrank: int
     image: Image
 
+    LOADER_OWNED: ClassVar[frozenset[str]] = Ability.LOADER_OWNED | {"maxrank", "image"}
+
 
 class ExtraAbility(ChampionAbility):
     """An ability a buff puts on Q/W/E/R (Nidalee's cougar form, later Hwei's subcasts)."""
     key: str  # what Buff.replaces points to, e.g. "takedown"
     rank_from: ActionType  # whose ability points it uses (Nidalee's cougar abilities: R)
     icon: str | None = None  # a key of Champion.icons; the loader points `image` to it every patch
+
+    # The loader sets max ranks only for Q/W/E/R; an extra ability's is entered by hand.
+    HAND_MADE: ClassVar[frozenset[str]] = ChampionAbility.HAND_MADE | {"key", "rank_from", "icon", "maxrank"}
+    LOADER_OWNED: ClassVar[frozenset[str]] = ChampionAbility.LOADER_OWNED - {"maxrank"}
 
 
 class ItemActive(Ability):

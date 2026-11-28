@@ -27,6 +27,8 @@ class Passive(StrictModel):
 class ChampionPassive(Passive):
     image: Image
 
+    LOADER_OWNED: ClassVar[frozenset[str]] = Passive.LOADER_OWNED | {"image"}
+
 
 class ItemPassive(Passive):
     unique: bool = False

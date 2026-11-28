@@ -34,7 +34,7 @@
     <!-- Validation and Save -->
     <div class="flex items-center gap-4">
       <label class="inline-flex items-center gap-2">
-        <input type="checkbox" v-model="champion.validated" />
+        <input type="checkbox" v-model="validated" />
         <span>Validated</span>
       </label>
       <button class="bg-blue-600 text-white px-4 py-2 rounded shadow" @click="showConfirm = true">
@@ -54,7 +54,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import axios from 'axios'
 
@@ -65,6 +65,16 @@ import Passive from './sections/Passive.vue'
 
 const route = useRoute()
 const champion = ref(null)
+
+// The server computes champion.validated from the passive and the abilities, so the checkbox sets those.
+const containers = () => {
+  const { passive, q, w, e, r, extra_abilities = [] } = champion.value
+  return [passive, q, w, e, r, ...extra_abilities]
+}
+const validated = computed({
+  get: () => containers().every(container => container.validated),
+  set: value => containers().forEach(container => { container.validated = value })
+})
 const originalChampion = ref(null)
 const showConfirm = ref(false)
 const changesToConfirm = ref([])

@@ -1,5 +1,7 @@
-from pydantic import BaseModel, Field, validator
 from datetime import datetime
+from typing import ClassVar
+
+from pydantic import BaseModel, Field, validator
 
 from src.server.models.change import Change
 from src.server.models.ability import ChampionAbility, ExtraAbility, ShortChampionAbility
@@ -21,7 +23,7 @@ class NewChampion(BaseModel):
     last_changed: str | None = None  # the old wiki scraper's "last changed"; Module:ChampionData will fill it
 
     range_type: RangeType
-    adaptive_type: AdaptiveType | None = None  # entered by hand until the loader scrapes it (Phase 4)
+    adaptive_type: AdaptiveType | None = None  # None only in documents loaded before the loader read it
     resource_type: ResourceType
     hp: float
     hp_per_lvl: float
@@ -60,6 +62,24 @@ class NewChampion(BaseModel):
     image: Image
     splash: Image | None = None  # loader-owned: the base skin's splash art, a background for the champion's page
     icons: dict[str, Image] = {}  # loader-owned: every icon of the champion's spells, for stages and extra abilities
+
+    # Extra abilities are matched by `key`, so the editor can add or remove one without undoing the loader's part.
+    HAND_MADE: ClassVar[frozenset[str]] = frozenset()
+    NESTED: ClassVar[frozenset[str]] = frozenset({"passive", "q", "w", "e", "r"})
+    NESTED_BY_KEY: ClassVar[dict[str, str]] = {"extra_abilities": "key"}
+    LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({
+        "key", "name", "champion_id", "patch", "last_changed", "range_type", "adaptive_type", "resource_type", "hp", "hp_per_lvl", "ad",
+        "ad_per_lvl", "mana", "mana_per_lvl", "movementspeed", "armor", "armor_per_lvl", "mr", "mr_per_lvl",
+        "attackrange", "hp_regen", "hp_regen_per_lvl", "mana_regen", "mana_regen_per_lvl", "attackspeed",
+        "attackspeed_ratio", "attackspeed_per_lvl", "crit_damage", "attack_windup", "windup_modifier", "missile_speed",
+        "validated", "changes", "image", "splash", "icons"})
+
+    @property
+    def containers(self) -> list[ChampionAbility | ChampionPassive]:
+        return [self.passive, self.q, self.w, self.e, self.r, *self.extra_abilities]
+
+    def refresh_validated(self) -> None:
+        self.validated = all(container.validated for container in self.containers)
 
 
 class Champion(NewChampion):
