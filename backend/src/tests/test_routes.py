@@ -12,7 +12,8 @@ from src.server.models.champion import Champion
 from src.server.models.image import Image
 from src.server.models.item import Item
 from src.server.models.patch import Patch, RuneTree
-from src.server.models.rule import Input
+from src.server.models.enums import Stat
+from src.server.models.rule import Input, StatModifier
 from src.server.models.rune import Rune
 from src.server.models.summonerspell import Summonerspell
 from src.server.routes import champion, item, rune, summonerspell
@@ -146,7 +147,8 @@ class TestHandMadePut():
         assert container(written).assumptions == ["edited by hand"]
         assert values_owner(written).values == values_owner(stored).values
         assert written.patch == stored.patch
-        assert model.parse_obj(response.json()) == written
+        assert model.parse_obj(response.json()["document"]) == written
+        assert response.json()["warnings"] == []
 
     def test_validated_is_computed_from_the_container(self, monkeypatch, module, prefix, path, model, fetch, update,
                                                       container, values_owner):
@@ -211,6 +213,35 @@ class TestHandMadePut():
         assert "bonus_ad" in response.json()["detail"] and "pyromania_start" not in response.json()["detail"]
         saved.assert_not_called()
 
+    def test_a_change_the_simulation_cant_run_is_rejected(self, monkeypatch, module, prefix, path, model, fetch, update,
+                                                          container, values_owner):
+        stored = model.parse_obj(load(path))
+        body = stored.copy(deep=True)
+        container(body).stats = [StatModifier(stat=Stat.AD, formula="NoSuchValue")]
+        saved = saving(monkeypatch, module, update)
+        stored_lookup(monkeypatch, fetch, stored)
+        patch_lookup(monkeypatch, preview=False)
+
+        response = self.put(module, prefix, body)
+
+        assert response.status_code == 422
+        assert "NoSuchValue" in response.json()["detail"]
+        saved.assert_not_called()
+
+    def test_a_failure_the_stored_document_had_already_is_only_a_warning(self, monkeypatch, module, prefix, path, model,
+                                                                         fetch, update, container, values_owner):
+        stored = model.parse_obj(load(path))
+        container(stored).stats = [StatModifier(stat=Stat.AD, formula="NoSuchValue")]
+        body = edited(stored, container, values_owner)
+        saving(monkeypatch, module, update)
+        stored_lookup(monkeypatch, fetch, stored)
+        patch_lookup(monkeypatch, preview=False)
+
+        response = self.put(module, prefix, body)
+
+        assert response.status_code == 200
+        assert "NoSuchValue" in response.json()["warnings"][0]
+
     def test_an_unknown_id_is_a_404(self, monkeypatch, module, prefix, path, model, fetch, update,
                                     container, values_owner):
         saved = saving(monkeypatch, module, update)
@@ -259,14 +290,31 @@ class TestChampionPut():
     def test_a_new_extra_ability_comes_without_the_loaders_data(self, monkeypatch):
         stored = Champion.parse_obj(load("test_group/champions/nidalee.json"))
         body = stored.copy(deep=True)
-        new = body.extra_abilities[0].copy(update={"key": "new", "name": "New", "tooltip": "made up"})
-        body.extra_abilities = [*body.extra_abilities[1:], new]
+        # A draft without stages: the simulation can't run it yet, its formulas would miss the loader's values.
+        new = body.extra_abilities[0].copy(update={"key": "new", "name": "New", "tooltip": "made up", "stages": [],
+                                                   "buffs": [], "assumptions": ["drafted"]})
+        body.extra_abilities = [*body.extra_abilities, new]
 
         written = put_champion(monkeypatch, stored, body)
 
-        assert [extra.key for extra in written.extra_abilities] == ["pounce", "swipe", "new"]
+        assert [extra.key for extra in written.extra_abilities] == ["takedown", "pounce", "swipe", "new"]
         assert (written.extra_abilities[-1].values, written.extra_abilities[-1].tooltip) == ({}, "")
-        assert (written.extra_abilities[-1].name, written.extra_abilities[-1].rules) == ("New", new.rules)
+        assert (written.extra_abilities[-1].name, written.extra_abilities[-1].assumptions) == ("New", ["drafted"])
+
+    def test_removing_an_extra_ability_a_buff_puts_on_a_key_is_rejected(self, monkeypatch):
+        stored = Champion.parse_obj(load("test_group/champions/nidalee.json"))
+        body = stored.copy(deep=True)
+        body.extra_abilities = body.extra_abilities[1:]
+        saved = saving(monkeypatch, champion, "update_champion")
+        stored_lookup(monkeypatch, "fetch_champion_by_id", stored)
+        patch_lookup(monkeypatch, preview=False)
+
+        response = request(champion, "champion", "PUT", "/admin/champion/", content=body.json(by_alias=True),
+                           headers={"Content-Type": "application/json"})
+
+        assert response.status_code == 422
+        assert "'takedown'" in response.json()["detail"]
+        saved.assert_not_called()
 
     def test_an_unvalidated_extra_ability_unvalidates_the_champion(self, monkeypatch):
         stored = Champion.parse_obj(load("test_group/champions/nidalee.json"))

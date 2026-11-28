@@ -10,6 +10,7 @@ from src.server.database import (
 from src.server.models.item import ShortItem, Item
 from src.server.models.enums import ItemClass, Map
 
+from src.server.models.saved import Saved
 from src.server.routes.helpers import get_required_item, save_hand_made
 
 
@@ -48,5 +49,5 @@ async def get_item(item_id: str) -> Item:
 
 
 @admin.put("/")
-async def put_item(item: Item) -> Item:
+async def put_item(item: Item) -> Saved[Item]:
     return await save_hand_made(await get_required_item(item.id), item, update_item)

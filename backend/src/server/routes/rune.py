@@ -11,6 +11,7 @@ from src.server.database import (
 from src.server.models.patch import RuneTree
 from src.server.models.rune import ShortRune, Rune
 
+from src.server.models.saved import Saved
 from src.server.routes.helpers import get_required_rune, save_hand_made
 
 router = APIRouter()
@@ -40,7 +41,7 @@ async def get_rune(rune_id: str) -> Rune:
 
 
 @admin.put("/")
-async def put_rune(rune: Rune) -> Rune:
+async def put_rune(rune: Rune) -> Saved[Rune]:
     stored = await get_required_rune(rune.id)
     if stored.is_shard:
         raise HTTPException(status_code=409, detail=f"{stored.name} is a stat shard and built by the loader; "

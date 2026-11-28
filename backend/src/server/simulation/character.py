@@ -96,9 +96,12 @@ def soft_cap_movespeed(speed: float) -> float:
 
 class Character():
     is_champion: bool = True
+    require_validated: bool = True
     def __init__(self, champion: Champion, lvl: int, rank: Rank ,items: list[Item], scenario: dict[str, float] | None = None,
-                 summonerspells: list[Summonerspell] | None = None, runes: list[Rune] | None = None) -> None:
+                 summonerspells: list[Summonerspell] | None = None, runes: list[Rune] | None = None,
+                 require_validated: bool = True) -> None:
         self.champion: Champion = champion
+        self.require_validated = require_validated  # False: the data checks cast drafts, before a human validates them
         self.name: str = champion.name
         self.passive: Passive = champion.passive
         ability_dict = {
@@ -149,11 +152,7 @@ class Character():
             pet.name: (pet, slot) for slot, (ability, _) in self.ability_dict.items() for pet in ability.pets
         }
         self.buff_definitions: dict[str, tuple[BuffDefinition, ActionType]] = self._collect_buff_definitions()
-        # The key an extra ability sits on (Takedown on Q), for its origin.
-        self.extra_homes: dict[ActionType, ActionType] = {
-            self.extra_slots[key]: slot
-            for definition, _ in self.buff_definitions.values() for slot, key in definition.replaces.items()
-        }
+        self.extra_homes: dict[ActionType, ActionType] = self._extra_homes()
         self.active_buffs: dict[str, BuffInstance] = {}
         self.pending_cooldowns: dict[str, tuple[ActionType, int]] = {}
         self.locked_until: int = 0
@@ -219,6 +218,17 @@ class Character():
                 definitions[buff.name] = (buff, slot)
         return definitions
 
+
+    def _extra_homes(self) -> dict[ActionType, ActionType]:
+        """The key an extra ability sits on (Takedown on Q), for its origin."""
+        homes = {}
+        for name, (definition, _) in self.buff_definitions.items():
+            for slot, key in definition.replaces.items():
+                if key not in self.extra_slots:
+                    raise DataError(f"Buff '{name}' puts the extra ability '{key}' on {slot.value.upper()}, "
+                                    f"but {self.name} has none with that key")
+                homes[self.extra_slots[key]] = slot
+        return homes
 
     def _scenario(self, given: dict[str, float]) -> dict[str, float]:
         inputs = {declared.name: declared for declared in self._declared_inputs()}
@@ -981,7 +991,7 @@ class Character():
 
     def _do_ability(self, action: Action, tick: int, target: "Character | None") -> ActionEffect:
         ability = self.ability_dict[action.action_type][0]
-        if not ability.validated or not ability.stages:
+        if not ability.stages or (self.require_validated and not ability.validated):
             raise NotEnteredError(f"{self.name} {action.action_type.value.upper()} is not entered yet")
         return self._cast_stage(action, ability, tick, target)
 

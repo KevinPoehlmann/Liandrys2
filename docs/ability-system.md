@@ -208,7 +208,7 @@ The formula namespace is built by the simulation and is separate from the `Stat`
 
 **Scenario inputs** are things the simulation can't know and the user ticks or enters: `terrain` (1 = there is a wall behind the target, Vayne E), starting stacks (Veigar Q kills). They are plain variables in the namespace, read before stats, buffs and named values, so the admin PUT rejects names that would hide one (`formula.is_reserved`: `level`, `ap`, `q`, `damage`, `floor`, `target_…`, `tag_…`, …). Tests set them directly; the UI comes in Phase 5.
 
-Implemented in `simulation/formula.py`. `bonus_<stat>` is total minus base, so buffs count as bonus too. `stacks_<buff>` and `elapsed_<buff>` of an inactive buff are 0 (a buff without duration has `elapsed_` 0 too; typos in buff names are a job for the Phase 4 data checks). `current_mana` and `bonus_attackspeed` wait until a champion needs them. `eval` runs with empty builtins plus `min`, `max`, `floor`, `by_rank`, `by_level`.
+Implemented in `simulation/formula.py`. `bonus_<stat>` is total minus base, so buffs count as bonus too. `stacks_<buff>` and `elapsed_<buff>` of an inactive buff are 0 (a buff without duration has `elapsed_` 0 too; the admin PUT's data checks warn about buff names nobody defines). `current_mana` and `bonus_attackspeed` wait until a champion needs them. `eval` runs with empty builtins plus `min`, `max`, `floor`, `by_rank`, `by_level`.
 
 All formulas are evaluated by the source (the champion that owns the rule or buff).
 

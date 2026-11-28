@@ -1,0 +1,267 @@
+"""The admin PUT's data checks: every entered container runs once in a mini simulation, plus static warnings."""
+import re
+from collections import defaultdict
+from dataclasses import dataclass, field
+from typing import Callable, Iterator
+
+from pydantic import BaseModel
+
+from src.server.models.ability import Ability, ChampionAbility
+from src.server.models.champion import NewChampion
+from src.server.models.enums import (ActionType, Actor, AdaptiveType, DamageSubType, RangeType, ResourceType,
+                                     RuleActionType, Target)
+from src.server.models.image import Image
+from src.server.models.item import NewItem
+from src.server.models.passive import ChampionPassive, Passive
+from src.server.models.request import Action, Rank
+from src.server.models.rule import DamageAction, DamageProps, Rule, Stage
+from src.server.models.rune import NewRune
+from src.server.models.summonerspell import NewSummonerspell
+from src.server.simulation.character import EXTRA_SLOTS, ITEM_SLOTS, SUMMONER_SLOTS, Character
+from src.server.simulation.exceptions import located
+from src.server.simulation.formula import (COOLDOWN_MULTIPLIER, ELAPSED_PREFIX, MAX_LEVEL, OWNER_PREFIX, STACKS_PREFIX,
+                                           TARGET_PREFIX)
+from src.server.simulation.simulation import Simulation
+
+
+Container = Ability | Passive
+NAME = re.compile(r"(?:\b([a-z]\w*)\.)?\b([A-Za-z_]\w*)")
+NOT_FORMULAS = {"assumptions", "description"}
+SETUP = "setup"  # building the characters and the start of the fight, before any action
+
+
+@dataclass
+class Run:
+    where: str  # "rank 3, outcome 'hit'"
+    caster: Callable[[], Character]
+    combo: list[Action]
+
+
+@dataclass
+class CheckResult:
+    errors: list[str] = field(default_factory=list)  # new failures: the save is rejected
+    warnings: list[str] = field(default_factory=list)
+
+
+def check(stored: BaseModel, merged: BaseModel) -> CheckResult:
+    """Failures the save brings in are errors; failures the stored document had already are only warnings, so an
+    ability a patch broke doesn't block saving another one."""
+    failures = dry_run(merged)
+    failed_before = dry_run(stored, only=set(failures)) if failures else {}
+    new = {label: error for label, error in failures.items() if label not in failed_before}
+    old = {label: error for label, error in failures.items() if label in failed_before}
+    warnings = [f"Fails already before this save: {line}" for line in _grouped(old)] + static_warnings(merged)
+    return CheckResult(errors=_grouped(new), warnings=warnings)
+
+
+def _grouped(failures: dict[str, str]) -> list[str]:
+    # A broken passive or buff fails every container's run with the same message.
+    labels = defaultdict(list)
+    for label, error in failures.items():
+        labels[error].append(label)
+    return [f"{', '.join(names)}: {error}" for error, names in labels.items()]
+
+
+def dry_run(document: BaseModel, only: set[str] | None = None) -> dict[str, str]:
+    """Container label -> the first error of its runs."""
+    failures = {}
+    for label, runs in _runs(document):
+        if only is not None and label not in only and label != SETUP:
+            continue
+        for run in runs:
+            error = _failure(run)
+            if error:
+                failures[label] = f"{run.where + ': ' if run.where else ''}{error}"
+                break
+        if SETUP in failures:  # every other run would fail the same way
+            break
+    return failures
+
+
+def _failure(run: Run) -> str | None:
+    try:
+        Simulation(run.caster(), _dummy_character()).do_combo(run.combo)
+    except Exception as error:
+        return str(located(error))
+    return None
+
+
+def _runs(document: BaseModel) -> Iterator[tuple[str, list[Run]]]:
+    if isinstance(document, NewChampion):
+        yield from _champion_runs(document)
+    elif isinstance(document, NewItem):
+        active = [(document.active, ITEM_SLOTS[0])] if document.active else []
+        yield from _equipment_runs(document.name, active, document.containers,
+                                   lambda: _dummy_character(items=[document]))
+    elif isinstance(document, NewRune):
+        yield from _equipment_runs(document.name, [], document.containers, lambda: _dummy_character(runes=[document]))
+    elif isinstance(document, NewSummonerspell):
+        yield from _equipment_runs(document.name, [(document.ability, SUMMONER_SLOTS[0])], [],
+                                   lambda: _dummy_character(summonerspells=[document]))
+    else:
+        raise TypeError(f"No data checks for {type(document).__name__}")
+
+
+def _champion_runs(champion: NewChampion) -> Iterator[tuple[str, list[Run]]]:
+    max_ranks = Rank(q=champion.q.maxrank, w=champion.w.maxrank, e=champion.e.maxrank, r=champion.r.maxrank)
+
+    def caster(ranks: Rank) -> Callable[[], Character]:
+        return lambda: Character(champion, MAX_LEVEL, ranks, [], require_validated=False)
+
+    yield SETUP, [Run("", caster(max_ranks), [])]
+    if _is_entered(champion.passive):
+        yield "passive", [Run("", caster(max_ranks), _attacks(3))]
+    slots = [(slot, getattr(champion, slot.value), slot) for slot in (ActionType.Q, ActionType.W, ActionType.E, ActionType.R)]
+    slots += [(slot, extra, extra.rank_from) for slot, extra in zip(EXTRA_SLOTS, champion.extra_abilities)]
+    for slot, ability, rank_slot in slots:
+        if not _is_entered(ability):
+            continue
+        # The other slots stay at their max rank, so references like `q.TumbleCDReduction` have a rank.
+        ranks = range(1, min(ability.maxrank, getattr(max_ranks, rank_slot.value)) + 1)
+        runs = [Run(f"rank {rank}{', ' + where if where else ''}", caster(max_ranks.copy(update={rank_slot.value: rank})),
+                    combo + _attacks(2))
+                for rank in ranks for where, combo in _cast_combos(ability, slot)]
+        yield ability.key if slot in EXTRA_SLOTS else slot.value.upper(), runs
+
+
+def _equipment_runs(name: str, actives: list[tuple[Ability, ActionType]], passives: list[Container],
+                    caster: Callable[[], Character]) -> Iterator[tuple[str, list[Run]]]:
+    # The dummy's own Q comes first, so "after an ability cast" rules (Spellblade) run too.
+    tail = [_action(ActionType.Q)] + _attacks(3)
+    yield SETUP, [Run("", caster, [])]
+    runs = [Run(where, caster, combo + tail) for ability, slot in actives if _is_entered(ability)
+            for where, combo in _cast_combos(ability, slot)]
+    if any(_is_entered(passive) for passive in passives):
+        runs.append(Run("", caster, tail))
+    if runs:
+        yield name, runs
+
+
+def _cast_combos(ability: Ability, slot: ActionType) -> list[tuple[str, list[Action]]]:
+    """One combo per outcome: every stage once, each with its n-th outcome (or its first, if it has fewer)."""
+    count = max([len(stage.outcomes) for stage in ability.stages] + [1])
+    combos = []
+    for n in range(count):
+        outcomes = [stage.outcomes[n] if n < len(stage.outcomes) else None for stage in ability.stages]
+        where = f"outcome '{'/'.join(outcome for outcome in outcomes if outcome)}'" if count > 1 else ""
+        combos.append((where, [_action(slot, outcome) for outcome in outcomes]))
+    return combos
+
+
+def _is_entered(container: Container) -> bool:
+    if isinstance(container, Ability):
+        return bool(container.stages)
+    return bool(container.rules or container.stats or container.buffs)
+
+
+def _action(slot: ActionType, outcome: str | None = None) -> Action:
+    return Action(actor=Actor.BLUE, target=Actor.RED, action_type=slot, outcome=outcome)
+
+
+def _attacks(count: int) -> list[Action]:
+    return [_action(ActionType.BA) for _ in range(count)]
+
+
+def _dummy_character(**equipment) -> Character:
+    return Character(_dummy_champion(), MAX_LEVEL, Rank(q=5, w=5, e=5, r=3), equipment.pop("items", []),
+                     require_validated=False, **equipment)
+
+
+def _dummy_champion() -> NewChampion:
+    """An average melee champion with a plain damaging Q: the target of every check and the carrier of equipment."""
+    image = Image(full="", group="")
+    strike = DamageAction(type_=RuleActionType.DAMAGE, props=DamageProps(target=Target.TARGET, amount="10"))
+    q = ChampionAbility(name="Dummy Strike", maxrank=5, image=image, validated=True,
+                        stages=[Stage(rules=[Rule(actions=[strike])])])
+    return NewChampion(
+        key="dummy", name="Dummy", champion_id="Dummy", patch="", range_type=RangeType.MELEE,
+        adaptive_type=AdaptiveType.PHYSICAL, resource_type=ResourceType.MANA,
+        hp=650, hp_per_lvl=105, ad=60, ad_per_lvl=3.5, mana=400, mana_per_lvl=25, movementspeed=340,
+        armor=32, armor_per_lvl=4.5, mr=32, mr_per_lvl=2, attackrange=125, hp_regen=1.6, hp_regen_per_lvl=0.1,
+        mana_regen=1.6, mana_regen_per_lvl=0.1, attackspeed=0.625, attackspeed_ratio=0.625, attackspeed_per_lvl=0.03,
+        attack_windup=0.2, windup_modifier=1, missile_speed=0,
+        passive=ChampionPassive(name="", image=image), q=q,
+        w=ChampionAbility(name="", maxrank=5, image=image), e=ChampionAbility(name="", maxrank=5, image=image),
+        r=ChampionAbility(name="", maxrank=3, image=image), image=image)
+
+
+def static_warnings(document: BaseModel) -> list[str]:
+    containers = list(_labeled_containers(document))
+    slot_values = _slot_values(document)
+    known_buffs = {buff.name for _, container, _ in containers for buff in _buffs(container)}
+    warnings = []
+    for label, container, values in containers:
+        if isinstance(container, Ability) and _uses_cooldown_multiplier(container.cooldown, values, slot_values, set()):
+            warnings.append(f"{label}: the cooldown uses {COOLDOWN_MULTIPLIER} (directly or through a named value), "
+                            "but the simulation applies ability haste to the cooldown again")
+        unknown = sorted(_buff_references(container) - known_buffs)
+        if unknown:
+            warnings.append(f"{label}: formulas read buffs nobody here defines (0 then, a typo?): {', '.join(unknown)}")
+    return warnings
+
+
+def _labeled_containers(document: BaseModel) -> Iterator[tuple[str, Container, dict[str, str]]]:
+    if isinstance(document, NewChampion):
+        yield "passive", document.passive, document.passive.values
+        for slot in ("q", "w", "e", "r"):
+            ability = getattr(document, slot)
+            yield slot.upper(), ability, ability.values
+        for extra in document.extra_abilities:
+            yield extra.key, extra, extra.values
+    elif isinstance(document, NewItem):
+        # An item's active and passives share the item's values.
+        for container in document.containers:
+            yield f"{document.name} {container.name}", container, document.values | container.values
+    else:
+        for container in document.containers:
+            yield document.name, container, container.values
+
+
+def _slot_values(document: BaseModel) -> dict[str, dict[str, str]]:
+    if not isinstance(document, NewChampion):
+        return {}
+    return {slot: getattr(document, slot).values for slot in ("q", "w", "e", "r")}
+
+
+def _uses_cooldown_multiplier(formula: str, values: dict[str, str], slot_values: dict[str, dict[str, str]],
+                              seen: set[str]) -> bool:
+    for slot, name in NAME.findall(formula):
+        if not slot and name == COOLDOWN_MULTIPLIER:
+            return True
+        own = slot_values.get(slot, {}) if slot else values
+        key = f"{slot}.{name}"
+        if name in own and key not in seen:
+            seen.add(key)
+            if _uses_cooldown_multiplier(own[name], own, slot_values, seen):
+                return True
+    return False
+
+
+def _buffs(container: Container) -> Iterator:
+    yield from container.buffs
+    for pet in getattr(container, "pets", []):
+        yield from pet.passive.buffs
+
+
+def _buff_references(container: Container) -> set[str]:
+    hand_made = container.dict(include=container.HAND_MADE - NOT_FORMULAS)
+    names = set()
+    for text in _strings(hand_made):
+        for _, name in NAME.findall(text):
+            name = name.removeprefix(TARGET_PREFIX).removeprefix(OWNER_PREFIX)
+            for prefix in (STACKS_PREFIX, ELAPSED_PREFIX):
+                if name.startswith(prefix):
+                    names.add(name.removeprefix(prefix))
+    return names
+
+
+def _strings(value) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, inner in value.items():
+            if key not in NOT_FORMULAS:
+                yield from _strings(inner)
+    elif isinstance(value, list):
+        for inner in value:
+            yield from _strings(inner)

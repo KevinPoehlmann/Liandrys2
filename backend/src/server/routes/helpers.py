@@ -9,7 +9,9 @@ from src.server.models.champion import Champion
 from src.server.models.item import Item
 from src.server.models.ownership import Model, with_hand_made
 from src.server.models.rune import Rune
+from src.server.models.saved import Saved
 from src.server.models.summonerspell import Summonerspell
+from src.server.simulation.data_checks import check
 from src.server.simulation.formula import is_reserved
 
 
@@ -35,16 +37,19 @@ def reject_reserved_inputs(document: Model) -> None:
                                                     + ", ".join(clashes))
 
 
-async def save_hand_made(stored: Model, sent: Model, update: Callable[[Model], Awaitable]) -> Model:
+async def save_hand_made(stored: Model, sent: Model, update: Callable[[Model], Awaitable]) -> Saved[Model]:
     """Saves the request's hand-made part onto the stored document; the stored patch decides about the preview."""
     reject_while_loading()
     await reject_preview(stored.patch)
     merged = with_hand_made(stored, sent)
     reject_reserved_inputs(merged)
+    found = check(stored, merged)
+    if found.errors:
+        raise HTTPException(status_code=422, detail="The simulation fails with this data: " + " | ".join(found.errors))
     merged.refresh_validated()
     if (await update(merged)).matched_count == 0:  # deleted since it was read
         raise HTTPException(status_code=404, detail=f"Not found anymore: {stored.id}")
-    return merged
+    return Saved(document=merged, warnings=found.warnings)
 
 
 async def get_required_champion(id_: str) -> Champion:

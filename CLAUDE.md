@@ -26,6 +26,7 @@ backend/            FastAPI, one codebase, two apps
     routes/         every module exposes `router` (read) and `admin` (write)
     simulation/     simulation.py (tick queue) + character.py (stats, formulas, applying effects) + pet.py (summoned units)
                     + events.py (queue events) + components.py (QueueComponent, Processed…Properties)
+                    + data_checks.py (the admin PUT's dry run and warnings)
   src/tests/        pytest; static CDragon/wiki JSON and wikitext fixtures in tests/static
   src/conftest.py   shared fixtures
 frontend/app/       user UI (Vue 3 + Vite + Tailwind + chart.js) :5173 -> proxies to :5000
