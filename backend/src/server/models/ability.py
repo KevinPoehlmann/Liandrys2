@@ -1,3 +1,5 @@
+from typing import ClassVar
+
 from pydantic import BaseModel
 
 from src.server.models.change import Change
@@ -42,6 +44,14 @@ class Ability(StrictModel):
     changes: list[Change] = []
     validated: bool = False
 
+    # Every field is in exactly one set (tests/test_ownership.py): the admin PUT takes only HAND_MADE from the request.
+    # cost, cooldown, ... start with the loader's defaults (initial_structure), but are hand-owned afterwards.
+    HAND_MADE: ClassVar[frozenset[str]] = frozenset({
+        "cost", "cost_resource", "cooldown", "cast_time", "recharge", "charges", "cooldown_starts_after",
+        "cooldown_starts_on_cast", "usable_during_cc", "counts_as_cast", "stages", "rules", "stats", "buffs", "inputs",
+        "pets", "assumptions", "validated"})
+    NESTED: ClassVar[frozenset[str]] = frozenset()
+    LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({"name", "values", "tooltip", "dash_hint", "raw_stats", "changes"})
 
 
 

@@ -1,3 +1,5 @@
+from typing import ClassVar
+
 from src.server.models.change import Change
 from src.server.models.image import Image
 from src.server.models.rule import Buff, Input, Rule, StatModifier, StrictModel
@@ -16,6 +18,10 @@ class Passive(StrictModel):
     changes: list[Change] = []
     validated: bool = False
 
+    # Every field is in exactly one set (tests/test_ownership.py): the admin PUT takes only HAND_MADE from the request.
+    HAND_MADE: ClassVar[frozenset[str]] = frozenset({"rules", "stats", "buffs", "inputs", "assumptions", "validated"})
+    NESTED: ClassVar[frozenset[str]] = frozenset()
+    LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({"name", "values", "tooltip", "raw_stats", "changes"})
 
 
 class ChampionPassive(Passive):

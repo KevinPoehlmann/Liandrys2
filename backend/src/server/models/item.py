@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import ClassVar
 
 from pydantic import BaseModel, Field, root_validator
 
@@ -21,7 +22,7 @@ class NewItem(BaseModel):
     into: list[str]
     from_: list[str]
     class_: ItemClass = ItemClass.NONE
-    validated: bool = True
+    validated: bool = True  # computed from the active and passives, stored for the lists
     stats: dict[Stat, float] = {}
     masterwork: dict[Stat, float] = {}
 
@@ -37,9 +38,23 @@ class NewItem(BaseModel):
 
     image: Image
 
+    # The loader creates the active and the passives once (from Module:ItemData) and then only adds new ones; what is
+    # in them is hand-made, their values live on the item. So both are taken whole, which also lets the editor add or
+    # remove a passive the wiki lacks or dropped.
+    HAND_MADE: ClassVar[frozenset[str]] = frozenset({"active", "passives"})
+    NESTED: ClassVar[frozenset[str]] = frozenset()
+    LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({
+        "item_id", "name", "patch", "gold", "into", "from_", "class_", "validated", "stats", "masterwork",
+        "limitations", "requirements", "maps", "values", "tooltip", "changes", "image"})
 
-    
-    
+    @property
+    def containers(self) -> list[ItemActive | ItemPassive]:
+        return [*([self.active] if self.active else []), *self.passives]
+
+    def refresh_validated(self) -> None:
+        # An item with only stats has nothing to enter by hand.
+        self.validated = all(container.validated for container in self.containers)
+
 class Item(NewItem):
     id: PydanticObjectId = Field(..., alias="_id")
 

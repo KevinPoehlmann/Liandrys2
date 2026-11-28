@@ -97,10 +97,10 @@ def patch_summonerspell(old: NewSummonerspell, old_spell: LoadedSpell, raw: RawS
         reasons.append("named in the patch notes only")
     summonerspell.changes = data_changes(diff.lines) + notes
     apply_loader_part(summonerspell, new_spell)
-    if not (summonerspell.validated and reasons):
-        return PatchedSummonerspell(summonerspell)
-    summonerspell.validated = False
-    return PatchedSummonerspell(summonerspell, reasons)
+    unvalidated = reasons if ability.validated else []
+    ability.validated = ability.validated and not reasons
+    summonerspell.refresh_validated()
+    return PatchedSummonerspell(summonerspell, unvalidated)
 
 
 def spell_from_document(summonerspell: NewSummonerspell) -> LoadedSpell:

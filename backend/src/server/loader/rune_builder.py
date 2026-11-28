@@ -15,11 +15,11 @@ from src.server.models.image import Image
 from src.server.models.json_validation import RuneTreeJson
 from src.server.models.passive import Passive
 from src.server.models.rule import StatModifier
-from src.server.models.rune import NewRune, RawRune
+from src.server.models.rune import SHARD_TREE_ID, NewRune, RawRune
 
 
 SLOT = "rune"  # bare names in a rune's formulas belong to the rune
-SHARD_TREE, SHARD_TREE_ID = "Stat Shard", 0
+SHARD_TREE = "Stat Shard"
 SHARD_ROWS = ("offensive", "flex", "defensive")  # the end of a PerkSlot's mSlotLabelKey, in the client's order
 # What a shard's numbers mean, by its perk name; CDragon only has the numbers. Percentages are fractions like ours.
 SHARD_STATS = {
@@ -96,7 +96,8 @@ def build_rune(raw: RawRune, entry: RuneEntry) -> NewRune:
                    image=Image(full=entry.image, group="rune"))
     apply_loader_part(rune, raw, entry, loaded_rune(raw))
     # A shard is only its stats, which the loader builds; nothing to enter by hand.
-    rune.validated = entry.is_shard and bool(rune.passive.stats)
+    rune.passive.validated = entry.is_shard and bool(rune.passive.stats)
+    rune.refresh_validated()
     return rune
 
 
@@ -161,10 +162,11 @@ def patch_rune(old: NewRune, old_rune: LoadedSpell, raw: RawRune, entry: RuneEnt
     if notes and not lines:
         reasons.append("named in the patch notes only")
     rune.changes = data_changes(lines) + notes
-    if not (rune.validated and reasons):
-        return PatchedRune(rune)
-    rune.validated = False
-    return PatchedRune(rune, reasons)
+    passive = rune.passive
+    unvalidated = reasons if passive.validated else []
+    passive.validated = passive.validated and not reasons
+    rune.refresh_validated()
+    return PatchedRune(rune, unvalidated)
 
 
 def _position_lines(rune: NewRune, entry: RuneEntry) -> list[str]:

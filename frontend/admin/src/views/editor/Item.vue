@@ -82,7 +82,7 @@
     <!-- Validation and Save -->
     <div class="flex items-center gap-4">
       <label class="inline-flex items-center gap-2">
-        <input type="checkbox" v-model="item.validated" />
+        <input type="checkbox" v-model="validated" />
         <span>Validated</span>
       </label>
       <button class="bg-blue-600 text-white px-4 py-2 rounded shadow" @click="showConfirm = true">
@@ -102,7 +102,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import axios from 'axios'
 import ModalConfirm from './sections/ModalConfirm.vue'
@@ -114,6 +114,13 @@ import { formatEnumLabel } from '@/utils/formatters'
 
 const route = useRoute()
 const item = ref(null)
+
+// The server computes item.validated from the active and the passives, so the checkbox sets those.
+const containers = () => [item.value.active, ...item.value.passives].filter(Boolean)
+const validated = computed({
+  get: () => containers().every(container => container.validated),
+  set: value => containers().forEach(container => { container.validated = value })
+})
 const originalItem = ref(null)
 const showConfirm = ref(false)
 

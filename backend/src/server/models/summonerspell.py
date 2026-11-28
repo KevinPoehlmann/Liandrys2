@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import ClassVar
 
 from pydantic import BaseModel, Field
 
@@ -17,11 +18,17 @@ class NewSummonerspell(BaseModel):
 
     ability: Ability
 
-    validated: bool = False
+    validated: bool = False  # computed from the ability, stored for the lists
     maps: list[Map] = []
     changes: list[Change] = []
     image: Image
 
+    HAND_MADE: ClassVar[frozenset[str]] = frozenset()
+    NESTED: ClassVar[frozenset[str]] = frozenset({"ability"})
+    LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({"key", "name", "patch", "validated", "maps", "changes", "image"})
+
+    def refresh_validated(self) -> None:
+        self.validated = self.ability.validated
 
 
 class Summonerspell(NewSummonerspell):

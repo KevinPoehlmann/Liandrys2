@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import ClassVar
 
 from pydantic import BaseModel, Field
 
@@ -7,6 +8,9 @@ from src.server.models.champion import WikiTemplate
 from src.server.models.passive import Passive
 from src.server.models.image import Image
 from src.server.models.pydanticid import PydanticObjectId
+
+
+SHARD_TREE_ID = 0  # stat shards come from CommunityDragon's rows, Data Dragon has no tree for them
 
 
 class NewRune(BaseModel):
@@ -18,11 +22,23 @@ class NewRune(BaseModel):
     row: int
     slot: int
     passive: Passive
-    validated: bool = False
+    validated: bool = False  # computed from the passive, stored for the lists
     changes: list[Change] = []
     image: Image | None = None
 
-    
+    HAND_MADE: ClassVar[frozenset[str]] = frozenset()
+    NESTED: ClassVar[frozenset[str]] = frozenset({"passive"})
+    LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({
+        "rune_id", "name", "patch", "tree", "tree_id", "row", "slot", "validated", "changes", "image"})
+
+    @property
+    def is_shard(self) -> bool:
+        return self.tree_id == SHARD_TREE_ID
+
+    def refresh_validated(self) -> None:
+        self.validated = self.passive.validated
+
+
 
 class Rune(NewRune):
     id: PydanticObjectId = Field(..., alias="_id")

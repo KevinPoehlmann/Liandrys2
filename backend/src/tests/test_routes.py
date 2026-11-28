@@ -60,11 +60,21 @@ def patch_lookup(monkeypatch, preview: bool) -> None:
     monkeypatch.setattr("src.server.routes.helpers.fetch_patch_by_name", AsyncMock(return_value=patch))
 
 
-@pytest.mark.parametrize("module, prefix, path, model, _, update", CASES)
-def test_put_parses_the_body_and_saves_it(monkeypatch, module, prefix, path, model, _, update):
-    body = load(path)
-    saved = AsyncMock(return_value=SimpleNamespace(matched_count=1, modified_count=1))
+def stored_lookup(monkeypatch, fetch: str, document) -> None:
+    monkeypatch.setattr("src.server.routes.helpers." + fetch, AsyncMock(return_value=document))
+
+
+def saving(monkeypatch, module, update: str, modified_count: int = 1) -> AsyncMock:
+    saved = AsyncMock(return_value=SimpleNamespace(matched_count=1, modified_count=modified_count))
     monkeypatch.setattr(f"{module.__name__}.{update}", saved)
+    return saved
+
+
+@pytest.mark.parametrize("module, prefix, path, model, fetch, update", CASES)
+def test_put_parses_the_body_and_saves_it(monkeypatch, module, prefix, path, model, fetch, update):
+    body = load(path)
+    saved = saving(monkeypatch, module, update)
+    stored_lookup(monkeypatch, fetch, model.parse_obj(body))
     patch_lookup(monkeypatch, preview=False)
 
     response = request(module, prefix, "PUT", f"/admin/{prefix}/", json=body)
@@ -73,10 +83,11 @@ def test_put_parses_the_body_and_saves_it(monkeypatch, module, prefix, path, mod
     assert saved.await_args.args[0] == model.parse_obj(body)
 
 
-@pytest.mark.parametrize("module, prefix, path, model, _, update", CASES)
-def test_put_on_a_pbe_preview_is_rejected(monkeypatch, module, prefix, path, model, _, update):
+@pytest.mark.parametrize("module, prefix, path, model, fetch, update", CASES)
+def test_put_on_a_pbe_preview_is_rejected(monkeypatch, module, prefix, path, model, fetch, update):
     saved = AsyncMock()
     monkeypatch.setattr(f"{module.__name__}.{update}", saved)
+    stored_lookup(monkeypatch, fetch, model.parse_obj(load(path)))
     patch_lookup(monkeypatch, preview=True)
 
     response = request(module, prefix, "PUT", f"/admin/{prefix}/", json=load(path))
@@ -92,6 +103,120 @@ def test_put_rejects_an_invalid_body(monkeypatch, module, prefix, path, model, _
     response = request(module, prefix, "PUT", f"/admin/{prefix}/", json={"name": "only a name"})
 
     assert response.status_code == 422
+
+
+# The types whose PUT already takes only the hand-made part; the others follow. Per type: where a hand-made
+# container is, and who holds the loader's values (an item's effects share the item's).
+PARTS = {summonerspell: (lambda doc: doc.ability, lambda doc: doc.ability),
+         rune: (lambda doc: doc.passive, lambda doc: doc.passive),
+         item: (lambda doc: doc.passives[0], lambda doc: doc)}
+HAND_MADE_CASES = [(*case, *PARTS[case[0]]) for case in CASES if case[0] in PARTS]
+
+
+def edited(document, container, values_owner):
+    """The editor's copy of the stored document: a hand-made change, plus loader fields that went stale meanwhile."""
+    body = document.copy(deep=True)
+    container(body).assumptions = ["edited by hand"]
+    values_owner(body).values = {"BaseDamage": "999"}
+    body.patch = "16.24.1"
+    body.validated = True
+    return body
+
+
+@pytest.mark.parametrize("module, prefix, path, model, fetch, update, container, values_owner", HAND_MADE_CASES)
+class TestHandMadePut():
+
+    def put(self, module, prefix, body):
+        return request(module, prefix, "PUT", f"/admin/{prefix}/", content=body.json(by_alias=True),
+                       headers={"Content-Type": "application/json"})
+
+    def test_only_the_hand_made_part_is_saved(self, monkeypatch, module, prefix, path, model, fetch, update,
+                                              container, values_owner):
+        stored = model.parse_obj(load(path))
+        saved = saving(monkeypatch, module, update)
+        stored_lookup(monkeypatch, fetch, stored)
+        patch_lookup(monkeypatch, preview=False)
+
+        response = self.put(module, prefix, edited(stored, container, values_owner))
+
+        written = saved.await_args.args[0]
+        assert container(written).assumptions == ["edited by hand"]
+        assert values_owner(written).values == values_owner(stored).values
+        assert written.patch == stored.patch
+        assert model.parse_obj(response.json()) == written
+
+    def test_validated_is_computed_from_the_container(self, monkeypatch, module, prefix, path, model, fetch, update,
+                                                      container, values_owner):
+        stored = model.parse_obj(load(path))
+        body = edited(stored, container, values_owner)
+        container(body).validated = False
+        saved = saving(monkeypatch, module, update)
+        stored_lookup(monkeypatch, fetch, stored)
+        patch_lookup(monkeypatch, preview=False)
+
+        self.put(module, prefix, body)
+
+        assert not saved.await_args.args[0].validated
+
+    def test_the_stored_patch_decides_about_the_preview(self, monkeypatch, module, prefix, path, model, fetch, update,
+                                                        container, values_owner):
+        stored = model.parse_obj(load(path))
+        saved = saving(monkeypatch, module, update)
+        stored_lookup(monkeypatch, fetch, stored)
+        def only_the_stored_patch_is_a_preview(name):
+            return Patch(_id="0123456789abcdef01234567", patch=name, preview=name == stored.patch)
+        monkeypatch.setattr("src.server.routes.helpers.fetch_patch_by_name",
+                            AsyncMock(side_effect=only_the_stored_patch_is_a_preview))
+
+        response = self.put(module, prefix, edited(stored, container, values_owner))
+
+        assert response.status_code == 409
+        saved.assert_not_called()
+
+    def test_saving_without_changes_is_fine(self, monkeypatch, module, prefix, path, model, fetch, update,
+                                            container, values_owner):
+        stored = model.parse_obj(load(path))
+        saving(monkeypatch, module, update, modified_count=0)
+        stored_lookup(monkeypatch, fetch, stored)
+        patch_lookup(monkeypatch, preview=False)
+
+        assert self.put(module, prefix, stored).status_code == 200
+
+    def test_an_unknown_id_is_a_404(self, monkeypatch, module, prefix, path, model, fetch, update,
+                                    container, values_owner):
+        saved = saving(monkeypatch, module, update)
+        stored_lookup(monkeypatch, fetch, None)
+
+        assert self.put(module, prefix, model.parse_obj(load(path))).status_code == 404
+        saved.assert_not_called()
+
+
+def test_a_passive_can_be_removed_by_hand(monkeypatch):
+    stored = Item.parse_obj(load("test_group/items/sheen.json"))
+    body = stored.copy(deep=True)
+    body.passives = []
+    saved = saving(monkeypatch, item, "update_item")
+    stored_lookup(monkeypatch, "fetch_item_by_id", stored)
+    patch_lookup(monkeypatch, preview=False)
+
+    request(item, "item", "PUT", "/admin/item/", content=body.json(by_alias=True),
+            headers={"Content-Type": "application/json"})
+
+    written = saved.await_args.args[0]
+    assert written.passives == [] and written.validated  # only stats left, nothing to enter by hand
+
+
+def test_a_stat_shard_is_read_only(monkeypatch):
+    shard = Rune.parse_obj(load("test_group/runes/adaptive_force_flex.json"))
+    saved = saving(monkeypatch, rune, "update_rune")
+    stored_lookup(monkeypatch, "fetch_rune_by_id", shard)
+    patch_lookup(monkeypatch, preview=False)
+
+    response = request(rune, "rune", "PUT", "/admin/rune/", content=shard.json(by_alias=True),
+                       headers={"Content-Type": "application/json"})
+
+    assert response.status_code == 409
+    saved.assert_not_called()
 
 
 class TestRuneTrees():

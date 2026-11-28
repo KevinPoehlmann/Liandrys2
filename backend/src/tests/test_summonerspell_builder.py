@@ -142,7 +142,7 @@ class TestPatch():
     def test_a_new_value_unvalidates(self, ignite):
         result = self.patched(ignite, changed_record(ExtraDamage=10))
 
-        assert not result.summonerspell.validated
+        assert not result.summonerspell.validated and not result.summonerspell.ability.validated
         assert result.unvalidated == ["new values: ExtraDamage"]
 
     def test_a_used_value_that_is_gone_unvalidates(self, ignite):
@@ -167,7 +167,7 @@ class TestPatch():
         assert [change.source for change in result.summonerspell.changes] == [ChangeSource.DATA, ChangeSource.PATCH_NOTES]
 
     def test_an_unvalidated_spell_reports_no_reasons(self, ignite):
-        ignite.validated = False
+        ignite.ability.validated = False
         assert self.patched(ignite, changed_record(ExtraDamage=10)).unvalidated == []
 
     def test_the_fallback_compares_the_stored_values(self, ignite):

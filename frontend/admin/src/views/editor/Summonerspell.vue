@@ -22,7 +22,7 @@
     <!-- Validation and Save -->
     <div class="flex items-center gap-4">
       <label class="inline-flex items-center gap-2">
-        <input type="checkbox" v-model="summoner.validated" />
+        <input type="checkbox" v-model="summoner.ability.validated" />
         <span>Validated</span>
       </label>
       <button class="bg-blue-600 text-white px-4 py-2 rounded shadow" @click="showConfirm = true">

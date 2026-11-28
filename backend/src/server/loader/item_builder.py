@@ -81,8 +81,8 @@ def build_item(raw: RawItem, entry: ItemJson) -> NewItem:
                    from_=entry.from_, image=entry.image)
     loaded = loaded_item(raw)
     item.active, item.passives = initial_effects(raw.item_data, entry.name, loaded.values.values)
-    item.validated = item.active is None and not item.passives  # stats alone need nothing entered by hand
     apply_loader_part(item, raw, entry, loaded)
+    item.refresh_validated()
     return item
 
 
@@ -198,7 +198,7 @@ def patch_item(old: NewItem, old_item: LoadedSpell, raw: RawItem, entry: ItemJso
     item.patch = raw.patch
     new_item = loaded_item(raw)
     diff = spell_diff(old_item, new_item)
-    containers = [*([item.active] if item.active else []), *item.passives]
+    containers = item.containers
     if diff.renamed or diff.renamed_buffs:
         for container in containers:
             rename_hand_made(container, SLOT, {SLOT: diff.renamed}, buff_renames(diff.renamed_buffs))
@@ -214,10 +214,12 @@ def patch_item(old: NewItem, old_item: LoadedSpell, raw: RawItem, entry: ItemJso
     if notes and not lines:
         reasons.append("named in the patch notes only")
     item.changes = data_changes(lines) + notes
-    if not (item.validated and reasons):
-        return PatchedItem(item)
-    item.validated = False
-    return PatchedItem(item, reasons)
+    unvalidated = reasons if item.validated else []
+    if reasons:  # the values are shared, so a reason concerns every effect
+        for container in item.containers:
+            container.validated = False
+    item.refresh_validated()
+    return PatchedItem(item, unvalidated)
 
 
 def _effect_changes(item: NewItem, item_data: dict, values: dict[str, str]) -> list[str]:
