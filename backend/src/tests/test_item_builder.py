@@ -232,6 +232,18 @@ class TestPatch():
         assert result.unvalidated == ["named in the patch notes only"]
         assert result.item.changes == notes
 
+    def test_an_item_with_only_stats_stays_validated(self):
+        """Nothing in it is hand-made; a new effect would get its own unvalidated container once the wiki has it."""
+        old = stored("thornmail")
+        old.passives = []
+        old.refresh_validated()
+        without_effects = ITEM_DATA[THORNMAIL] | {"effects": {}}
+
+        result = patch_item(old, loaded_item(raw(THORNMAIL)), raw(THORNMAIL, item_data=without_effects),
+                            entry(THORNMAIL), [patch_note("Armor changed")])
+
+        assert result.item.validated
+
     def test_a_new_passive_gets_a_container(self):
         item_data = copy.deepcopy(ITEM_DATA[THORNMAIL])
         item_data["effects"]["pass2"] = {"name": "Spikes", "unique": True}
