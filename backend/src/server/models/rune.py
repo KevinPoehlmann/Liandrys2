@@ -35,6 +35,10 @@ class NewRune(BaseModel):
     def is_shard(self) -> bool:
         return self.tree_id == SHARD_TREE_ID
 
+    @property
+    def containers(self) -> list[Passive]:
+        return [self.passive]
+
     def refresh_validated(self) -> None:
         self.validated = self.passive.validated
 

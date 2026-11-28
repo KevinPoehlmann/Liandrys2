@@ -12,6 +12,7 @@ from src.server.models.champion import Champion
 from src.server.models.image import Image
 from src.server.models.item import Item
 from src.server.models.patch import Patch, RuneTree
+from src.server.models.rule import Input
 from src.server.models.rune import Rune
 from src.server.models.summonerspell import Summonerspell
 from src.server.routes import champion, item, rune, summonerspell
@@ -183,6 +184,32 @@ class TestHandMadePut():
         patch_lookup(monkeypatch, preview=False)
 
         assert self.put(module, prefix, stored).status_code == 200
+
+    def test_saving_during_a_patch_load_is_rejected(self, monkeypatch, module, prefix, path, model, fetch, update,
+                                                    container, values_owner):
+        stored = model.parse_obj(load(path))
+        saved = saving(monkeypatch, module, update)
+        stored_lookup(monkeypatch, fetch, stored)
+        patch_lookup(monkeypatch, preview=False)
+        monkeypatch.setattr("src.server.routes.helpers.patch_load_lock", SimpleNamespace(locked=lambda: True))
+
+        assert self.put(module, prefix, stored).status_code == 409
+        saved.assert_not_called()
+
+    def test_an_input_hiding_a_formula_variable_is_rejected(self, monkeypatch, module, prefix, path, model, fetch,
+                                                            update, container, values_owner):
+        stored = model.parse_obj(load(path))
+        body = stored.copy(deep=True)
+        container(body).inputs = [Input(name="pyromania_start"), Input(name="bonus_ad")]
+        saved = saving(monkeypatch, module, update)
+        stored_lookup(monkeypatch, fetch, stored)
+        patch_lookup(monkeypatch, preview=False)
+
+        response = self.put(module, prefix, body)
+
+        assert response.status_code == 422
+        assert "bonus_ad" in response.json()["detail"] and "pyromania_start" not in response.json()["detail"]
+        saved.assert_not_called()
 
     def test_an_unknown_id_is_a_404(self, monkeypatch, module, prefix, path, model, fetch, update,
                                     container, values_owner):

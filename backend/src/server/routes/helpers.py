@@ -4,11 +4,13 @@ from fastapi import HTTPException
 
 from src.server.database import (fetch_champion_by_id, fetch_item_by_id, fetch_patch_by_name, fetch_rune_by_id,
                                  fetch_summonerspell_by_id)
+from src.server.loader.patchloader import patch_load_lock
 from src.server.models.champion import Champion
 from src.server.models.item import Item
 from src.server.models.ownership import Model, with_hand_made
 from src.server.models.rune import Rune
 from src.server.models.summonerspell import Summonerspell
+from src.server.simulation.formula import is_reserved
 
 
 async def reject_preview(patch: str) -> None:
@@ -19,10 +21,26 @@ async def reject_preview(patch: str) -> None:
                             detail=f"Patch {patch} is a PBE preview and read-only, edit the live patch instead")
 
 
+def reject_while_loading() -> None:
+    # A load reads every document of its patch at the start and writes each whole later, so an edit meanwhile is lost.
+    if patch_load_lock.locked():
+        raise HTTPException(status_code=409, detail="A patch load is running, save again when it is done")
+
+
+def reject_reserved_inputs(document: Model) -> None:
+    clashes = [f"{container.name}: {input_.name}" for container in document.containers for input_ in container.inputs
+               if is_reserved(input_.name)]
+    if clashes:
+        raise HTTPException(status_code=422, detail="Input names that hide a formula variable or function: "
+                                                    + ", ".join(clashes))
+
+
 async def save_hand_made(stored: Model, sent: Model, update: Callable[[Model], Awaitable]) -> Model:
     """Saves the request's hand-made part onto the stored document; the stored patch decides about the preview."""
+    reject_while_loading()
     await reject_preview(stored.patch)
     merged = with_hand_made(stored, sent)
+    reject_reserved_inputs(merged)
     merged.refresh_validated()
     if (await update(merged)).matched_count == 0:  # deleted since it was read
         raise HTTPException(status_code=404, detail=f"Not found anymore: {stored.id}")

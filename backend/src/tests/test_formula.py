@@ -3,7 +3,7 @@ from dataclasses import dataclass, field, replace
 import pytest
 
 from src.server.models.enums import ActionType, Stat
-from src.server.simulation.formula import FormulaContext, FormulaError, evaluate_formula
+from src.server.simulation.formula import FormulaContext, FormulaError, evaluate_formula, is_reserved
 
 
 @dataclass
@@ -307,3 +307,15 @@ class TestErrors():
     def test_invalid_or_unsafe_formula_is_rejected(self, vayne, formula):
         with pytest.raises(FormulaError):
             evaluate_formula(formula, FormulaContext(source=vayne))
+
+
+@pytest.mark.parametrize("name", ["level", "rank", "rank_q", "ap", "bonus_ad", "cooldown", "cooldown_multiplier", "q",
+                                  "damage", "each", "tag_basic", "status_stun", "target_hp", "stacks_conqueror",
+                                  "floor", "by_rank", "if"])
+def test_names_a_scenario_input_would_hide_are_reserved(name):
+    assert is_reserved(name)
+
+
+@pytest.mark.parametrize("name", ["pyromania_start", "terrain", "fury", "ranks", "damage_taken"])
+def test_other_names_are_free(name):
+    assert not is_reserved(name)

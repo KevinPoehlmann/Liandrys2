@@ -1,3 +1,4 @@
+import keyword
 import math
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
@@ -234,6 +235,19 @@ def _by_level(context: FormulaContext) -> Callable[..., float]:
             raise FormulaError(f"by_level needs {MAX_LEVEL} values (one per level), got {len(values)}")
         return values[context.source.level - 1]
     return by_level
+
+
+FUNCTION_NAMES = {"min", "max", "floor", "inf", "by_rank", "by_level"}
+# What simulation.py puts into a triggered rule's event values.
+EVENT_VALUES = {"damage", "health_damage", "physical", "magic", "true", "cc", "dot", "each"}
+RESERVED_NAMES = {"level", "rank", "stacks", "elapsed", "distance", "cooldown", COOLDOWN_MULTIPLIER, *RANK_VARIABLES,
+                  *STAT_VARIABLES, *SLOT_PREFIXES, *FUNCTION_NAMES, *EVENT_VALUES}
+RESERVED_PREFIXES = (TARGET_PREFIX, OWNER_PREFIX, STACKS_PREFIX, ELAPSED_PREFIX, "tag_", "status_")
+
+
+def is_reserved(name: str) -> bool:
+    """Scenario inputs are read before every other variable but the event values, so a clash hides one of them."""
+    return keyword.iskeyword(name) or name in RESERVED_NAMES or name.startswith(RESERVED_PREFIXES)
 
 
 def evaluate_formula(formula: str, context: FormulaContext) -> float:

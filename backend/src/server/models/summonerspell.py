@@ -27,6 +27,10 @@ class NewSummonerspell(BaseModel):
     NESTED: ClassVar[frozenset[str]] = frozenset({"ability"})
     LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({"key", "name", "patch", "validated", "maps", "changes", "image"})
 
+    @property
+    def containers(self) -> list[Ability]:
+        return [self.ability]
+
     def refresh_validated(self) -> None:
         self.validated = self.ability.validated
 
