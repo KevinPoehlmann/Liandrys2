@@ -1,8 +1,9 @@
 import pytest
 
 from src.server.models.ability import Ability, ChampionAbility, ExtraAbility
-from src.server.models.champion import NewChampion
-from src.server.models.item import NewItem
+from src.server.models.champion import Champion, NewChampion
+from src.server.models.item import Item, NewItem
+from src.server.models.ownership import editor_schema
 from src.server.models.passive import ChampionPassive, Passive
 from src.server.models.rune import NewRune
 from src.server.models.summonerspell import NewSummonerspell
@@ -16,3 +17,33 @@ def test_every_field_has_exactly_one_owner(model):
 
     assert sum(len(owner) for owner in owners) == len(set().union(*owners))
     assert set().union(*owners) == set(model.__fields__)
+
+
+def read_only(schema: dict, definition: str | None = None) -> set[str]:
+    properties = (schema["definitions"][definition] if definition else schema)["properties"]
+    return {name for name, hints in properties.items() if hints.get("readOnly")}
+
+
+def test_the_editor_schema_marks_what_the_loader_owns():
+    schema = editor_schema(Champion)
+
+    assert read_only(schema) == {Champion.__fields__[name].alias for name in Champion.LOADER_OWNED}
+    assert read_only(schema, "ChampionAbility") == ChampionAbility.LOADER_OWNED
+    assert read_only(schema, "ExtraAbility") == ExtraAbility.LOADER_OWNED  # an extra ability's maxrank is hand-made
+    assert not read_only(schema, "Rule")
+
+
+def test_a_field_taken_whole_is_editable_all_the_way_down():
+    schema = editor_schema(Item)
+
+    assert "values" in read_only(schema)
+    assert not read_only(schema, "ItemActive")  # the editor may add or drop a passive, so nothing in them is fixed
+
+
+def test_the_editor_schema_adds_what_pydantic_leaves_out():
+    definitions = editor_schema(Champion)["definitions"]
+
+    assert definitions["Rule"]["properties"]["trigger"]["nullable"]
+    assert "nullable" not in definitions["Rule"]["properties"]["delay"]
+    assert "q" in definitions["Buff"]["properties"]["replaces"]["propertyNames"]["enum"]
+    assert "nullable" not in Champion.schema()["definitions"]["Rule"]["properties"]["trigger"]  # Pydantic's cache

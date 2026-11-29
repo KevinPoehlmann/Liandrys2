@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -10,13 +11,14 @@ from httpx import ASGITransport, AsyncClient
 from src.server.models.change import Change
 from src.server.models.champion import Champion
 from src.server.models.image import Image
-from src.server.models.item import Item
+from src.server.models.item import Item, RawItem
 from src.server.models.patch import Patch, RuneTree
 from src.server.models.enums import Stat
 from src.server.models.rule import Input, StatModifier
-from src.server.models.rune import Rune
-from src.server.models.summonerspell import Summonerspell
+from src.server.models.rune import RawRune, Rune
+from src.server.models.summonerspell import RawSummonerspell, Summonerspell
 from src.server.routes import champion, item, rune, summonerspell
+from src.tests.test_champion_builder import raw_champion
 
 
 # One entry per type: route module, prefix, fixture, model, the fetch and update function names in the module.
@@ -368,3 +370,61 @@ class TestRuneTrees():
         monkeypatch.setattr(rune, "fetch_patch_by_name", AsyncMock(return_value=None))
 
         assert request(rune, "rune", "GET", "/rune/trees/1.1.1").status_code == 404
+
+
+RAW_FETCHES = {champion: "fetch_raw_champion", item: "fetch_raw_item", rune: "fetch_raw_rune",
+               summonerspell: "fetch_raw_summonerspell"}
+FETCHED = {"patch": "16.23.1", "build": "16.23.1", "fetched_at": datetime(2026, 11, 29)}
+
+
+@pytest.mark.parametrize("module, prefix, path, model, fetch, _", CASES)
+def test_the_editor_schema_is_the_documents(module, prefix, path, model, fetch, _):
+    response = request(module, prefix, "GET", f"/admin/{prefix}/schema")
+
+    assert response.status_code == 200
+    assert response.json()["title"] == model.__name__
+
+
+def test_the_raw_data_is_split_by_slot(monkeypatch):
+    document = Champion.parse_obj(load("test_group/champions/riven.json"))
+    stored_lookup(monkeypatch, "fetch_champion_by_id", document)
+    monkeypatch.setattr(champion, "fetch_raw_champion", AsyncMock(return_value=raw_champion("Veigar", wiki=True)))
+
+    sources = request(champion, "champion", "GET", f"/admin/champion/{document.id}/raw").json()
+
+    assert set(sources) == {"passive", "q", "w", "e", "r"}
+    assert sources["q"]["record"]["mScriptName"] == "VeigarBalefulStrike"
+    assert [template["title"] for template in sources["q"]["wiki"]] == ["Template:Data Veigar/Baleful Strike"]
+
+
+OTHER_RAWS = [
+    (RawItem(item_id="3057", cdragon={"itemID": 3057}, active={"mScriptName": "x"}, item_data={"name": "Sheen"},
+             **FETCHED), {"item", "active"}),
+    (RawRune(rune_id=8010, cdragon={"mName": "x"}, **FETCHED), {"passive"}),
+    (RawSummonerspell(key="SummonerDot", cdragon={"mScriptName": "x"}, **FETCHED), {"ability"}),
+]
+
+
+@pytest.mark.parametrize("case, raw, slots", [(case, *raw) for case, raw in zip(CASES[1:], OTHER_RAWS)])
+def test_the_raw_data_of_the_other_types(monkeypatch, case, raw, slots):
+    module, prefix, path, model, fetch, _ = case
+    document = model.parse_obj(load(path))
+    stored_lookup(monkeypatch, fetch, document)
+    monkeypatch.setattr(module, RAW_FETCHES[module], AsyncMock(return_value=raw))
+
+    sources = request(module, prefix, "GET", f"/admin/{prefix}/{document.id}/raw").json()
+
+    assert set(sources) == slots
+    assert all(source["record"] for source in sources.values())
+
+
+@pytest.mark.parametrize("module, prefix, path, model, fetch, _", CASES)
+def test_missing_raw_data_is_a_404(monkeypatch, module, prefix, path, model, fetch, _):
+    document = model.parse_obj(load(path))
+    stored_lookup(monkeypatch, fetch, document)
+    monkeypatch.setattr(module, RAW_FETCHES[module], AsyncMock(return_value=None))
+
+    response = request(module, prefix, "GET", f"/admin/{prefix}/{document.id}/raw")
+
+    assert response.status_code == 404
+    assert document.patch in response.json()["detail"]

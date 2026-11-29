@@ -14,6 +14,7 @@ from src.server.models.enums import Stat
 from src.server.models.image import Image
 from src.server.models.json_validation import RuneTreeJson
 from src.server.models.passive import Passive
+from src.server.models.raw_source import RawSource
 from src.server.models.rule import StatModifier
 from src.server.models.rune import SHARD_TREE_ID, NewRune, RawRune
 
@@ -105,6 +106,11 @@ def loaded_rune(raw: RawRune) -> LoadedSpell:
     tooltip_key = raw.cdragon.get("mTooltipNameLocalizationKey", "").lower()
     return LoadedSpell(script_name=str(raw.rune_id), name="", tooltip=raw.strings.get(tooltip_key, ""),
                        values=rune_values(raw.cdragon), wiki=None)
+
+
+def rune_sources(raw: RawRune) -> dict[str, RawSource]:
+    wiki = [template for template in (raw.wiki_data, raw.wiki) if template]
+    return {"passive": RawSource(record=raw.cdragon, wiki=wiki)}
 
 
 def apply_loader_part(rune: NewRune, raw: RawRune, entry: RuneEntry, loaded: LoadedSpell) -> None:

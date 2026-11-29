@@ -23,7 +23,7 @@ backend/            FastAPI, one codebase, two apps
     loader/         patchloader.py (orchestration) + <type>_source.py / <type>_builder.py per type + cdragon.py
                     (translator) + champion_patcher.py (diff, validation) + patch_source.py (which patches to load)
     models/         Pydantic v1 models (see below); enums.py is the import-free bottom layer (enums ← models ← simulation ← routes), result.py the response format
-    routes/         every module exposes `router` (read) and `admin` (write)
+    routes/         every module exposes `router` (read) and `admin` (write, plus the editor's schema and raw data)
     simulation/     simulation.py (tick queue) + character.py (stats, formulas, applying effects) + pet.py (summoned units)
                     + events.py (queue events) + components.py (QueueComponent, Processed…Properties)
                     + data_checks.py (the admin PUT's dry run and warnings)

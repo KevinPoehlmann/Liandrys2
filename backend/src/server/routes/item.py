@@ -3,15 +3,18 @@ from fastapi import APIRouter, HTTPException
 
 
 from src.server.database import (
+    fetch_raw_item,
     fetch_short_items_by_patch,
     fetch_item_by_id,
     update_item
 )
+from src.server.loader.item_builder import item_sources
 from src.server.models.item import ShortItem, Item
 from src.server.models.enums import ItemClass, Map
-
+from src.server.models.ownership import editor_schema
+from src.server.models.raw_source import RawSource
 from src.server.models.saved import Saved
-from src.server.routes.helpers import get_required_item, save_hand_made
+from src.server.routes.helpers import get_required_item, required_raw, save_hand_made
 
 
 router = APIRouter()
@@ -51,3 +54,14 @@ async def get_item(item_id: str) -> Item:
 @admin.put("/")
 async def put_item(item: Item) -> Saved[Item]:
     return await save_hand_made(await get_required_item(item.id), item, update_item)
+
+
+@admin.get("/schema")
+async def get_item_schema() -> dict:
+    return editor_schema(Item)
+
+
+@admin.get("/{id_}/raw")
+async def get_item_raw(id_: str) -> dict[str, RawSource]:
+    item = await get_required_item(id_)
+    return item_sources(required_raw(await fetch_raw_item(item.item_id, item.patch), item))

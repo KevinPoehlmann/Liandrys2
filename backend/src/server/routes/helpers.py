@@ -1,6 +1,7 @@
-from typing import Awaitable, Callable
+from typing import Awaitable, Callable, TypeVar
 
 from fastapi import HTTPException
+from pydantic import BaseModel
 
 from src.server.database import (fetch_champion_by_id, fetch_item_by_id, fetch_patch_by_name, fetch_rune_by_id,
                                  fetch_summonerspell_by_id)
@@ -13,6 +14,9 @@ from src.server.models.saved import Saved
 from src.server.models.summonerspell import Summonerspell
 from src.server.simulation.data_checks import check
 from src.server.simulation.formula import is_reserved
+
+
+Raw = TypeVar("Raw", bound=BaseModel)
 
 
 async def reject_preview(patch: str) -> None:
@@ -50,6 +54,12 @@ async def save_hand_made(stored: Model, sent: Model, update: Callable[[Model], A
     if (await update(merged)).matched_count == 0:  # deleted since it was read
         raise HTTPException(status_code=404, detail=f"Not found anymore: {stored.id}")
     return Saved(document=merged, warnings=found.warnings)
+
+
+def required_raw(raw: Raw | None, document: Model) -> Raw:
+    if raw is None:
+        raise HTTPException(status_code=404, detail=f"No raw data for {document.name} in patch {document.patch}")
+    return raw
 
 
 async def get_required_champion(id_: str) -> Champion:

@@ -1,6 +1,9 @@
+from copy import deepcopy
+from enum import Enum
 from typing import TypeVar
 
 from pydantic import BaseModel
+from pydantic.schema import get_flat_models_from_model, get_model_name_map
 
 
 Model = TypeVar("Model", bound=BaseModel)
@@ -21,6 +24,40 @@ def _merged_by_key(stored: list[Model], sent: list[Model], key: str) -> list[Mod
     stored_by_key = {getattr(entry, key): entry for entry in stored}
     return [with_hand_made(stored_by_key[getattr(entry, key)], entry) if getattr(entry, key) in stored_by_key
             else _without_loader_data(entry) for entry in sent]
+
+
+def editor_schema(document: type[BaseModel]) -> dict:
+    """The document's JSON schema for the admin editor's generic form, plus what Pydantic 1 leaves out: `readOnly` on
+    what the loader owns, `nullable` on optional fields, `propertyNames` on dicts with enum keys. The editor relies on
+    these hints, not on Pydantic's output, so a Pydantic upgrade only changes this function."""
+    schema = deepcopy(document.schema())  # Pydantic caches the schema dict, so it must not be changed in place
+    models = get_flat_models_from_model(document)  # the document itself and everything it uses, enums too
+    names = get_model_name_map(models)
+    for model in models - {document}:
+        if issubclass(model, BaseModel):
+            _add_field_hints(schema["definitions"][names[model]], model)
+    _add_field_hints(schema, document)
+    _mark_loader_owned(schema, document, schema["definitions"], names)
+    return schema
+
+
+def _add_field_hints(model_schema: dict, model: type[BaseModel]) -> None:
+    for field in model.__fields__.values():
+        hints = model_schema["properties"][field.alias]
+        if field.allow_none:
+            hints["nullable"] = True
+        key_type = getattr(field.key_field, "type_", None)
+        if isinstance(key_type, type) and issubclass(key_type, Enum):
+            hints["propertyNames"] = {"enum": [member.value for member in key_type]}
+
+
+def _mark_loader_owned(model_schema: dict, model: type[BaseModel], definitions: dict, names: dict) -> None:
+    # Follows the same sets as `with_hand_made`: a field taken whole (Item.active) is editable all the way down.
+    for name in model.LOADER_OWNED:
+        model_schema["properties"][model.__fields__[name].alias]["readOnly"] = True
+    for name in [*model.NESTED, *getattr(model, "NESTED_BY_KEY", {})]:
+        nested = model.__fields__[name].type_
+        _mark_loader_owned(definitions[names[nested]], nested, definitions, names)
 
 
 def _without_loader_data(entry: Model) -> Model:

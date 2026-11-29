@@ -15,6 +15,7 @@ from src.server.models.enums import ActiveType, ItemClass, Stat
 from src.server.models.json_validation import ItemJson
 from src.server.models.item import NewItem, RawItem
 from src.server.models.passive import ItemPassive
+from src.server.models.raw_source import RawSource
 
 
 SLOT = "item"  # bare names in an item's formulas belong to the item
@@ -90,6 +91,13 @@ def loaded_item(raw: RawItem) -> LoadedSpell:
     strings = {key.lower(): text for key, text in raw.strings.items()}
     return LoadedSpell(script_name=raw.item_id, name="", tooltip=strings.get(TOOLTIP.format(raw.item_id), ""),
                        values=item_values(raw.cdragon), wiki=None)
+
+
+def item_sources(raw: RawItem) -> dict[str, RawSource]:
+    """The raw data for the editor: the item's (its values and texts are shared by the active and the passives) and
+    the active's spell record."""
+    sources = {"item": RawSource(record=raw.cdragon, wiki_data=raw.item_data)}
+    return sources | ({"active": RawSource(record=raw.active)} if raw.active else {})
 
 
 def initial_effects(item_data: dict, name: str, values: dict[str, str]) -> tuple[ItemActive | None, list[ItemPassive]]:

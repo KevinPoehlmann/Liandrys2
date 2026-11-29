@@ -4,15 +4,19 @@ from fastapi import APIRouter, HTTPException
 
 from src.server.database import (
     fetch_patch_by_name,
+    fetch_raw_rune,
     fetch_short_runes_by_patch,
     fetch_rune_by_id,
     update_rune
 )
+from src.server.loader.rune_builder import rune_sources
+from src.server.models.ownership import editor_schema
 from src.server.models.patch import RuneTree
+from src.server.models.raw_source import RawSource
 from src.server.models.rune import ShortRune, Rune
 
 from src.server.models.saved import Saved
-from src.server.routes.helpers import get_required_rune, save_hand_made
+from src.server.routes.helpers import get_required_rune, required_raw, save_hand_made
 
 router = APIRouter()
 admin = APIRouter()
@@ -47,3 +51,14 @@ async def put_rune(rune: Rune) -> Saved[Rune]:
         raise HTTPException(status_code=409, detail=f"{stored.name} is a stat shard and built by the loader; "
                                                     "add an unknown one to rune_builder.SHARD_STATS instead")
     return await save_hand_made(stored, rune, update_rune)
+
+
+@admin.get("/schema")
+async def get_rune_schema() -> dict:
+    return editor_schema(Rune)
+
+
+@admin.get("/{id_}/raw")
+async def get_rune_raw(id_: str) -> dict[str, RawSource]:
+    rune = await get_required_rune(id_)
+    return rune_sources(required_raw(await fetch_raw_rune(rune.rune_id, rune.patch), rune))

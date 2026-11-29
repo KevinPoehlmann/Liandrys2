@@ -14,6 +14,7 @@ from src.server.models.enums import AdaptiveType, RangeType, ResourceType
 from src.server.models.image import Image
 from src.server.models.json_validation import ChampionJson
 from src.server.models.passive import ChampionPassive, Passive
+from src.server.models.raw_source import RawSource
 
 
 SLOTS = ("q", "w", "e", "r")
@@ -112,6 +113,13 @@ def loaded_spells(raw: RawChampion, max_ranks: dict[str, int]) -> dict[str, Load
     strings = {key.lower(): text for key, text in raw.strings.items()}
     templates = _wiki_by_slot(raw.wiki)
     return {slot: loaded_spell(record, max_ranks.get(slot, 0), strings, templates.get(slot))
+            for slot, record in _spell_records(raw.cdragon).items()}
+
+
+def spell_sources(raw: RawChampion) -> dict[str, RawSource]:
+    """The raw data of the passive and Q/W/E/R for the editor, found like `loaded_spells` finds it."""
+    templates = _wiki_by_slot(raw.wiki)
+    return {slot: RawSource(record=record, wiki=[templates[slot]] if slot in templates else [])
             for slot, record in _spell_records(raw.cdragon).items()}
 
 

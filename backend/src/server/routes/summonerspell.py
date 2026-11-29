@@ -3,14 +3,18 @@ from fastapi import APIRouter, HTTPException
 
 
 from src.server.database import (
+    fetch_raw_summonerspell,
     fetch_short_summonerspells_by_patch,
     update_summonerspell
 )
+from src.server.loader.summonerspell_builder import summonerspell_sources
+from src.server.models.ownership import editor_schema
+from src.server.models.raw_source import RawSource
 from src.server.models.summonerspell import ShortSummonerspell, Summonerspell
 from src.server.models.enums import Map
 
 from src.server.models.saved import Saved
-from src.server.routes.helpers import get_required_summonerspell, save_hand_made
+from src.server.routes.helpers import get_required_summonerspell, required_raw, save_hand_made
 
 router = APIRouter()
 admin = APIRouter()
@@ -34,3 +38,15 @@ async def get_summonerspell(summoner_id: str) -> Summonerspell:
 async def put_summonerspell(summonerspell: Summonerspell) -> Saved[Summonerspell]:
     return await save_hand_made(await get_required_summonerspell(summonerspell.id), summonerspell,
                                 update_summonerspell)
+
+
+@admin.get("/schema")
+async def get_summonerspell_schema() -> dict:
+    return editor_schema(Summonerspell)
+
+
+@admin.get("/{id_}/raw")
+async def get_summonerspell_raw(id_: str) -> dict[str, RawSource]:
+    summonerspell = await get_required_summonerspell(id_)
+    return summonerspell_sources(required_raw(await fetch_raw_summonerspell(summonerspell.key, summonerspell.patch),
+                                              summonerspell))

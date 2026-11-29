@@ -11,6 +11,7 @@ from src.server.models.ability import Ability
 from src.server.models.change import Change
 from src.server.models.enums import Map
 from src.server.models.json_validation import SummonerspellJson
+from src.server.models.raw_source import RawSource
 from src.server.models.summonerspell import NewSummonerspell, RawSummonerspell
 
 
@@ -50,6 +51,10 @@ def build_summonerspell(raw: RawSummonerspell, entry: SummonerspellJson) -> NewS
 def summoner_spell(raw: RawSummonerspell) -> LoadedSpell:
     strings = {key.lower(): text for key, text in raw.strings.items()}
     return loaded_spell(raw.cdragon, 0, strings, raw.wiki)
+
+
+def summonerspell_sources(raw: RawSummonerspell) -> dict[str, RawSource]:
+    return {"ability": RawSource(record=raw.cdragon, wiki_data=raw.spell_data, wiki=[raw.wiki] if raw.wiki else [])}
 
 
 def maps(modes: list[str]) -> list[Map]:
