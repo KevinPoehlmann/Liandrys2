@@ -70,16 +70,19 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import axios from 'axios'
+import { useEnums } from '@/utils/enums'
 
 const router = useRouter()
+const enums = useEnums()
 
 const patches = ref([])
-const maps = ref([])
+const maps = computed(() => (enums.Map ?? []).map(map => map.value))
 const selectedPatch = ref("")
 const selectedMapKey = ref("")
+watch(maps, ([first]) => { selectedMapKey.value ||= first ?? "" }, { immediate: true })
 const onlyShowInvalid = ref(false)
 
 const champions = ref([])
@@ -113,9 +116,6 @@ onMounted(async () => {
     selectedPatch.value = (patches.value.find(patch => !patch.preview) || patches.value[0]).patch
     await fetchAllData()
   }
-  const  enumRes  = await axios.get("/enum/")
-  maps.value = enumRes.data.Map.map(map => map.value);
-  selectedMapKey.value = maps.value[0]
 })
 
 function patchLabel(patch) {

@@ -308,3 +308,8 @@ An xhigh review pass over the loader, models, database and simulation (2026-11-2
 - ✅ A buff whose `replaces` names an unknown extra ability is a `DataError` with a clear message (was a `KeyError` in the Character's setup). Found by the checks in two route tests: removing Takedown broke Nidalee's cougar buff, and a new extra ability with Takedown's stages failed because extra abilities have no `values` yet (ROADMAP)
 - Not covered: wrong numbers, and rules whose trigger the mini combo never causes (takedowns, damage taken from the enemy, pets of other abilities). A safety net, not a proof
 
+### Editor save feedback
+
+- ✅ **All four editors save through `useSave`** (`frontend/admin/src/utils/save.js`): it shows the error (`detail`, a string from our `HTTPException`s or FastAPI's validation list) or the warnings in `SaveResult.vue`, and continues from the answer's `document`, not from what was sent. So the server's recomputed `validated` and dropped loader-made edits (e.g. an item's stats) show up right after saving, and the next confirm dialog diffs against the stored state
+- ✅ **`/enum` is loaded once** (`utils/enums.js`, `provideEnums` in `main.js`, `useEnums()` in the components) as a reactive object with the route's keys (`enums.Stat`, `enums.Map`, …). The old effect components (`Effect`, `EffectComponent`, `Condition`, `*Props`, `PassiveEffect`) are mounted nowhere and still fetch it themselves; the rule editor replaces them
+

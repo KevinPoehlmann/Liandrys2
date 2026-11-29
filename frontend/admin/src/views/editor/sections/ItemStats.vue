@@ -5,7 +5,7 @@
       <h3 class="font-semibold mb-2">Stats</h3>
       <div v-for="(value, key) in stats" :key="key" class="flex items-center gap-2 mb-2">
         <select v-model="statKeys[key]" @change="renameStatKey(key, statKeys[key], 'stats')" class="px-2 py-1 border rounded w-1/3">
-          <option v-for="stat in enums.stats" :key="stat.value" :value="stat.value">
+          <option v-for="stat in enums.Stat" :key="stat.value" :value="stat.value">
             {{ formatEnumLabel(stat.name) }}
           </option>
         </select>
@@ -22,7 +22,7 @@
       <h3 class="font-semibold mb-2">Masterwork Stats</h3>
       <div v-for="(value, key) in masterwork" :key="key" class="flex items-center gap-2 mb-2">
         <select v-model="statKeysMasterwork[key]" @change="renameStatKey(key, statKeysMasterwork[key], 'masterwork')" class="px-2 py-1 border rounded w-1/3">
-          <option v-for="stat in enums.stats" :key="stat.value" :value="stat.value">
+          <option v-for="stat in enums.Stat" :key="stat.value" :value="stat.value">
             {{ formatEnumLabel(stat.name) }}
           </option>
         </select>
@@ -37,30 +37,26 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import axios from 'axios'
+import { ref, watch } from 'vue'
 import { formatEnumLabel } from '@/utils/formatters'
+import { useEnums } from '@/utils/enums'
 
 const props = defineProps({
   stats: Object,
   masterwork: Object
 })
 
-const enums = ref({ stats: [] })
+const enums = useEnums()
 const statKeys = ref({})
 const statKeysMasterwork = ref({})
 
-onMounted(async () => {
-  const { data } = await axios.get('/enum/')
-  enums.value.stats = data.Stat
-
-  // Initialize key maps
-  for (const key in props.stats) statKeys.value[key] = key
-  for (const key in props.masterwork) statKeysMasterwork.value[key] = key
-})
+const keyMap = stats => Object.fromEntries(Object.keys(stats ?? {}).map(key => [key, key]))
+// A save replaces the item with the stored one, so the key maps follow the new stats objects.
+watch(() => props.stats, stats => { statKeys.value = keyMap(stats) }, { immediate: true })
+watch(() => props.masterwork, stats => { statKeysMasterwork.value = keyMap(stats) }, { immediate: true })
 
 function addStat(target, isMasterwork = false) {
-  const availableStats = enums.value.stats.map(s => s.value)
+  const availableStats = (enums.Stat ?? []).map(s => s.value)
   const used = new Set(Object.keys(isMasterwork ? props.masterwork : props.stats))
   const unused = availableStats.find(s => !used.has(s)) || `stat_${used.size + 1}`
 

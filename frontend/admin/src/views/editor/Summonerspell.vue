@@ -25,10 +25,12 @@
         <input type="checkbox" v-model="summoner.ability.validated" />
         <span>Validated</span>
       </label>
-      <button class="bg-blue-600 text-white px-4 py-2 rounded shadow" @click="showConfirm = true">
-        Save Changes
+      <button class="bg-blue-600 text-white px-4 py-2 rounded shadow disabled:opacity-50" :disabled="saving"
+              @click="showConfirm = true">
+        {{ saving ? 'Saving…' : 'Save Changes' }}
       </button>
     </div>
+    <SaveResult :error="error" :warnings="warnings" :saved="saved" />
 
     <!-- Confirmation Modal -->
     <ModalConfirm
@@ -48,11 +50,14 @@ import axios from 'axios'
 
 import Ability from './sections/Ability.vue'
 import ModalConfirm from './sections/ModalConfirm.vue'
+import SaveResult from './sections/SaveResult.vue'
+import { useSave } from '@/utils/save'
 
 const route = useRoute()
 const summoner = ref(null)
 const originalSummoner = ref(null)
 const showConfirm = ref(false)
+const { save, saving, saved, error, warnings } = useSave('/admin/summonerspell', summoner, originalSummoner)
 
 onMounted(async () => {
   const { id } = route.params
@@ -62,8 +67,8 @@ onMounted(async () => {
 })
 
 async function saveSummoner() {
-  await axios.put('/admin/summonerspell', summoner.value)
   showConfirm.value = false
+  await save()
 }
 
 function imageUrl(image) {

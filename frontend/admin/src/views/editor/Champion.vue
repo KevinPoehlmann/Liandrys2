@@ -37,10 +37,12 @@
         <input type="checkbox" v-model="validated" />
         <span>Validated</span>
       </label>
-      <button class="bg-blue-600 text-white px-4 py-2 rounded shadow" @click="showConfirm = true">
-        Save Changes
+      <button class="bg-blue-600 text-white px-4 py-2 rounded shadow disabled:opacity-50" :disabled="saving"
+              @click="showConfirm = true">
+        {{ saving ? 'Saving…' : 'Save Changes' }}
       </button>
     </div>
+    <SaveResult :error="error" :warnings="warnings" :saved="saved" />
 
     <!-- Confirmation Modal -->
     <ModalConfirm
@@ -62,6 +64,8 @@ import Ability from './sections/Ability.vue'
 import ChampionStats from './sections/ChampionStats.vue'
 import ModalConfirm from './sections/ModalConfirm.vue'
 import Passive from './sections/Passive.vue'
+import SaveResult from './sections/SaveResult.vue'
+import { useSave } from '@/utils/save'
 
 const route = useRoute()
 const champion = ref(null)
@@ -77,7 +81,7 @@ const validated = computed({
 })
 const originalChampion = ref(null)
 const showConfirm = ref(false)
-const changesToConfirm = ref([])
+const { save, saving, saved, error, warnings } = useSave('/admin/champion/', champion, originalChampion)
 
 onMounted(async () => {
   const { id } = route.params
@@ -92,9 +96,8 @@ function imageUrl(image) {
 
 
 async function saveChampion() {
-  await axios.put(`/admin/champion/`, champion.value)
   showConfirm.value = false
-  changesToConfirm.value = []
+  await save()
 }
 </script>
 

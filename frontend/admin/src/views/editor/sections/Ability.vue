@@ -33,7 +33,7 @@
       <div v-if="showType">
         <label class="text-sm font-medium">Active Type</label>
         <select v-model="ability.type_" class="w-full px-2 py-1 border rounded">
-          <option v-for="type in enums.activeTypes" :key="type.value" :value="type.value">
+          <option v-for="type in enums.ActiveType" :key="type.value" :value="type.value">
             {{ formatEnumLabel(type.name) }}
           </option>
         </select>
@@ -57,9 +57,9 @@
 </template>
 
 <script setup>
-import { toRefs, onMounted, ref } from 'vue'
-import axios from 'axios'
+import { toRefs } from 'vue'
 import { formatEnumLabel } from '@/utils/formatters'
+import { useEnums } from '@/utils/enums'
 
 const props = defineProps({
   ability: Object,
@@ -70,12 +70,7 @@ const props = defineProps({
 })
 
 const { ability } = toRefs(props)
-const enums = ref({ activeTypes: [] })
-
-onMounted(async () => {
-  const { data } = await axios.get('/enum/')
-  enums.value.activeTypes = data.ActiveType
-})
+const enums = useEnums()
 
 function imageUrl(image) {
   return `/images/${image?.group}/${image?.full}`

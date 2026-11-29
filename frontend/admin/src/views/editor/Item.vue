@@ -23,7 +23,7 @@
       <div>
         <label class="block text-sm font-medium mb-1">Item Class</label>
         <select v-model="item.class_" class="w-full px-2 py-1 border rounded">
-          <option v-for="cls in enums.classes" :key="cls.value" :value="cls.value">
+          <option v-for="cls in enums.ItemClass" :key="cls.value" :value="cls.value">
             {{ formatEnumLabel(cls.name) }}
           </option>
         </select>
@@ -44,7 +44,7 @@
     <div>
       <label class="block text-sm font-medium mb-1">Maps</label>
       <div class="flex flex-wrap gap-2">
-        <label v-for="map in enums.maps" :key="map.value" class="flex items-center gap-1 text-sm">
+        <label v-for="map in enums.Map" :key="map.value" class="flex items-center gap-1 text-sm">
           <input type="checkbox" :value="map.value" v-model="item.maps" />
           {{ formatEnumLabel(map.name) }}
         </label>
@@ -85,10 +85,12 @@
         <input type="checkbox" v-model="validated" />
         <span>Validated</span>
       </label>
-      <button class="bg-blue-600 text-white px-4 py-2 rounded shadow" @click="showConfirm = true">
-        Save Changes
+      <button class="bg-blue-600 text-white px-4 py-2 rounded shadow disabled:opacity-50" :disabled="saving"
+              @click="showConfirm = true">
+        {{ saving ? 'Saving…' : 'Save Changes' }}
       </button>
     </div>
+    <SaveResult :error="error" :warnings="warnings" :saved="saved" />
 
     <!-- Confirmation Modal -->
     <ModalConfirm
@@ -110,7 +112,10 @@ import Ability from './sections/Ability.vue'
 import Passive from './sections/Passive.vue'
 import ItemBuild from './sections/ItemBuild.vue'
 import ItemStats from './sections/ItemStats.vue'
+import SaveResult from './sections/SaveResult.vue'
 import { formatEnumLabel } from '@/utils/formatters'
+import { useEnums } from '@/utils/enums'
+import { useSave } from '@/utils/save'
 
 const route = useRoute()
 const item = ref(null)
@@ -123,18 +128,15 @@ const validated = computed({
 })
 const originalItem = ref(null)
 const showConfirm = ref(false)
+const { save, saving, saved, error, warnings } = useSave('/admin/item', item, originalItem)
 
-const enums = ref({ classes: [], maps: [] })
+const enums = useEnums()
 
 onMounted(async () => {
   const { id } = route.params
   const { data: itemData } = await axios.get(`/item/${id}`)
   item.value = JSON.parse(JSON.stringify(itemData))
   originalItem.value = JSON.parse(JSON.stringify(itemData))
-
-  const { data: enumData } = await axios.get('/enum/')
-  enums.value.classes = enumData.ItemClass
-  enums.value.maps = enumData.Map
 })
 
 function imageUrl(image) {
@@ -142,8 +144,8 @@ function imageUrl(image) {
 }
 
 async function saveItem() {
-  await axios.put('/admin/item', item.value)
   showConfirm.value = false
+  await save()
 }
 
 function addPassive() {
