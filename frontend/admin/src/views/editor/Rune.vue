@@ -34,7 +34,7 @@
     <!-- Passive Section -->
     <details open>
       <summary class="text-lg font-semibold cursor-pointer">Passive</summary>
-      <Passive :passive="rune.passive" />
+      <SchemaForm type="rune" field="passive" v-model="rune.passive" :original="originalRune.passive" />
     </details>
 
     <!-- Validation and Save -->
@@ -66,8 +66,8 @@ import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import axios from 'axios'
 import ModalConfirm from './sections/ModalConfirm.vue'
-import Passive from './sections/Passive.vue'
 import SaveResult from './sections/SaveResult.vue'
+import SchemaForm from './schema/SchemaForm.vue'
 import { useSave } from '@/utils/save'
 
 const route = useRoute()

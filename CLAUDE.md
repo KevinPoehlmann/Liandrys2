@@ -30,7 +30,8 @@ backend/            FastAPI, one codebase, two apps
   src/tests/        pytest; static CDragon/wiki JSON and wikitext fixtures in tests/static
   src/conftest.py   shared fixtures
 frontend/app/       user UI (Vue 3 + Vite + Tailwind + chart.js) :5173 -> proxies to :5000
-frontend/admin/     admin UI (Vue 3 + Vite + Tailwind) :5174 -> proxies to :5001
+frontend/admin/     admin UI (Vue 3 + Vite + Tailwind, new code in TypeScript) :5174 -> proxies to :5001
+                    views/editor/schema/ = the schema-driven form (logic in utils/schema.ts)
 ```
 
 **Data flow:** Riot Data Dragon (lists, base stats, images) + League wiki (scraped details) → loader → MongoDB → the admin editor completes abilities/passives by hand → the user picks a combo → simulation → `effect_list` → chart.
@@ -56,6 +57,7 @@ docker compose -f docker-compose.yml -f docker-compose.rpi.yml up -d   # Raspber
 
 cd backend && .venv/Scripts/python -m pytest -q        # all tests (Windows venv)
 cd backend && .venv/Scripts/python -m pytest -q src/tests/test_simulation.py
+cd frontend/admin && npm test && npm run typecheck   # Vitest (pure modules) + vue-tsc
 ```
 
 - Do **not** add an `__init__.py` to `backend/`, or pytest breaks.
@@ -63,6 +65,7 @@ cd backend && .venv/Scripts/python -m pytest -q src/tests/test_simulation.py
 - Tests that store images monkeypatch `images.IMAGE_DIR` (see `tests/test_images.py`), or they write into the real `src/images`.
 - Debugging in Docker: uncomment the debugpy entrypoint and port in `docker-compose.yml`, then use "Attach to FastAPI (Docker)" in VS Code.
 - After renaming tests via script, VS Code's Testing panel needs "Refresh Tests".
+- Vitest on Windows finds "no test suite" when the shell's path starts with a lowercase `c:\`; run it from `C:\…`.
 
 ## Gotchas
 

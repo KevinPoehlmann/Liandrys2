@@ -57,26 +57,14 @@
     <!-- Stats -->
     <ItemStats :stats="item.stats" :masterwork="item.masterwork" />
 
-    <!-- Active Ability -->
-    <details v-if="item.active" open>
+    <details open>
       <summary class="text-lg font-semibold cursor-pointer">Active</summary>
-      <Ability :ability="item.active" show-type show-unique />
+      <SchemaForm type="item" field="active" v-model="item.active" :original="originalItem.active" />
     </details>
 
-    <!-- Passives -->
     <details open>
       <summary class="text-lg font-semibold cursor-pointer">Passives</summary>
-      <div class="space-y-4 mt-2">
-        <Passive
-          v-for="(passive, i) in item.passives"
-          :key="i"
-          :passive="item.passives[i]"
-          show-unique
-        />
-        <button @click="addPassive" class="text-sm px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700">
-          + Add Passive
-        </button>
-      </div>
+      <SchemaForm type="item" field="passives" v-model="item.passives" :original="originalItem.passives" />
     </details>
 
     <!-- Validation and Save -->
@@ -108,11 +96,10 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import axios from 'axios'
 import ModalConfirm from './sections/ModalConfirm.vue'
-import Ability from './sections/Ability.vue'
-import Passive from './sections/Passive.vue'
 import ItemBuild from './sections/ItemBuild.vue'
 import ItemStats from './sections/ItemStats.vue'
 import SaveResult from './sections/SaveResult.vue'
+import SchemaForm from './schema/SchemaForm.vue'
 import { formatEnumLabel } from '@/utils/formatters'
 import { useEnums } from '@/utils/enums'
 import { useSave } from '@/utils/save'
@@ -146,15 +133,5 @@ function imageUrl(image) {
 async function saveItem() {
   showConfirm.value = false
   await save()
-}
-
-function addPassive() {
-  item.value.passives.push({
-    name: '',
-    raw_stats: {},
-    unique: false,
-    changes: [],
-    validated: false
-  })
 }
 </script>

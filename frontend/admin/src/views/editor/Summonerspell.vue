@@ -13,10 +13,9 @@
       </div>
     </div>
 
-    <!-- Ability section placeholder -->
     <details open>
       <summary class="text-lg font-semibold cursor-pointer">Ability</summary>
-      <Ability :ability="summoner.ability" />
+      <SchemaForm type="summonerspell" field="ability" v-model="summoner.ability" :original="originalSummoner.ability" />
     </details>
 
     <!-- Validation and Save -->
@@ -48,9 +47,9 @@ import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import axios from 'axios'
 
-import Ability from './sections/Ability.vue'
 import ModalConfirm from './sections/ModalConfirm.vue'
 import SaveResult from './sections/SaveResult.vue'
+import SchemaForm from './schema/SchemaForm.vue'
 import { useSave } from '@/utils/save'
 
 const route = useRoute()

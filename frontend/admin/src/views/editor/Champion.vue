@@ -23,12 +23,18 @@
 
     <details>
       <summary class="text-lg font-semibold cursor-pointer">Passive</summary>
-      <Passive :passive="champion?.passive" show-image />
+      <SchemaForm type="champion" field="passive" v-model="champion.passive" :original="originalChampion.passive" />
     </details>
 
-    <details v-for="abilityKey in ['q', 'w', 'e', 'r']" :key="abilityKey">
-      <summary class="text-lg font-semibold cursor-pointer uppercase">{{ abilityKey }} Ability</summary>
-      <Ability :ability="champion?.[abilityKey]" show-image show-maxrank />
+    <details v-for="slot in ['q', 'w', 'e', 'r']" :key="slot">
+      <summary class="text-lg font-semibold cursor-pointer uppercase">{{ slot }} Ability</summary>
+      <SchemaForm type="champion" :field="slot" v-model="champion[slot]" :original="originalChampion[slot]" />
+    </details>
+
+    <details>
+      <summary class="text-lg font-semibold cursor-pointer">Extra Abilities</summary>
+      <SchemaForm type="champion" field="extra_abilities" v-model="champion.extra_abilities"
+                  :original="originalChampion.extra_abilities" />
     </details>
 
     <!-- Validation and Save -->
@@ -60,11 +66,10 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import axios from 'axios'
 
-import Ability from './sections/Ability.vue'
 import ChampionStats from './sections/ChampionStats.vue'
 import ModalConfirm from './sections/ModalConfirm.vue'
-import Passive from './sections/Passive.vue'
 import SaveResult from './sections/SaveResult.vue'
+import SchemaForm from './schema/SchemaForm.vue'
 import { useSave } from '@/utils/save'
 
 const route = useRoute()
