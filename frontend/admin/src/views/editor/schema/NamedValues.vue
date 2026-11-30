@@ -24,12 +24,13 @@
 import { computed } from 'vue'
 
 import type { NamedValue } from '@/utils/named'
-import { useEditor, useSlot } from './context'
+import { useEditor } from './context'
 import NamedValueChip from './NamedValueChip.vue'
 
+// `from` is the container of the tab in view: its own values come first, the other slots' grouped by prefix.
+const props = defineProps<{ from: string | null }>()
 const editor = useEditor()
-const from = useSlot()
-const isOwn = (value: NamedValue) => value.slot === null || value.slot === from
+const isOwn = (value: NamedValue) => value.slot === null || value.slot === props.from
 
 const own = computed(() => editor.values.value.filter(isOwn))
 const others = computed(() => {

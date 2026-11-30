@@ -224,6 +224,11 @@ def _list_items(lines: list[str]) -> list[tuple[int, str]]:
 
 
 def wikitext_to_text(wikitext: str) -> str:
+    return re.sub(r"\s+", " ", render_wikitext(wikitext)).strip()
+
+
+def render_wikitext(wikitext: str) -> str:
+    """Templates, links and markup as plain text; whitespace and line breaks stay as they are."""
     text = FILE_LINK.sub("", REF.sub("", wikitext))
     text = LINK.sub(lambda link: link.group(2) or link.group(1), text)
     while True:  # innermost templates first, until none are left
@@ -232,7 +237,7 @@ def wikitext_to_text(wikitext: str) -> str:
             break
         text = rendered
     text = html.unescape(text.replace("'''", "").replace("''", ""))
-    return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", text)).strip()
+    return unicodedata.normalize("NFKC", text)
 
 
 def _render_template(content: str) -> str:
@@ -278,12 +283,17 @@ def _possessive(positional: list[str], named: dict) -> str:
     return f"{name}'" if name.endswith("s") else f"{name}'s"
 
 
+def _stat_line(positional: list[str], named: dict) -> str:
+    # {{st|Magic Damage|80 to 240}}: a label and its value, as in an ability's leveling
+    return ": ".join(part for part in positional[:2] if part)
+
+
 def _nothing(positional: list[str], named: dict) -> str:
     return ""
 
 
 TEMPLATE_RENDERERS = {
-    "ap": _per_rank, "pp": _per_level, "rd": _melee_ranged, "ai": _display_name, "tip": _tip,
+    "ap": _per_rank, "pp": _per_level, "st": _stat_line, "rd": _melee_ranged, "ai": _display_name, "tip": _tip,
     "iis": _possessive, "sis": _possessive, "ais": _possessive, "cais": _possessive, "uis": _possessive,
     "times": lambda positional, named: "×", "anchor": _nothing, "references": _nothing,
 }

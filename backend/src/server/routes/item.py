@@ -9,6 +9,7 @@ from src.server.database import (
     update_item
 )
 from src.server.loader.item_builder import item_sources
+from src.server.loader.wiki_text import with_texts
 from src.server.models.item import ShortItem, Item
 from src.server.models.enums import ItemClass, Map
 from src.server.models.ownership import editor_schema
@@ -64,4 +65,4 @@ async def get_item_schema() -> dict:
 @admin.get("/{id_}/raw")
 async def get_item_raw(id_: str) -> dict[str, RawSource]:
     item = await get_required_item(id_)
-    return item_sources(required_raw(await fetch_raw_item(item.item_id, item.patch), item))
+    return with_texts(item_sources(required_raw(await fetch_raw_item(item.item_id, item.patch), item)))

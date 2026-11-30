@@ -8,6 +8,7 @@ from src.server.database import (
     update_summonerspell
 )
 from src.server.loader.summonerspell_builder import summonerspell_sources
+from src.server.loader.wiki_text import with_texts
 from src.server.models.ownership import editor_schema
 from src.server.models.raw_source import RawSource
 from src.server.models.summonerspell import ShortSummonerspell, Summonerspell
@@ -48,5 +49,5 @@ async def get_summonerspell_schema() -> dict:
 @admin.get("/{id_}/raw")
 async def get_summonerspell_raw(id_: str) -> dict[str, RawSource]:
     summonerspell = await get_required_summonerspell(id_)
-    return summonerspell_sources(required_raw(await fetch_raw_summonerspell(summonerspell.key, summonerspell.patch),
-                                              summonerspell))
+    raw = required_raw(await fetch_raw_summonerspell(summonerspell.key, summonerspell.patch), summonerspell)
+    return with_texts(summonerspell_sources(raw))

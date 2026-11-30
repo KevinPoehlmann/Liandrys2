@@ -12,6 +12,7 @@ from src.server.database import (
     update_champion
 )
 from src.server.loader.champion_builder import spell_sources
+from src.server.loader.wiki_text import with_texts
 from src.server.models.champion import ShortChampion, Champion
 from src.server.models.enums import RangeType, ResourceType
 from src.server.models.ownership import editor_schema
@@ -67,7 +68,8 @@ async def get_champion_schema() -> dict:
 @admin.get("/{id_}/raw")
 async def get_champion_raw(id_: str) -> dict[str, RawSource]:
     champion = await get_required_champion(id_)
-    return spell_sources(required_raw(await fetch_raw_champion(champion.champion_id, champion.patch), champion))
+    raw = required_raw(await fetch_raw_champion(champion.champion_id, champion.patch), champion)
+    return with_texts(spell_sources(raw))
 
 
 

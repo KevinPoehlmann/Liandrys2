@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { documentBuffs, insertAt, namedValues, referenceTo, usedValues } from './named'
+import { documentBuffs, insertAt, namedValues, referenceTo, shortFormula, usedValues } from './named'
 import type { NamedValue } from './named'
 
 const champion = {
@@ -80,5 +80,17 @@ describe('insertAt', () => {
   it('replaces the selection and puts the caret after the insert', () => {
     expect(insertAt('a + b', 4, 5, 'BaseDamage')).toEqual({ value: 'a + BaseDamage', caret: 14 })
     expect(insertAt('', 0, 0, 'x')).toEqual({ value: 'x', caret: 1 })
+  })
+})
+
+describe('shortFormula', () => {
+  it('shows a per-level table by its first and last value, with short decimals', () => {
+    const levels = Array.from({ length: 18 }, (_, i) => 0.2 + i * 0.017647058824).join(', ')
+    expect(shortFormula(`by_level(0.2, ${levels}, 0.5) * ap`)).toBe('by_level(0.2 … 0.5) * ap')
+    expect(shortFormula('by_level(0.217647058824, 1.5) + 0.333333333333')).toBe('by_level(0.2176, 1.5) + 0.3333')
+  })
+
+  it('keeps short formulas and per-rank values', () => {
+    expect(shortFormula('by_rank(10, 20, 30, 40, 50) + 0.65 * ap')).toBe('by_rank(10, 20, 30, 40, 50) + 0.65 * ap')
   })
 })

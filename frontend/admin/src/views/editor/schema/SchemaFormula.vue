@@ -6,7 +6,7 @@
            @focus="editor.target.value = self" />
     <p v-for="value in used" :key="`${value.slot}.${value.name}`" class="text-xs text-gray-500 font-mono truncate"
        :title="value.formula">
-      {{ referenceTo(value, from) }} = {{ value.formula }}
+      {{ referenceTo(value, from) }} = {{ shortFormula(value.formula) }}
     </p>
   </div>
 </template>
@@ -14,7 +14,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 
-import { insertAt, referenceTo, usedValues } from '@/utils/named'
+import { insertAt, referenceTo, shortFormula, usedValues } from '@/utils/named'
 import { useEditor, useSlot } from './context'
 import type { FormulaTarget } from './context'
 

@@ -63,6 +63,19 @@ export function documentBuffs(document: Json | undefined): string[] {
   return [...names].sort()
 }
 
+const BY_LEVEL = /by_level\(([^()]*)\)/g
+const LONG_DECIMAL = /(?<![\w.])\d+\.\d{5,}/g
+
+// For display only: CDragon's per-level tables have 20 values with 12 decimals each. The hover keeps the full formula.
+export function shortFormula(formula: string): string {
+  return formula
+    .replace(LONG_DECIMAL, number => String(Number(Number(number).toFixed(4))))
+    .replace(BY_LEVEL, (whole, args: string) => {
+      const values = args.split(',').map(value => value.trim())
+      return values.length > 2 ? `by_level(${values[0]} … ${values[values.length - 1]})` : whole
+    })
+}
+
 export function insertAt(text: string, start: number, end: number, insert: string): { value: string, caret: number } {
   return { value: text.slice(0, start) + insert + text.slice(end), caret: start + insert.length }
 }

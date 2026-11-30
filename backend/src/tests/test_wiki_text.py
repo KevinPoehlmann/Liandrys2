@@ -1,0 +1,57 @@
+from src.server.loader.patch_notes import wikitext_to_text
+from src.server.loader.wiki_text import data_texts, notes_texts, template_texts, wikitext_to_lines
+from src.server.models.raw_source import WikiText
+
+DATA_TEMPLATE = """{{{{{1<noinclude>|Ability data</noinclude>}}}|Baleful Strike|{{{2|}}}
+|skill        = Q
+|description  = {{sbc|Active:}} '''Veigar''' blasts a dark bolt that deals {{as|magic damage}}.
+|leveling     = {{st|Magic Damage|{{ap|80 to 240}} {{as|(+ {{ap|50 to 70}}% AP)}}}}
+|description2 = If this kills an enemy, it generates 1 stack.
+|cooldown     = {{ap|6 to 4}}
+|grounded     =
+|notes        =
+* Killing two champions grants {{tt|{{as|+14 AP}}|+12 and +2}}.
+**If the first target was killed, the second hit may deal 1 damage more.
+{{Effect at cast time end}}
+}}"""
+
+ARTICLE = """'''Flash''' is a summoner spell.
+
+== Notes ==
+* '''Flash''' cannot be used while {{tip|root|rooted}}.<ref>a source</ref>
+=== Bugs ===
+* Sometimes it fails.
+== Trivia ==
+* Not a note."""
+
+
+def test_a_data_template_gives_its_descriptions_leveling_and_notes_in_order():
+    assert template_texts(DATA_TEMPLATE) == [
+        WikiText(label="Description", text="Active: Veigar blasts a dark bolt that deals magic damage."),
+        WikiText(label="Leveling", text="Magic Damage: 80 to 240 (+ 50 to 70% AP)"),
+        WikiText(label="Description 2", text="If this kills an enemy, it generates 1 stack."),
+        WikiText(label="Notes", text="• Killing two champions grants +14 AP.\n"
+                                     "  • If the first target was killed, the second hit may deal 1 damage more."),
+    ]
+
+
+def test_an_article_gives_its_notes_section_with_subsections():
+    assert notes_texts(ARTICLE) == [WikiText(label="Notes", text="• Flash cannot be used while rooted.\nBugs\n"
+                                                                  "• Sometimes it fails.")]
+    assert notes_texts("No notes here.") == []
+
+
+def test_wiki_data_gives_an_items_effects_and_a_summoner_spells_effect():
+    item = {"effects": {"pass": {"name": "Spellblade", "description": "Next attack deals {{as|magic damage}}."},
+                        "act": {"description": "Heal."}, "pass2": {"name": "Empty", "description": ""}}}
+    assert data_texts(item) == [WikiText(label="Passive: Spellblade", text="Next attack deals magic damage."),
+                                WikiText(label="Active", text="Heal.")]
+    assert data_texts({"effect": "[[Blink]]s your [[champion]]."}) == [WikiText(label="Effect", text="Blinks your champion.")]
+
+
+def test_html_line_breaks_and_lists_become_lines():
+    assert wikitext_to_lines("A<br>B<ul><li>C</li><li>D</li></ul>E<!-- hidden -->") == "A\nB\n• C\n• D\nE"
+
+
+def test_a_stat_line_keeps_its_value_in_patch_notes_too():
+    assert wikitext_to_text("{{st|Magic Damage|{{ap|80 to 240}}}}") == "Magic Damage: 80 to 240"

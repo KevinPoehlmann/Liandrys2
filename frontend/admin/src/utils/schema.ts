@@ -131,9 +131,22 @@ export const labelFor = (name: string): string => {
 export const descriptionOf = (schema: SchemaNode): string | undefined =>
   schema.description === ENUM_DOCSTRING ? undefined : schema.description
 
-// A collapsed list entry shows what it is: an action's type, a buff's name, ...
+// A collapsed list entry shows what it is: an action's type, a buff's name, a rule in one line, ...
 export function summaryOf(value: Json): string {
   if (!isObject(value)) return ''
-  const name = value.type_ ?? value.name ?? value.trigger ?? value.stat
+  if (Array.isArray(value.actions)) return ruleSummary(value)
+  const name = value.type_ ?? value.name ?? value.stat
   return typeof name === 'string' ? name : ''
+}
+
+// `on_hit [crit] · 1 condition → Damage, ApplyBuff`; a rule without a trigger sits in a stage.
+function ruleSummary(rule: JsonObject): string {
+  const conditions = Array.isArray(rule.conditions) ? rule.conditions.length : 0
+  const actions = (rule.actions as Json[]).map(action => isObject(action) ? action.type_ : null)
+  return [
+    rule.trigger ?? 'stage',
+    rule.outcome ? ` [${rule.outcome}]` : '',
+    conditions ? ` · ${conditions} condition${conditions === 1 ? '' : 's'}` : '',
+    ` → ${actions.filter(Boolean).join(', ') || 'no actions'}`,
+  ].join('')
 }

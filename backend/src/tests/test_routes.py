@@ -395,6 +395,7 @@ def test_the_raw_data_is_split_by_slot(monkeypatch):
     assert set(sources) == {"passive", "q", "w", "e", "r"}
     assert sources["q"]["record"]["mScriptName"] == "VeigarBalefulStrike"
     assert [template["title"] for template in sources["q"]["wiki"]] == ["Template:Data Veigar/Baleful Strike"]
+    assert [text["label"] for text in sources["q"]["texts"]][:2] == ["Description", "Leveling"]
 
 
 OTHER_RAWS = [

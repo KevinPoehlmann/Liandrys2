@@ -10,6 +10,7 @@ from src.server.database import (
     update_rune
 )
 from src.server.loader.rune_builder import rune_sources
+from src.server.loader.wiki_text import with_texts
 from src.server.models.ownership import editor_schema
 from src.server.models.patch import RuneTree
 from src.server.models.raw_source import RawSource
@@ -61,4 +62,4 @@ async def get_rune_schema() -> dict:
 @admin.get("/{id_}/raw")
 async def get_rune_raw(id_: str) -> dict[str, RawSource]:
     rune = await get_required_rune(id_)
-    return rune_sources(required_raw(await fetch_raw_rune(rune.rune_id, rune.patch), rune))
+    return with_texts(rune_sources(required_raw(await fetch_raw_rune(rune.rune_id, rune.patch), rune)))

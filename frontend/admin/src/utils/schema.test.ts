@@ -112,4 +112,10 @@ describe('labels', () => {
     expect(summaryOf({ name: 'Pyromania' })).toBe('Pyromania')
     expect(summaryOf('plain')).toBe('')
   })
+
+  it('summarizes a rule in one line', () => {
+    const rule = { trigger: 'on_hit', conditions: [{}], actions: [{ type_: 'Damage' }, { type_: 'ApplyBuff' }] }
+    expect(summaryOf(rule)).toBe('on_hit · 1 condition → Damage, ApplyBuff')
+    expect(summaryOf({ trigger: null, outcome: 'hit', conditions: [], actions: [] })).toBe('stage [hit] → no actions')
+  })
 })
