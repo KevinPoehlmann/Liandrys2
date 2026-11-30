@@ -35,6 +35,23 @@ def test_a_data_template_gives_its_descriptions_leveling_and_notes_in_order():
     ]
 
 
+def test_a_data_templates_classification_and_counters_become_one_text():
+    template = """{{Ability data|Primordial Burst
+|targeting    = Unit
+|affects      = Enemies
+|damagetype   = Magic
+|spellshield  = True
+|spelleffects = spellaoe
+|projectile   = False
+|grounded     =
+|callforhelp  = True
+}}"""
+    assert template_texts(template) == [WikiText(
+        label="Classification",
+        text="Targeting: Unit · Affects: Enemies\nDamage: Area damage, Magic\n"
+             "Blocked by spell shields: yes · Projectile: no · Draws minion aggro: yes")]
+
+
 def test_an_article_gives_its_notes_section_with_subsections():
     assert notes_texts(ARTICLE) == [WikiText(label="Notes", text="• Flash cannot be used while rooted.\nBugs\n"
                                                                   "• Sometimes it fails.")]

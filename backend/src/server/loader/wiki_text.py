@@ -15,6 +15,12 @@ LIST_ENTRY = re.compile(r"<li[^>]*>", re.I)
 HTML_TAG = re.compile(r"</?[a-z]\w*[^>]*>", re.I)
 LIST_MARKER = re.compile(r"^([*#]*)[:\s]*")
 EFFECT_KINDS = {"pass": "Passive", "act": "Active"}  # Module:ItemData's effects: pass, pass2, act, …
+# The ability box's classification is free text per data template ("spellaoe" next to "Area of effect"), and the wiki
+# is reworking it, so values are shown as written except booleans and the one known code.
+SPELL_EFFECTS = {"spellaoe": "Area damage"}
+COUNTERS = {"spellshield": "Blocked by spell shields", "projectile": "Projectile", "grounded": "Disabled by grounding",
+            "knockdown": "Interrupted by knockdown", "callforhelp": "Draws minion aggro"}
+BOOLEANS = {"true": "yes", "false": "no"}
 
 
 def with_texts(sources: dict[str, RawSource]) -> dict[str, RawSource]:
@@ -31,12 +37,30 @@ def wiki_texts(source: RawSource) -> list[WikiText]:
 
 def template_texts(wikitext: str) -> list[WikiText]:
     texts = []
-    for name, value in template_params(wikitext):
+    params = template_params(wikitext)
+    for name, value in params:
         shown = SHOWN_PARAM.match(name)
         text = wikitext_to_lines(value) if shown else ""
         if text:
             texts.append(WikiText(label=" ".join(filter(None, [shown.group(1).capitalize(), shown.group(2)])), text=text))
-    return texts
+    classification = classification_text(dict(params))
+    return texts + [WikiText(label="Classification", text=classification)] if classification else texts
+
+
+def classification_text(params: dict[str, str]) -> str:
+    def value(name: str) -> str:
+        text = " ".join(wikitext_to_lines(params.get(name, "")).splitlines())
+        return BOOLEANS.get(text.lower(), text)
+
+    effect = value("spelleffects")
+    damage = ", ".join(filter(None, [SPELL_EFFECTS.get(effect, effect), value("damagetype")]))
+    lines = [joined({"Targeting": value("targeting"), "Affects": value("affects")}), joined({"Damage": damage}),
+             joined({label: value(name) for name, label in COUNTERS.items()})]
+    return "\n".join(filter(None, lines))
+
+
+def joined(fields: dict[str, str]) -> str:
+    return " · ".join(f"{label}: {text}" for label, text in fields.items() if text)
 
 
 def template_params(wikitext: str) -> list[tuple[str, str]]:
