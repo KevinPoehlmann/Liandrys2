@@ -41,11 +41,15 @@ def reject_reserved_inputs(document: Model) -> None:
                                                     + ", ".join(clashes))
 
 
-async def save_hand_made(stored: Model, sent: Model, update: Callable[[Model], Awaitable]) -> Saved[Model]:
-    """Saves the request's hand-made part onto the stored document; the stored patch decides about the preview."""
+async def save_hand_made(stored: Model, sent: Model, update: Callable[[Model], Awaitable],
+                         load_part: Callable[[Model], Awaitable[None]] | None = None) -> Saved[Model]:
+    """Saves the request's hand-made part onto the stored document; the stored patch decides about the preview.
+    `load_part` fills loader data that depends on a hand-made choice (an extra ability's spell) at once."""
     reject_while_loading()
     await reject_preview(stored.patch)
     merged = with_hand_made(stored, sent)
+    if load_part:
+        await load_part(merged)
     reject_reserved_inputs(merged)
     found = check(stored, merged)
     if found.errors:

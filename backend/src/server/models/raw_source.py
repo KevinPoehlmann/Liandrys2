@@ -15,3 +15,10 @@ class RawSource(BaseModel):
     wiki_data: dict = {}  # the entry in a wiki data module (Module:ItemData, Module:SpellData)
     record: dict = {}  # CommunityDragon's record the values and the tooltip come from
     texts: list[WikiText] = []  # the wiki's descriptions and notes as readable text, made from `wiki` and `wiki_data`
+
+
+class SpellChoice(BaseModel):
+    """A CDragon spell of the champion that a new extra ability can take its data from."""
+    spell: str  # ExtraAbility.spell
+    name: str
+    icon: str | None  # a key of Champion.icons, the suggestion for ExtraAbility.icon

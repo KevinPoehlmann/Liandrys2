@@ -1,0 +1,19 @@
+{
+ "entries": {
+  "spell_aspectofthecougar_name": "Aspect Of The Cougar",
+  "spell_aspectofthecougar_tooltip": "<spellPassive>Passive:</spellPassive> While in <keywordMajor>Human Form</keywordMajor>, applying <keywordMajor>Hunted</keywordMajor> refreshes this Ability's Cooldown.<br><br><keywordMajor>Human Form:</keywordMajor> Nidalee transforms into <keywordMajor>Cougar Form</keywordMajor>, gaining melee Attacks and replacing her Active Abilities.<br><br><keywordMajor>Cougar Form:</keywordMajor> Nidalee transforms into <keywordMajor>Human Form</keywordMajor>, gaining ranged Attacks and replacing her Active Abilities.",
+  "spell_bushwhack_name": "Bushwhack / Pounce",
+  "spell_bushwhack_tooltip": "<keywordMajor>Human Form:</keywordMajor> Nidalee places an invisible trap for 2 minutes. When an enemy walks over it, they are dealt <magicDamage>@DamagePerSecond@ magic damage</magicDamage> per second for @DotDuration@ seconds.<br><br>@MaxTraps@ traps may be active at once.",
+  "spell_javelintoss_name": "Javelin Toss / Takedown",
+  "spell_javelintoss_tooltip": "<keywordMajor>Human Form:</keywordMajor> Nidalee throws her javelin, dealing <magicDamage>@HumanMinimumDamage@ magic damage</magicDamage>, increased up to <magicDamage>@HumanMaximumDamage@ magic damage</magicDamage> based on distance flown.",
+  "spell_nidaleepassivehunt_tooltip": "Nidalee starts with a rank in <spellName>Aspect of the Cougar</spellName>. <br><br>Nidalee gains <speed>@spell.AspectOfTheCougar:PassivePercentMS@% Move Speed</speed> for 2 seconds when entering Brush, increased to <speed>@spell.AspectOfTheCougar:PassivePercentMS*3@% Move Speed</speed> while moving toward enemy champions.<br><br>Hitting champions or jungle monsters with <spellName>Javelin Toss</spellName> or <spellName>Bushwhack</spellName> marks them as <keywordMajor>Hunted</keywordMajor> for 4 seconds. While an enemy is <keywordMajor>Hunted</keywordMajor>, they are revealed with <keywordStealth>True Sight</keywordStealth> and Nidalee gains <speed>@spell.AspectOfTheCougar:PassivePercentMS@% Move Speed</speed>, increased to <speed>@spell.AspectOfTheCougar:PassivePercentMS*3@% Move Speed</speed> toward the <keywordMajor>Hunted</keywordMajor> enemy. ",
+  "spell_pounce_name": "Pounce / Bushwhack",
+  "spell_pounce_tooltip": "<keywordMajor>Cougar Form:</keywordMajor> Nidalee pounces, dealing <magicDamage>@spell.AspectOfTheCougar:TotalPounceDamage@ magic damage</magicDamage> to enemies surrounding where she lands. Killing a unit in <keywordMajor>Cougar Form</keywordMajor> reduces this Ability's Cooldown to @spell.AspectOfTheCougar:PounceCooldown@ seconds.<br><br>Pouncing at a <keywordMajor>Hunted</keywordMajor> enemy can be done from a greater distance and reduces this Ability's Cooldown to @spell.AspectOfTheCougar:PounceCooldown@ seconds.",
+  "spell_primalsurge_name": "Primal Surge / Swipe",
+  "spell_primalsurge_tooltip": "<keywordMajor>Human Form:</keywordMajor> Nidalee restores <healing>@TotalHealing@ Health</healing> increased up to <healing>@MaxHealing@</healing> based on missing Health and grants them <attackSpeed>@BonusAS*100@% Attack Speed</attackSpeed> for @ASDuration@ seconds.",
+  "spell_swipe_name": "Swipe / Primal Surge",
+  "spell_swipe_tooltip": "<keywordMajor>Cougar Form:</keywordMajor> Nidalee claws at enemies in front of her, dealing <magicDamage>@spell.AspectOfTheCougar:TotalSwipeDamage@ magic damage</magicDamage>.",
+  "spell_takedown_name": "Takedown / Javelin Toss",
+  "spell_takedown_tooltip": "<keywordMajor>Cougar Form:</keywordMajor> Nidalee's next Attack deals <magicDamage>@spell.AspectOfTheCougar:TotalTakedownDamage@ plus @spell.AspectOfTheCougar:TakedownDamageAmp@% per 1% missing Health magic damage</magicDamage>.<br><br>If the enemy was <keywordMajor>Hunted</keywordMajor>, deals 30% increased damage."
+ }
+}

@@ -4,7 +4,7 @@ from datetime import datetime
 import pytest
 
 from src.server.loader.cdragon import field_hash
-from src.server.loader.champion_builder import champion_stats, loaded_spells
+from src.server.loader.champion_builder import SLOTS, champion_stats, loaded_spells, slot_containers
 from src.server.loader.champion_patcher import (_calculation_names, _note_lines, keep_earlier_changes,
                                                 patch_champion, recorded_changes, spells_from_document, used_names)
 from src.server.models.ability import ExtraAbility
@@ -259,6 +259,14 @@ class TestValidation():
         assert result.unvalidated["Cougar Pounce"] == ["named in the patch notes only"]
 
 
+    def test_a_part_that_is_another_abilitys_own_name_goes_there(self):
+        notes = {"Takedown": [patch_note("Cooldown reduced")], "Javelin Toss": [patch_note("Range increased")]}
+        owned = {"Javelin Toss", "Takedown"}
+
+        assert _note_lines(notes, "Javelin Toss / Takedown", owned) == [patch_note("Range increased")]
+        assert _note_lines(notes, "Takedown / Javelin Toss", owned) == [patch_note("Cooldown reduced")]
+
+
     def test_two_part_abilities_match_either_name(self):
         # 26.21: Lee Sin's "Safeguard / Iron Will" appears as "Safeguard"
         notes = {"Safeguard": [patch_note("Cooldown increased")], "Iron Will": [patch_note("Bug fix")], "Tempest": [patch_note("Other")]}
@@ -351,6 +359,76 @@ class TestStats():
         assert result.champion.hp == veigar.hp + 20
         assert texts(result.champion) == [f"hp: {veigar.hp:g} ⇒ {veigar.hp + 20:g}"]
         assert result.champion.validated
+
+
+@pytest.fixture
+def nidalee_raw():
+    return raw_champion("Nidalee")
+
+
+@pytest.fixture
+def nidalee(load_champion, nidalee_raw):
+    champion = load_champion("nidalee").copy(update=champion_stats(nidalee_raw.cdragon))
+    for _, container in slot_containers(champion):
+        container.validated = True
+    return champion
+
+
+def patch_nidalee(nidalee, old_raw, new_raw, notes=None):
+    ranks = {slot: getattr(nidalee, slot).maxrank for slot in SLOTS}
+    entry = ChampionJson(**fixture("veigar.ddragon.json"))
+    for ddragon_spell, slot in zip(entry.spells, SLOTS):
+        ddragon_spell.maxrank = ranks[slot]
+    return patch_champion(nidalee, loaded_spells(old_raw, ranks, nidalee.extra_abilities), new_raw, entry, notes or {})
+
+
+class TestExtraSpells():
+
+    def test_an_extra_abilitys_spell_is_diffed_like_a_slot(self, nidalee, nidalee_raw):
+        new_raw = copy.deepcopy(nidalee_raw)
+        spell(new_raw.cdragon, "Takedown")["Cooldown"]["values"] = [5.0] * 7
+
+        result = patch_nidalee(nidalee, nidalee_raw, new_raw)
+
+        takedown = result.champion.extra_abilities[0]
+        assert (takedown.name, takedown.values["cooldownTime"]) == ("Takedown / Javelin Toss", "5")
+        assert texts(takedown) == ["cooldownTime: 6 ⇒ 5"]
+        assert takedown.validated
+
+
+    def test_a_new_value_in_an_extra_abilitys_spell_unvalidates(self, nidalee, nidalee_raw):
+        new_raw = copy.deepcopy(nidalee_raw)
+        spell(new_raw.cdragon, "Takedown")["DataValues"].append({"name": "NewMechanic", "values": [1] * 7})
+
+        result = patch_nidalee(nidalee, nidalee_raw, new_raw)
+
+        assert result.unvalidated["Takedown / Javelin Toss"] == ["new values: NewMechanic"]
+
+
+    def test_an_extra_abilitys_spell_that_is_gone_unvalidates(self, nidalee, nidalee_raw):
+        new_raw = copy.deepcopy(nidalee_raw)
+        next(record for record in new_raw.cdragon.values()
+             if isinstance(record, dict) and record.get("mScriptName") == "Pounce")["mScriptName"] = "PounceNew"
+
+        result = patch_nidalee(nidalee, nidalee_raw, new_raw)
+
+        assert result.unvalidated["Pounce"] == ["spell Pounce is gone"]
+        assert result.champion.extra_abilities[1].values == nidalee.extra_abilities[1].values
+
+
+    def test_a_patch_note_on_the_cougar_form_is_its_own(self, nidalee, nidalee_raw):
+        new_raw = copy.deepcopy(nidalee_raw)
+        spell(new_raw.cdragon, "Takedown")["Cooldown"]["values"] = [5.0] * 7
+
+        result = patch_nidalee(nidalee, nidalee_raw, new_raw, {"Takedown": [patch_note("Cooldown reduced")]})
+
+        assert texts(result.champion.extra_abilities[0]) == ["cooldownTime: 6 ⇒ 5", "Cooldown reduced"]
+        assert result.champion.extra_abilities[0].validated
+        assert not result.champion.q.changes
+
+
+    def test_without_old_raw_data_extra_abilities_compare_their_stored_values(self, nidalee):
+        assert set(spells_from_document(nidalee)) == {"passive", "q", "w", "e", "r", "x1", "x2", "x3"}
 
 
 def test_without_old_raw_data_the_stored_values_are_compared(veigar, old_raw, new_raw):

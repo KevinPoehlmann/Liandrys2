@@ -30,7 +30,8 @@ def test_the_editor_schema_marks_what_the_loader_owns():
 
     assert read_only(schema) == {Champion.__fields__[name].alias for name in Champion.LOADER_OWNED}
     assert read_only(schema, "ChampionAbility") == ChampionAbility.LOADER_OWNED
-    assert read_only(schema, "ExtraAbility") == ExtraAbility.LOADER_OWNED  # an extra ability's maxrank is hand-made
+    # An extra ability's maxrank is hand-made; its key is its identity, set when the editor adds it.
+    assert read_only(schema, "ExtraAbility") == ExtraAbility.LOADER_OWNED | {"key"}
     assert not read_only(schema, "Rule")
 
 

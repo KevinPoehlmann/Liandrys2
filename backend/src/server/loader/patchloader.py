@@ -576,7 +576,8 @@ async def _old_spells(old_champion: Champion, old_patch: NewPatch) -> dict[str, 
         patch_logger.warning(f"[CHAMPION] [PATCH] [{old_champion.name}] No raw data of the old patch, comparing with "
                              f"the stored values (structure changes stay unseen)")
         return spells_from_document(old_champion)
-    return loaded_spells(old_raw, {slot: getattr(old_champion, slot).maxrank for slot in SLOTS})
+    return loaded_spells(old_raw, {slot: getattr(old_champion, slot).maxrank for slot in SLOTS},
+                         old_champion.extra_abilities)
 
 
 async def load_all_summonerspells(spells: list[SummonerspellJson], session: SafeSession, patch: NewPatch,

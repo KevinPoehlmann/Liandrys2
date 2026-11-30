@@ -28,7 +28,7 @@ function valuesOf(container: Json | undefined, slot: string | null): NamedValue[
 }
 
 // What a formula in the container `from` writes to read the value: bare in its own container, else with the prefix.
-// `from` null (an extra ability's form) always prefixes, which is right from anywhere.
+// `from` null (a form outside the champion slots) always prefixes, which is right from anywhere.
 export const referenceTo = (value: NamedValue, from: string | null): string =>
   value.slot === null || value.slot === from ? value.name : `${value.slot}.${value.name}`
 

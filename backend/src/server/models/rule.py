@@ -48,6 +48,16 @@ class BuffName(_MarkedString):
     FORMAT = "buff"
 
 
+class IconKey(_MarkedString):
+    """A key of the champion's `icons` (its HUD folder's icons, kept by the loader)."""
+    FORMAT = "icon"
+
+
+class SpellName(_MarkedString):
+    """A CDragon spell of the same champion (`mScriptName`)."""
+    FORMAT = "spell"
+
+
 class DamageProps(StrictModel):
     target: Target
     amount: Formula
@@ -300,7 +310,7 @@ class Dash(StrictModel):
 class Stage(StrictModel):
     recast_window: Formula = "0"  # seconds after the previous stage's cast to cast this one, else the ability starts over
     recast_delay: Formula = "0"  # earliest seconds after the previous stage's cast (Riven Q: 0.3125)
-    icon: str | None = None  # a key of Champion.icons (Sion's W recast: "sion_w2"); None shows the ability's image
+    icon: IconKey | None = None  # a key of Champion.icons (Sion's W recast: "sion_w2"); None shows the ability's image
     outcomes: list[str] = []
     dash: Dash | None = None
     rules: list[Rule] = []

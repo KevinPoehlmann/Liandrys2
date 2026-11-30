@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from src.server.loader.cdragon import (NAMED_BREAKPOINT, NAMED_BREAKPOINTS, NAMED_INTERPOLATION, NAMED_LINEAR,
                                        SpellValues, field_hash, name_hash, value_name)
 from src.server.loader.champion_builder import (SLOTS, LoadedSpell, apply_loader_part, champion_stats,
-                                                last_changed_patch, loaded_spells)
+                                                last_changed_patch, loaded_spells, own_name, slot_containers)
 from src.server.models.ability import Ability, ExtraAbility
 from src.server.models.change import Change, with_hotfix_lines
 from src.server.models.champion import NewChampion, RawChampion
@@ -25,7 +25,7 @@ from src.server.simulation.formula import ELAPSED_PREFIX, OWNER_PREFIX, SLOT_PRE
 LOADED_SLOTS = ("passive",) + SLOTS
 # Fields that are text, loader-owned or bookkeeping; everything else is hand-made and may hold formulas.
 NOT_HAND_MADE = {"name", "assumptions", "values", "tooltip", "dash_hint", "raw_stats", "changes", "validated",
-                 "image", "maxrank", "key", "rank_from"}
+                 "image", "maxrank", "key", "rank_from", "icon", "spell"}
 NAME = re.compile(r"\b(?:([a-z]\w*)\.)?([A-Za-z_]\w*)\b")
 BUFF_COUNTER = re.compile(rf"\b(?:{STACKS_PREFIX}|{ELAPSED_PREFIX})(\w+)")
 # Fields that name another value of the same spell, by hash because some are only known as hashes ({91d404a5}).
@@ -54,14 +54,14 @@ class PatchedChampion:
 
 
 def recorded_changes(champion: NewChampion) -> list[Change]:
-    return champion.changes + [change for _, container in _containers(champion) for change in container.changes]
+    return champion.changes + [change for _, container in slot_containers(champion) for change in container.changes]
 
 
 def keep_earlier_changes(champion: NewChampion, earlier: NewChampion, hotfixed_at: datetime) -> None:
     """A hotfix adds its lines to the ones its patch already brought."""
     champion.changes = with_hotfix_lines(earlier.changes, champion.changes, hotfixed_at)
-    before = dict(_containers(earlier))
-    for slot, container in _containers(champion):
+    before = dict(slot_containers(earlier))
+    for slot, container in slot_containers(champion):
         if slot in before:
             container.changes = with_hotfix_lines(before[slot].changes, container.changes, hotfixed_at)
 
@@ -73,27 +73,31 @@ def patch_champion(old: NewChampion, old_spells: dict[str, LoadedSpell], raw: Ra
     champion.patch = raw.patch
     champion.last_changed = last_changed_patch(raw.champion_data) or old.last_changed
     max_ranks = {slot: spell.maxrank for slot, spell in zip(SLOTS, entry.spells)}
-    new_spells = loaded_spells(raw, max_ranks)
-    diffs = {slot: spell_diff(old_spells[slot], new_spells[slot]) for slot in LOADED_SLOTS if slot in old_spells}
+    new_spells = loaded_spells(raw, max_ranks, champion.extra_abilities)
+    diffs = {slot: spell_diff(old_spells[slot], spell) for slot, spell in new_spells.items() if slot in old_spells}
     renames = {slot: diff.renamed for slot, diff in diffs.items() if diff.renamed}
     # Buffs belong to the champion, not a slot: Q's values may count a buff the passive applies.
     buffs = buff_renames({old: new for diff in diffs.values() for old, new in diff.renamed_buffs.items()})
 
     notes = dict(patch_notes)
+    owned = {own_name(container.name) for _, container in slot_containers(champion)}
+    owned |= {own_name(spell.name) for spell in new_spells.values() if spell.name}
     unvalidated = {}
     champion.changes = data_changes(_stat_lines(champion, champion_stats(raw.cdragon)))
-    for slot, container in _containers(champion):
+    for slot, container in slot_containers(champion):
         diff = diffs.get(slot, SpellDiff())
-        lines = _note_lines(notes, container.name)
+        lines = _note_lines(notes, container.name, owned)
         if slot in new_spells:
             container.name = new_spells[slot].name or container.name
-            lines += _note_lines(notes, container.name)
+            lines += _note_lines(notes, container.name, owned)
         if slot in max_ranks:
             _set_max_rank(container, max_ranks[slot], diff)
         container.changes = data_changes(diff.lines) + lines
         if renames or buffs:
             rename_hand_made(container, slot, renames, buffs)
         reasons = unvalidating_reasons(slot, used_names(container, slot), diffs)
+        if isinstance(container, ExtraAbility) and container.spell and slot not in new_spells:
+            reasons.append(f"spell {container.spell} is gone")
         if lines and not _data_lines_behind(container, diff, diffs):
             reasons.append("named in the patch notes only")
         if container.validated and reasons:
@@ -107,24 +111,27 @@ def patch_champion(old: NewChampion, old_spells: dict[str, LoadedSpell], raw: Ra
 
 
 def _data_lines_behind(container: Ability | Passive, diff: SpellDiff, diffs: dict[str, SpellDiff]) -> list[str]:
-    # An extra ability has no spell of its own: CDragon keeps its numbers in the spell it ranks with
-    # (Nidalee's Pounce damage is R's PounceDamage).
+    # An extra ability's damage lives in the spell it ranks with (Nidalee's Pounce damage is R's PounceDamage),
+    # its cooldown in its own.
     if isinstance(container, ExtraAbility):
-        return diffs.get(container.rank_from.value, SpellDiff()).lines
+        return diff.lines + diffs.get(container.rank_from.value, SpellDiff()).lines
     return diff.lines
 
 
-def _note_lines(notes: dict[str, list[Change]], name: str) -> list[Change]:
-    # Two-part abilities ("Safeguard / Iron Will") appear in the patch notes under either part.
-    names = [name] + [part.strip() for part in name.split(" / ")] if " / " in name else [name]
+def _note_lines(notes: dict[str, list[Change]], name: str, owned: set[str] = frozenset()) -> list[Change]:
+    """Two-part abilities ("Safeguard / Iron Will") appear in the patch notes under either part, unless the second
+    part is another container's own name (Nidalee Q "Javelin Toss / Takedown" and her cougar Q "Takedown")."""
+    parts = [part.strip() for part in name.split(" / ")] if " / " in name else []
+    names = [name] + parts[:1] + [part for part in parts[1:] if part not in owned]
     return [line for alias in names for line in notes.pop(alias, [])]
 
 
 def spells_from_document(champion: NewChampion) -> dict[str, LoadedSpell]:
     """The fallback when the old patch has no raw data: only the stored values, so structure changes stay unseen."""
-    return {slot: LoadedSpell(script_name="", name=getattr(champion, slot).name, tooltip=getattr(champion, slot).tooltip,
-                              values=SpellValues(values=dict(getattr(champion, slot).values)), wiki=None)
-            for slot in LOADED_SLOTS}
+    return {slot: LoadedSpell(script_name="", name=container.name, tooltip=container.tooltip,
+                              values=SpellValues(values=dict(container.values)), wiki=None)
+            for slot, container in slot_containers(champion)
+            if slot in LOADED_SLOTS or getattr(container, "spell", None)}
 
 
 def spell_diff(old: LoadedSpell, new: LoadedSpell) -> SpellDiff:
@@ -307,11 +314,6 @@ def _calculation_names(calculation) -> set[str]:
     if isinstance(calculation, list):
         return set().union(*(_calculation_names(item) for item in calculation))
     return set()
-
-
-def _containers(champion: NewChampion) -> list[tuple[str, Ability | Passive]]:
-    extras = [(f"x{index}", ability) for index, ability in enumerate(champion.extra_abilities, start=1)]
-    return [(slot, getattr(champion, slot)) for slot in LOADED_SLOTS] + extras
 
 
 def _set_max_rank(ability, max_rank: int, diff: SpellDiff) -> None:

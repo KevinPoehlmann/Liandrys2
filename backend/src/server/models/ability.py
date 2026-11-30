@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from src.server.models.change import Change
 from src.server.models.image import Image
 from src.server.models.pet import Pet
-from src.server.models.rule import Buff, Formula, Input, Rule, Stage, StatModifier, StrictModel
+from src.server.models.rule import Buff, Formula, IconKey, Input, Rule, SpellName, Stage, StatModifier, StrictModel
 
 from src.server.models.enums import ActionType, ActiveType, CostResource
 
@@ -66,10 +66,13 @@ class ExtraAbility(ChampionAbility):
     """An ability a buff puts on Q/W/E/R (Nidalee's cougar form, later Hwei's subcasts)."""
     key: str  # what Buff.replaces points to, e.g. "takedown"
     rank_from: ActionType  # whose ability points it uses (Nidalee's cougar abilities: R)
-    icon: str | None = None  # a key of Champion.icons; the loader points `image` to it every patch
+    icon: IconKey | None = None  # a key of Champion.icons; the loader points `image` to it every patch
+    # The CDragon spell (`mScriptName`, e.g. "Takedown") whose name, tooltip and values the loader keeps up to date.
+    # Numbers that live in the `rank_from` slot's spell (Takedown's damage is R's) stay references like `r.X`.
+    spell: SpellName | None = None
 
     # The loader sets max ranks only for Q/W/E/R; an extra ability's is entered by hand.
-    HAND_MADE: ClassVar[frozenset[str]] = ChampionAbility.HAND_MADE | {"key", "rank_from", "icon", "maxrank"}
+    HAND_MADE: ClassVar[frozenset[str]] = ChampionAbility.HAND_MADE | {"key", "rank_from", "icon", "spell", "maxrank"}
     LOADER_OWNED: ClassVar[frozenset[str]] = ChampionAbility.LOADER_OWNED - {"maxrank"}
 
 

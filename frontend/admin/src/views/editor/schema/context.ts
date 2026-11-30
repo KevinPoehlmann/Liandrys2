@@ -2,8 +2,10 @@ import axios from 'axios'
 import { computed, inject, provide, shallowRef } from 'vue'
 import type { ComputedRef, InjectionKey, Ref, ShallowRef } from 'vue'
 
+import type { SpellChoice } from '@/utils/extraAbility'
 import { documentBuffs, namedValues } from '@/utils/named'
 import type { NamedValue } from '@/utils/named'
+import { isObject } from '@/utils/schema'
 import type { JsonObject, RootSchema } from '@/utils/schema'
 
 const ROOT: InjectionKey<RootSchema> = Symbol('schema root')
@@ -27,10 +29,13 @@ export const useRoot = (): RootSchema => inject(ROOT)!
 // The last focused formula field, so a click on a named value can insert it at its cursor.
 export interface FormulaTarget { from: string | null, insert: (text: string) => void }
 
-// Page-wide: the buffs and named values come from the whole document, and the target can be in any form.
+// Page-wide: the buffs, named values and icons come from the whole document, and the target can be in any form.
+// `spells` are the champion's spells an extra ability can take its data from, loaded once by the page.
 export interface EditorContext {
   buffs: ComputedRef<string[]>
   values: ComputedRef<NamedValue[]>
+  icons: ComputedRef<Record<string, JsonObject>>
+  spells: ShallowRef<SpellChoice[]>
   target: ShallowRef<FormulaTarget | null>
 }
 
@@ -41,10 +46,18 @@ export function provideEditor(type: string, document: Ref<JsonObject | null>): E
   const context: EditorContext = {
     buffs: computed(() => documentBuffs(document.value)),
     values: computed(() => namedValues(type, document.value)),
+    icons: computed(() => iconsOf(document.value)),
+    spells: shallowRef([]),
     target: shallowRef(null),
   }
   provide(EDITOR, context)
   return context
+}
+
+function iconsOf(document: JsonObject | null): Record<string, JsonObject> {
+  const icons = document?.icons
+  return isObject(icons) ? Object.fromEntries(Object.entries(icons).filter(([, image]) => isObject(image))) as
+    Record<string, JsonObject> : {}
 }
 
 export function useEditor(): EditorContext {

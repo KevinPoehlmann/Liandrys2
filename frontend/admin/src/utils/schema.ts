@@ -34,9 +34,9 @@ export interface RootSchema extends SchemaNode {
 }
 
 export type Kind = 'union' | 'choice' | 'constant' | 'enum' | 'boolean' | 'number' | 'integer' | 'string'
-  | 'formula' | 'buff' | 'list' | 'dict' | 'object' | 'unknown'
+  | 'formula' | 'buff' | 'spell' | 'icon' | 'list' | 'dict' | 'object' | 'unknown'
 
-const STRING_FORMATS: Record<string, Kind> = { formula: 'formula', buff: 'buff' }
+const STRING_FORMATS: Record<string, Kind> = { formula: 'formula', buff: 'buff', spell: 'spell', icon: 'icon' }
 
 const REF_PREFIX = '#/definitions/'
 // Pydantic 1 gives every enum this docstring; it says nothing in the form.
@@ -93,6 +93,8 @@ export function defaultFor(node: SchemaNode, root: RootSchema): Json {
     case 'string':
     case 'formula':
     case 'buff':
+    case 'spell':
+    case 'icon':
       return ''
     case 'list':
       return []

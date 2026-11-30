@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PIL import Image as PillowImage, UnidentifiedImageError
 
-from src.server.loader.champion_builder import SLOTS, own_icons, spell_icons
+from src.server.loader.champion_builder import SLOTS, asset_name, own_icons, spell_icons
 from src.server.loader.champion_source import CDRAGON
 from src.server.loader.helper import SafeSession
 from src.server.loader.patchexceptions import LoadError
@@ -44,7 +44,7 @@ def client_asset_url(version: str, path: str) -> str:
 
 def summoner_icon_url(version: str, asset: str) -> str:
     # Summoner spells name only the file ("SummonerIgnite.dds"); it lives with the other spell icons.
-    return f"{CDRAGON}{version}/game/data/spells/icons2d/{_asset_name(asset)}.png"
+    return f"{CDRAGON}{version}/game/data/spells/icons2d/{asset_name(asset)}.png"
 
 
 def hashed_name(name: str, content: bytes, extension: str = "png") -> str:
@@ -95,10 +95,10 @@ async def load_champion_images(session: SafeSession, champion: NewChampion, raw:
             continue
         owner = getattr(champion, slot)
         group = "passive" if slot == "passive" else "spell"
-        owner.image = await store(asset_url(version, asset), group, _asset_name(asset)) or owner.image
+        owner.image = await store(asset_url(version, asset), group, asset_name(asset)) or owner.image
     for asset in own_icons(raw):
-        if image := await store(asset_url(version, asset), "spell", _asset_name(asset)):
-            champion.icons[_asset_name(asset)] = image
+        if image := await store(asset_url(version, asset), "spell", asset_name(asset)):
+            champion.icons[asset_name(asset)] = image
     champion.splash = await _splash(session, champion, version, failures) or champion.splash
     return failures + _link_icons(champion)
 
@@ -152,7 +152,7 @@ async def load_summonerspell_image(session: SafeSession, summonerspell: NewSummo
         return ["no icon in the spell data"]
     url = summoner_icon_url(version, asset)
     try:
-        summonerspell.image = await store_image(session, url, "spell", _asset_name(asset))
+        summonerspell.image = await store_image(session, url, "spell", asset_name(asset))
     except LoadError as e:
         return [f"{e.code} {e.reason} — {e.url}"]
     except RuntimeError as e:  # SafeSession's retries are used up
@@ -167,7 +167,7 @@ async def load_item_image(session: SafeSession, item: NewItem, raw: RawItem, ver
         return ["no icon in the item data"]
     url = asset_url(version, asset)
     try:
-        item.image = await store_image(session, url, "item", _asset_name(asset))
+        item.image = await store_image(session, url, "item", asset_name(asset))
     except LoadError as e:
         return [f"{e.code} {e.reason} — {e.url}"]
     except RuntimeError as e:  # SafeSession's retries are used up
@@ -182,7 +182,7 @@ async def load_rune_image(session: SafeSession, rune: NewRune, raw: RawRune, ver
         return ["no icon in the rune data"]
     url = asset_url(version, asset)
     try:
-        rune.image = await store_image(session, url, "rune", _asset_name(asset))
+        rune.image = await store_image(session, url, "rune", asset_name(asset))
     except LoadError as e:
         return [f"{e.code} {e.reason} — {e.url}"]
     except RuntimeError as e:  # SafeSession's retries are used up
@@ -197,7 +197,7 @@ async def load_masterwork_border(session: SafeSession, patch: NewPatch, items_bi
         return [f"no overlay in {ORNN_MODIFIER}"]
     url = asset_url(version, asset)
     try:
-        patch.masterwork_border = await store_image(session, url, "item", _asset_name(asset))
+        patch.masterwork_border = await store_image(session, url, "item", asset_name(asset))
     except LoadError as e:
         return [f"{e.code} {e.reason} — {e.url}"]
     except RuntimeError as e:  # SafeSession's retries are used up
@@ -212,10 +212,7 @@ async def load_rune_tree_icons(session: SafeSession, patch: NewPatch, trees: dic
     for tree_id, (name, asset) in trees.items():
         if not asset:
             failures.append(f"{name}: no icon in the tree data")
-        elif image := await _stored_or_failure(session, asset_url(version, asset), "rune", _asset_name(asset), failures):
+        elif image := await _stored_or_failure(session, asset_url(version, asset), "rune", asset_name(asset), failures):
             patch.rune_trees[tree_id] = RuneTree(name=name, image=image)
     return failures
 
-
-def _asset_name(asset: str) -> str:
-    return asset.lower().rsplit("/", 1)[-1].rsplit(".", 1)[0]

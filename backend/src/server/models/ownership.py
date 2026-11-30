@@ -55,9 +55,15 @@ def _mark_loader_owned(model_schema: dict, model: type[BaseModel], definitions: 
     # Follows the same sets as `with_hand_made`: a field taken whole (Item.active) is editable all the way down.
     for name in model.LOADER_OWNED:
         model_schema["properties"][model.__fields__[name].alias]["readOnly"] = True
-    for name in [*model.NESTED, *getattr(model, "NESTED_BY_KEY", {})]:
+    for name in model.NESTED:
         nested = model.__fields__[name].type_
         _mark_loader_owned(definitions[names[nested]], nested, definitions, names)
+    # An entry's key is its identity (the merge and Buff.replaces use it): the editor sets it when adding the entry,
+    # a form change would be a removal plus an addition.
+    for name, key in getattr(model, "NESTED_BY_KEY", {}).items():
+        nested = model.__fields__[name].type_
+        _mark_loader_owned(definitions[names[nested]], nested, definitions, names)
+        definitions[names[nested]]["properties"][nested.__fields__[key].alias]["readOnly"] = True
 
 
 def _without_loader_data(entry: Model) -> Model:

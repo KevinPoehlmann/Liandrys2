@@ -1,6 +1,7 @@
 """Builds the loader's part of a champion from its raw data: named values and tooltips per ability."""
 import math
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from src.server.loader.cdragon import SpellValues, bin_field, spell_values
@@ -8,13 +9,13 @@ from src.server.loader.champion_source import loc_keys
 from src.server.loader.dash_hint import dash_hint
 from src.server.loader.helper import wiki_to_riot_patch
 from src.server.loader.patchexceptions import PatcherError
-from src.server.models.ability import Ability, ChampionAbility, DashHint
+from src.server.models.ability import Ability, ChampionAbility, DashHint, ExtraAbility
 from src.server.models.champion import NewChampion, RawChampion, WikiTemplate
 from src.server.models.enums import AdaptiveType, RangeType, ResourceType
 from src.server.models.image import Image
 from src.server.models.json_validation import ChampionJson
 from src.server.models.passive import ChampionPassive, Passive
-from src.server.models.raw_source import RawSource
+from src.server.models.raw_source import RawSource, SpellChoice
 
 
 SLOTS = ("q", "w", "e", "r")
@@ -108,19 +109,35 @@ class LoadedSpell:
     dash_hint: DashHint | None = None
 
 
-def loaded_spells(raw: RawChampion, max_ranks: dict[str, int]) -> dict[str, LoadedSpell]:
-    """Q, W, E, R and the passive, found through the champion's own record (the passive has no ranks)."""
-    strings = {key.lower(): text for key, text in raw.strings.items()}
+def loaded_spells(raw: RawChampion, max_ranks: dict[str, int],
+                  extras: Sequence[ExtraAbility] = ()) -> dict[str, LoadedSpell]:
+    """Q, W, E, R and the passive, found through the champion's own record (the passive has no ranks), plus the
+    spells the extra abilities name, under their slots x1, x2, …"""
+    strings = _lower_keys(raw.strings)
     templates = _wiki_by_slot(raw.wiki)
-    return {slot: loaded_spell(record, max_ranks.get(slot, 0), strings, templates.get(slot))
-            for slot, record in _spell_records(raw.cdragon).items()}
+    spells = {slot: loaded_spell(record, max_ranks.get(slot, 0), strings, templates.get(slot))
+              for slot, record in _spell_records(raw.cdragon).items()}
+    return spells | extra_spells(raw, extras)
 
 
-def spell_sources(raw: RawChampion) -> dict[str, RawSource]:
-    """The raw data of the passive and Q/W/E/R for the editor, found like `loaded_spells` finds it."""
+def extra_spells(raw: RawChampion, extras: Sequence[ExtraAbility]) -> dict[str, LoadedSpell]:
+    """The spells the extra abilities name; one Riot renamed or removed is missing."""
+    strings = _lower_keys(raw.strings)
+    return {slot: loaded_spell(record, extra.maxrank, strings, _wiki_by_name(raw.wiki, spell_name(record, strings)))
+            for slot, (extra, record) in _extra_records(raw.cdragon, extras).items()}
+
+
+def spell_sources(raw: RawChampion, extras: Sequence[ExtraAbility] = ()) -> dict[str, RawSource]:
+    """The raw data of the passive, Q/W/E/R and the extra abilities (by their key, which survives a removal of
+    another one) for the editor, found like `loaded_spells`."""
     templates = _wiki_by_slot(raw.wiki)
-    return {slot: RawSource(record=record, wiki=[templates[slot]] if slot in templates else [])
-            for slot, record in _spell_records(raw.cdragon).items()}
+    strings = _lower_keys(raw.strings)
+    sources = {slot: RawSource(record=record, wiki=[templates[slot]] if slot in templates else [])
+               for slot, record in _spell_records(raw.cdragon).items()}
+    for extra, record in _extra_records(raw.cdragon, extras).values():
+        wiki = _wiki_by_name(raw.wiki, spell_name(record, strings))
+        sources[extra.key] = RawSource(record=record, wiki=[wiki] if wiki else [])
+    return sources
 
 
 def spell_icons(raw: RawChampion) -> dict[str, str]:
@@ -144,16 +161,55 @@ def _spell_records(cdragon: dict) -> dict[str, dict]:
     return {slot: cdragon[path] for slot, path in paths.items()}
 
 
+def _extra_records(cdragon: dict, extras: Sequence[ExtraAbility]) -> dict[str, tuple[ExtraAbility, dict]]:
+    by_name = {record["mScriptName"].lower(): record for record in cdragon.values()
+               if isinstance(record, dict) and record.get("mScriptName") and record.get("mSpell")}
+    return {f"x{index}": (extra, by_name[extra.spell.lower()]) for index, extra in enumerate(extras, start=1)
+            if extra.spell and extra.spell.lower() in by_name}
+
+
+def spell_choices(raw: RawChampion) -> list[SpellChoice]:
+    """The champion's named spells that an extra ability can take its data from: not the slots' own, and only those
+    with a display name (attacks, blockers and helper spells have none)."""
+    strings = _lower_keys(raw.strings)
+    taken = {record["mScriptName"] for record in _spell_records(raw.cdragon).values()}
+    icons = set(own_icons(raw))
+    choices = [SpellChoice(spell=record["mScriptName"], name=name, icon=_own_icon(record, icons))
+               for record in raw.cdragon.values()
+               if isinstance(record, dict) and record.get("mSpell") and record.get("mScriptName")
+               and record["mScriptName"] not in taken and (name := spell_name(record, strings))]
+    return sorted(choices, key=lambda choice: choice.name)
+
+
+def _own_icon(record: dict, icons: set[str]) -> str | None:
+    assets = record["mSpell"].get("mImgIconName") or []
+    return asset_name(assets[0]) if assets and assets[0] in icons else None
+
+
+def asset_name(asset: str) -> str:
+    """The asset's file name ("nidalee_q2"): the stored image's name and the key of `Champion.icons`."""
+    return asset.lower().rsplit("/", 1)[-1].rsplit(".", 1)[0]
+
+
 def loaded_spell(record: dict, max_rank: int, strings: dict[str, str], wiki: WikiTemplate | None) -> LoadedSpell:
     keys = loc_keys(record)
     return LoadedSpell(
         script_name=record["mScriptName"],
-        name=strings.get(keys.get("keyName", "").lower(), ""),
+        name=spell_name(record, strings),
         tooltip=strings.get(keys.get("keyTooltip", "").lower(), ""),
         values=spell_values(record["mSpell"], max_rank),
         wiki=wiki,
         dash_hint=dash_hint(record["mSpell"], wiki),
     )
+
+
+def spell_name(record: dict, strings: dict[str, str]) -> str:
+    """`strings` with lower-case keys."""
+    return strings.get(loc_keys(record).get("keyName", "").lower(), "")
+
+
+def _lower_keys(strings: dict[str, str]) -> dict[str, str]:
+    return {key.lower(): text for key, text in strings.items()}
 
 
 def _wiki_by_slot(templates: dict[str, WikiTemplate]) -> dict[str, WikiTemplate]:
@@ -165,6 +221,20 @@ def _wiki_by_slot(templates: dict[str, WikiTemplate]) -> dict[str, WikiTemplate]
         if slot and target and target.group(1) in templates:
             by_slot[slot] = templates[target.group(1)]
     return by_slot
+
+
+def _wiki_by_name(templates: dict[str, WikiTemplate], name: str) -> WikiTemplate | None:
+    # Extra abilities have no slot page, but the wiki names a page after each ability: "Data Nidalee/Takedown" for
+    # Riot's "Takedown / Javelin Toss", "Data Elise/Spider Form / Human Form" with both parts.
+    titles = {title.split("/", 1)[-1]: title for title in templates}
+    title = titles.get(name) or titles.get(own_name(name))
+    target = REDIRECT.match(templates[title].text) if title else None
+    return templates.get(target.group(1)) if target else templates.get(title)
+
+
+def own_name(name: str) -> str:
+    """A form's own part of Riot's name: "Takedown" of "Takedown / Javelin Toss" (the other form's comes second)."""
+    return name.split(" / ", 1)[0].strip()
 
 
 def champion_stats(cdragon: dict) -> dict:
@@ -230,12 +300,20 @@ def _character_record(cdragon: dict) -> dict:
 
 def apply_loader_part(champion: NewChampion, spells: dict[str, LoadedSpell]) -> None:
     """Overwrites what the loader owns; rules, buffs, stages and formula fields stay as they are."""
+    containers = dict(slot_containers(champion))
     for slot, spell in spells.items():
-        container: Ability | Passive = getattr(champion, slot)
+        container = containers[slot]
+        container.name = spell.name or container.name
         container.values = spell.values.values
         container.tooltip = spell.tooltip
         if isinstance(container, Ability):
             container.dash_hint = spell.dash_hint
+
+
+def slot_containers(champion: NewChampion) -> list[tuple[str, Ability | Passive]]:
+    """The passive, Q/W/E/R and the extra abilities under their slots x1, x2, … (ActionType)."""
+    extras = [(f"x{index}", ability) for index, ability in enumerate(champion.extra_abilities, start=1)]
+    return [(slot, getattr(champion, slot)) for slot in ("passive",) + SLOTS] + extras
 
 
 def initial_structure(ability: Ability, values: dict[str, str]) -> None:

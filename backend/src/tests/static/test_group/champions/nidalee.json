@@ -872,7 +872,8 @@
       "changes": [],
       "key": "takedown",
       "rank_from": "r",
-      "icon": "nidalee_q2"
+      "icon": "nidalee_q2",
+      "spell": "Takedown"
     },
     {
       "name": "Pounce",
@@ -996,7 +997,8 @@
       "changes": [],
       "key": "pounce",
       "rank_from": "r",
-      "icon": "nidalee_w2"
+      "icon": "nidalee_w2",
+      "spell": "Pounce"
     },
     {
       "name": "Swipe",
@@ -1069,7 +1071,8 @@
       "changes": [],
       "key": "swipe",
       "rank_from": "r",
-      "icon": "nidalee_e2"
+      "icon": "nidalee_e2",
+      "spell": "Swipe"
     }
   ]
 }

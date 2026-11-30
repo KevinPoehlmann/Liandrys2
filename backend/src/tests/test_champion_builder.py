@@ -5,9 +5,11 @@ from pathlib import Path
 import pytest
 
 from src.server.loader.champion_builder import (SLOTS, apply_loader_part, build_champion, champion_stats,
-                                                initial_structure, loaded_spells, missing_cooldowns, wiki_mismatches)
+                                                extra_spells, initial_structure, loaded_spells, missing_cooldowns,
+                                                spell_choices, spell_sources, wiki_mismatches)
 from src.server.loader.champion_source import champion_strings, parse_champion_data, parse_wiki_templates
-from src.server.models.champion import RawChampion
+from src.server.models.ability import ExtraAbility
+from src.server.models.champion import RawChampion, WikiTemplate
 from src.server.models.enums import AdaptiveType, RangeType, ResourceType
 from src.server.models.json_validation import ChampionJson
 
@@ -73,6 +75,58 @@ class TestLoadedSpells():
 
         assert spells["q"].wiki is None
         assert spells["q"].values.values
+
+
+def nidalee_extras(load_champion, *spells: str | None) -> list[ExtraAbility]:
+    extras = load_champion("nidalee").extra_abilities
+    return [extra.copy(update={"spell": spell}) for extra, spell in zip(extras, spells)]
+
+
+class TestExtraSpells():
+
+    def test_an_extra_ability_takes_the_spell_it_names(self, load_champion):
+        extras = nidalee_extras(load_champion, "Takedown", "Pounce", "Swipe")
+
+        spells = loaded_spells(raw_champion("Nidalee"), {"r": 4}, extras)
+
+        assert {slot: spell.name for slot, spell in spells.items() if slot.startswith("x")} == {
+            "x1": "Takedown / Javelin Toss", "x2": "Pounce / Bushwhack", "x3": "Swipe / Primal Surge"}
+        assert spells["x1"].values.values["BuffDuration"] == "10"
+        assert "@spell.AspectOfTheCougar:TotalTakedownDamage@" in spells["x1"].tooltip
+
+
+    def test_an_extra_ability_without_a_spell_keeps_the_slots_in_order(self, load_champion):
+        extras = nidalee_extras(load_champion, None, "Pounce", "NoSuchSpell")
+
+        assert set(extra_spells(raw_champion("Nidalee"), extras)) == {"x2"}
+
+
+    def test_the_wiki_page_is_found_by_the_spells_name(self, load_champion):
+        template = WikiTemplate(title="Template:Data Nidalee/Takedown", revision_id=1, text="|skill = Q")
+        raw = raw_champion("Nidalee").copy(update={"wiki": {template.title: template}})
+
+        sources = spell_sources(raw, nidalee_extras(load_champion, "Takedown"))
+
+        assert sources["takedown"].record["mScriptName"] == "Takedown"
+        assert sources["takedown"].wiki == [template]
+
+
+    def test_spell_choices_are_the_named_spells_outside_the_slots(self):
+        choices = spell_choices(raw_champion("Nidalee"))
+
+        assert [(choice.spell, choice.icon) for choice in choices] == [
+            ("Pounce", "nidalee_w2"), ("Swipe", "nidalee_e2"), ("Takedown", "nidalee_q2")]
+
+
+    def test_the_loaders_part_reaches_the_extra_abilities(self, load_champion):
+        nidalee = load_champion("nidalee")
+        nidalee.extra_abilities = nidalee_extras(load_champion, "Takedown")
+        nidalee.extra_abilities[0].name, nidalee.extra_abilities[0].values = "Old name", {}
+
+        apply_loader_part(nidalee, extra_spells(raw_champion("Nidalee"), nidalee.extra_abilities))
+
+        assert nidalee.extra_abilities[0].name == "Takedown / Javelin Toss"
+        assert nidalee.extra_abilities[0].values["TotalADRatio"] == "0.75"
 
 
 class TestBuildChampion():

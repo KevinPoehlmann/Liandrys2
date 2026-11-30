@@ -11,12 +11,12 @@ from src.server.database import (
     fetch_champion_by_id,
     update_champion
 )
-from src.server.loader.champion_builder import spell_sources
+from src.server.loader.champion_builder import apply_loader_part, extra_spells, spell_choices, spell_sources
 from src.server.loader.wiki_text import with_texts
 from src.server.models.champion import ShortChampion, Champion
 from src.server.models.enums import RangeType, ResourceType
 from src.server.models.ownership import editor_schema
-from src.server.models.raw_source import RawSource
+from src.server.models.raw_source import RawSource, SpellChoice
 from src.server.models.saved import Saved
 from src.server.routes.helpers import get_required_champion, required_raw, save_hand_made
 
@@ -57,7 +57,20 @@ async def get_champion_by_id(id_: str) -> Champion:
 
 @admin.put("/")
 async def put_champion(champion: Champion) -> Saved[Champion]:
-    return await save_hand_made(await get_required_champion(champion.id), champion, update_champion)
+    return await save_hand_made(await get_required_champion(champion.id), champion, update_champion,
+                                load_extra_spells)
+
+
+async def load_extra_spells(champion: Champion) -> None:
+    """A newly picked spell brings its name, tooltip and values with the save, not only with the next patch."""
+    if not any(extra.spell for extra in champion.extra_abilities):
+        return
+    raw = required_raw(await fetch_raw_champion(champion.champion_id, champion.patch), champion)
+    spells = extra_spells(raw, champion.extra_abilities)
+    if missing := [extra.spell for index, extra in enumerate(champion.extra_abilities, start=1)
+                   if extra.spell and f"x{index}" not in spells]:
+        raise HTTPException(status_code=422, detail=f"Spells not in the raw data: {', '.join(missing)}")
+    apply_loader_part(champion, spells)
 
 
 @admin.get("/schema")
@@ -69,7 +82,13 @@ async def get_champion_schema() -> dict:
 async def get_champion_raw(id_: str) -> dict[str, RawSource]:
     champion = await get_required_champion(id_)
     raw = required_raw(await fetch_raw_champion(champion.champion_id, champion.patch), champion)
-    return with_texts(spell_sources(raw))
+    return with_texts(spell_sources(raw, champion.extra_abilities))
+
+
+@admin.get("/{id_}/spells")
+async def get_champion_spell_choices(id_: str) -> list[SpellChoice]:
+    champion = await get_required_champion(id_)
+    return spell_choices(required_raw(await fetch_raw_champion(champion.champion_id, champion.patch), champion))
 
 
 

@@ -7,7 +7,7 @@ export interface EditorTab {
   id: string
   label: string
   field: string | null  // the document field the form edits; null for the facts tab
-  index?: number  // one entry of a list field (an extra ability)
+  entryKey?: string  // one entry of a list field, found by its `key` (an extra ability), so a removal shifts nothing
   slot: string | null  // the container whose named values its formulas read bare
   raw: string[]  // keys of `GET /admin/<type>/{id}/raw` shown next to the form
   texts: JsonObject | null  // whose tooltip and changes are shown next to the form
@@ -47,18 +47,14 @@ function championTabs(champion: JsonObject): EditorTab[] {
     id: slot, label: slot === 'passive' ? 'Passive' : slot.toUpperCase(), field: slot, slot, raw: [slot],
     texts: objectAt(champion, slot),
   }))
-  // Extra abilities have no raw data and no values of their own yet (ROADMAP), so their formulas always prefix.
-  const extras = Array.isArray(champion.extra_abilities) ? champion.extra_abilities : []
-  const extraTabs = extras.map((extra, index) => ({
-    id: `x${index + 1}`, label: extraLabel(extra, index), field: 'extra_abilities', index, slot: null, raw: [],
-    texts: isObject(extra) ? extra : null,
-  }))
+  // Extra abilities sit in the slots x1, x2, … in list order (ActionType); their raw data is keyed by their key.
+  const extras = (Array.isArray(champion.extra_abilities) ? champion.extra_abilities : []).filter(isObject)
+  const extraTabs = extras.map((extra, index) => {
+    const key = String(extra.key ?? '')
+    return { id: `extra-${key}`, label: String(extra.name || key), field: 'extra_abilities', entryKey: key,
+             slot: `x${index + 1}`, raw: [key], texts: extra }
+  })
   return [factsTab('Stats', champion), ...slots, ...extraTabs]
-}
-
-function extraLabel(extra: Json, index: number): string {
-  const name = isObject(extra) ? extra.name || extra.key : null
-  return typeof name === 'string' ? name : `Extra ${index + 1}`
 }
 
 // An item's values and tooltip are shared by its active and passives, so every tab shows the item's texts.
@@ -83,18 +79,21 @@ export const EDITOR_TYPES: Record<string, EditorType> = {
   },
 }
 
-// The value a tab's form edits; undefined for the facts tab.
+const isEntry = (entry: Json, key: string): boolean => isObject(entry) && entry.key === key
+
+// The value a tab's form edits; undefined for the facts tab and for an entry the document doesn't have.
 export function tabValue(document: JsonObject | null, tab: EditorTab): Json | undefined {
   if (!document || tab.field === null) return undefined
   const value = document[tab.field]
-  return tab.index === undefined ? value : Array.isArray(value) ? value[tab.index] : undefined
+  if (tab.entryKey === undefined) return value
+  return Array.isArray(value) ? value.find(entry => isEntry(entry, tab.entryKey!)) : undefined
 }
 
 export function withTabValue(document: JsonObject, tab: EditorTab, value: Json): JsonObject {
   if (tab.field === null) return document
-  if (tab.index === undefined) return { ...document, [tab.field]: value }
+  if (tab.entryKey === undefined) return { ...document, [tab.field]: value }
   const list = Array.isArray(document[tab.field]) ? document[tab.field] as Json[] : []
-  return { ...document, [tab.field]: list.map((entry, i) => i === tab.index ? value : entry) }
+  return { ...document, [tab.field]: list.map(entry => isEntry(entry, tab.entryKey!) ? value : entry) }
 }
 
 // The containers behind the tabs (a list tab holds several), whose `validated` the server combines into the document's.

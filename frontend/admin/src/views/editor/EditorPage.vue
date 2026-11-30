@@ -39,7 +39,13 @@
         </span>
         <span v-if="isChanged(tab)" class="text-amber-600">●</span>
       </button>
-      <label v-if="active.field !== null" class="ml-auto pb-1 inline-flex items-center gap-1 text-sm">
+      <ExtraAbilityAdd v-if="type === 'champion'" :champion="current" @add="addExtra" />
+      <button v-if="active.entryKey !== undefined" type="button" class="ml-auto pb-1 text-sm text-red-700 hover:underline"
+              @click="removeExtra(active)">
+        Remove {{ active.label }}
+      </button>
+      <label v-if="active.field !== null"
+             :class="['pb-1 inline-flex items-center gap-1 text-sm', active.entryKey === undefined ? 'ml-auto' : 'ml-4']">
         <input v-model="showJson" type="checkbox" />
         Raw JSON
       </label>
@@ -61,7 +67,8 @@
           JSON.stringify(tabValue(current, active), null, 2) }}</pre>
         <!-- Each form mounts on its first visit and stays mounted, so its open/closed blocks survive a tab switch. -->
         <template v-for="tab in visitedForms" :key="tab.id">
-          <SchemaForm v-show="!showJson && tab.id === active.id" :type="type" :field="tab.field ?? ''" :index="tab.index"
+          <SchemaForm v-show="!showJson && tab.id === active.id" :type="type" :field="tab.field ?? ''"
+                      :entry="tab.entryKey !== undefined"
                       :container="tab.slot" :model-value="tabValue(current, tab) ?? null"
                       :original="tabValue(original, tab)" @update:model-value="setTab(tab, $event)" />
         </template>
@@ -81,12 +88,15 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { changesBetween } from '@/utils/diff'
 import { containersOf, EDITOR_TYPES, tabValue, withTabValue } from '@/utils/editorTypes'
+import { extrasOf, withoutExtra } from '@/utils/extraAbility'
+import type { SpellChoice } from '@/utils/extraAbility'
 import type { EditorTab, RawSource } from '@/utils/editorTypes'
 import { useSave } from '@/utils/save'
 import type { Json, JsonObject } from '@/utils/schema'
 import { provideEditor } from './schema/context'
 import NamedValues from './schema/NamedValues.vue'
 import SchemaForm from './schema/SchemaForm.vue'
+import ExtraAbilityAdd from './sections/ExtraAbilityAdd.vue'
 import FactList from './sections/FactList.vue'
 import ModalConfirm from './sections/ModalConfirm.vue'
 import SaveResult from './sections/SaveResult.vue'
@@ -116,12 +126,26 @@ onMounted(async () => {
   } catch (problem) {
     failure.value = describe(problem)
   }
+  await Promise.all([loadRaw(), loadSpells()])
+})
+
+async function loadSpells() {
+  if (props.type !== 'champion') return
+  try {
+    editor.spells.value = (await axios.get<SpellChoice[]>(`/admin/champion/${props.id}/spells`)).data
+  } catch {
+    // Without raw data there is nothing to pick; the raw panel already says why.
+  }
+}
+
+async function loadRaw() {
   try {
     raw.value = (await axios.get<Record<string, RawSource>>(`/admin/${props.type}/${props.id}/raw`)).data
+    rawFailure.value = null
   } catch (problem) {
     rawFailure.value = describe(problem)
   }
-})
+}
 
 const tabs = computed(() => current.value ? config.tabs(current.value) : [])
 const activeId = ref(typeof route.query.tab === 'string' ? route.query.tab : '')
@@ -141,6 +165,18 @@ function select(tab: EditorTab) {
 
 function setTab(tab: EditorTab, value: Json) {
   current.value = withTabValue(current.value!, tab, value)
+}
+
+function addExtra(extra: JsonObject) {
+  current.value = { ...current.value!, extra_abilities: [...extrasOf(current.value!), extra] }
+  const added = tabs.value.find(tab => tab.entryKey === extra.key)
+  if (added) select(added)
+}
+
+function removeExtra(tab: EditorTab) {
+  if (!window.confirm(`Remove ${tab.label}? It is gone once you save.`)) return
+  current.value = withoutExtra(current.value!, tab.entryKey!)
+  select(tabs.value.find(other => other.id === 'r') ?? tabs.value[0]!)
 }
 
 const isChanged = (tab: EditorTab) =>
@@ -164,5 +200,7 @@ const confirming = ref(false)
 async function confirmSave() {
   confirming.value = false
   await save()
+  // A newly picked spell of an extra ability has raw data now.
+  if (saved.value) await loadRaw()
 }
 </script>

@@ -60,6 +60,8 @@ describe('kindOf', () => {
     [{ type: 'string' }, 'string'],
     [{ type: 'string', format: 'formula' }, 'formula'],
     [{ type: 'string', format: 'buff' }, 'buff'],
+    [{ type: 'string', format: 'spell' }, 'spell'],
+    [{ type: 'string', format: 'icon' }, 'icon'],
     [{ type: 'string', format: 'date-time' }, 'string'],
     [{ type: 'array', items: { type: 'string' } }, 'list'],
     [{ type: 'object', properties: {} }, 'object'],

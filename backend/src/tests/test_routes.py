@@ -253,12 +253,18 @@ class TestHandMadePut():
         saved.assert_not_called()
 
 
-def put_champion(monkeypatch, stored: Champion, body: Champion) -> Champion:
+def send_champion(monkeypatch, stored: Champion, body: Champion):
     saved = saving(monkeypatch, champion, "update_champion")
     stored_lookup(monkeypatch, "fetch_champion_by_id", stored)
     patch_lookup(monkeypatch, preview=False)
+    monkeypatch.setattr(champion, "fetch_raw_champion", AsyncMock(return_value=raw_champion("Nidalee")))
     response = request(champion, "champion", "PUT", "/admin/champion/", content=body.json(by_alias=True),
                        headers={"Content-Type": "application/json"})
+    return response, saved
+
+
+def put_champion(monkeypatch, stored: Champion, body: Champion) -> Champion:
+    response, saved = send_champion(monkeypatch, stored, body)
     assert response.status_code == 200
     return saved.await_args.args[0]
 
@@ -294,7 +300,7 @@ class TestChampionPut():
         body = stored.copy(deep=True)
         # A draft without stages: the simulation can't run it yet, its formulas would miss the loader's values.
         new = body.extra_abilities[0].copy(update={"key": "new", "name": "New", "tooltip": "made up", "stages": [],
-                                                   "buffs": [], "assumptions": ["drafted"]})
+                                                   "buffs": [], "assumptions": ["drafted"], "spell": None})
         body.extra_abilities = [*body.extra_abilities, new]
 
         written = put_champion(monkeypatch, stored, body)
@@ -303,16 +309,38 @@ class TestChampionPut():
         assert (written.extra_abilities[-1].values, written.extra_abilities[-1].tooltip) == ({}, "")
         assert (written.extra_abilities[-1].name, written.extra_abilities[-1].assumptions) == ("New", ["drafted"])
 
+    def test_a_picked_spell_brings_its_data_with_the_save(self, monkeypatch):
+        stored = Champion.parse_obj(load("test_group/champions/nidalee.json"))
+        body = stored.copy(deep=True)
+        new = body.extra_abilities[0].copy(update={"key": "new", "name": "Typed", "stages": [], "buffs": [],
+                                                   "spell": "Takedown"})
+        body.extra_abilities = [*body.extra_abilities, new]
+
+        written = put_champion(monkeypatch, stored, body)
+
+        assert written.extra_abilities[-1].name == "Takedown / Javelin Toss"
+        assert written.extra_abilities[-1].values == stored.extra_abilities[0].values
+        assert "TotalTakedownDamage" in written.extra_abilities[-1].tooltip
+
+
+    def test_a_spell_the_raw_data_lacks_is_rejected(self, monkeypatch):
+        stored = Champion.parse_obj(load("test_group/champions/nidalee.json"))
+        body = stored.copy(deep=True)
+        body.extra_abilities[1].spell = "NoSuchSpell"
+
+        response, saved = send_champion(monkeypatch, stored, body)
+
+        assert response.status_code == 422
+        assert "NoSuchSpell" in response.json()["detail"]
+        saved.assert_not_called()
+
+
     def test_removing_an_extra_ability_a_buff_puts_on_a_key_is_rejected(self, monkeypatch):
         stored = Champion.parse_obj(load("test_group/champions/nidalee.json"))
         body = stored.copy(deep=True)
         body.extra_abilities = body.extra_abilities[1:]
-        saved = saving(monkeypatch, champion, "update_champion")
-        stored_lookup(monkeypatch, "fetch_champion_by_id", stored)
-        patch_lookup(monkeypatch, preview=False)
 
-        response = request(champion, "champion", "PUT", "/admin/champion/", content=body.json(by_alias=True),
-                           headers={"Content-Type": "application/json"})
+        response, saved = send_champion(monkeypatch, stored, body)
 
         assert response.status_code == 422
         assert "'takedown'" in response.json()["detail"]
@@ -396,6 +424,27 @@ def test_the_raw_data_is_split_by_slot(monkeypatch):
     assert sources["q"]["record"]["mScriptName"] == "VeigarBalefulStrike"
     assert [template["title"] for template in sources["q"]["wiki"]] == ["Template:Data Veigar/Baleful Strike"]
     assert [text["label"] for text in sources["q"]["texts"]][:2] == ["Description", "Leveling"]
+
+
+def test_extra_abilities_have_their_spells_raw_data(monkeypatch):
+    document = Champion.parse_obj(load("test_group/champions/nidalee.json"))
+    stored_lookup(monkeypatch, "fetch_champion_by_id", document)
+    monkeypatch.setattr(champion, "fetch_raw_champion", AsyncMock(return_value=raw_champion("Nidalee")))
+
+    sources = request(champion, "champion", "GET", f"/admin/champion/{document.id}/raw").json()
+
+    keys = ("takedown", "pounce", "swipe")
+    assert [sources[key]["record"]["mScriptName"] for key in keys] == ["Takedown", "Pounce", "Swipe"]
+
+
+def test_the_spells_an_extra_ability_can_take(monkeypatch):
+    document = Champion.parse_obj(load("test_group/champions/nidalee.json"))
+    stored_lookup(monkeypatch, "fetch_champion_by_id", document)
+    monkeypatch.setattr(champion, "fetch_raw_champion", AsyncMock(return_value=raw_champion("Nidalee")))
+
+    choices = request(champion, "champion", "GET", f"/admin/champion/{document.id}/spells").json()
+
+    assert {"spell": "Takedown", "name": "Takedown / Javelin Toss", "icon": "nidalee_q2"} in choices
 
 
 OTHER_RAWS = [
