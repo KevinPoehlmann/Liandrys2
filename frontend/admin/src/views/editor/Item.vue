@@ -100,12 +100,14 @@ import ItemBuild from './sections/ItemBuild.vue'
 import ItemStats from './sections/ItemStats.vue'
 import SaveResult from './sections/SaveResult.vue'
 import SchemaForm from './schema/SchemaForm.vue'
+import { provideEditor } from './schema/context'
 import { formatEnumLabel } from '@/utils/formatters'
 import { useEnums } from '@/utils/enums'
 import { useSave } from '@/utils/save'
 
 const route = useRoute()
 const item = ref(null)
+provideEditor('item', item)
 
 // The server computes item.validated from the active and the passives, so the checkbox sets those.
 const containers = () => [item.value.active, ...item.value.passives].filter(Boolean)

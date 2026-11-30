@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from src.server.models.change import Change
 from src.server.models.image import Image
 from src.server.models.pet import Pet
-from src.server.models.rule import Buff, Input, Rule, Stage, StatModifier, StrictModel
+from src.server.models.rule import Buff, Formula, Input, Rule, Stage, StatModifier, StrictModel
 
 from src.server.models.enums import ActionType, ActiveType, CostResource
 
@@ -14,19 +14,19 @@ from src.server.models.enums import ActionType, ActiveType, CostResource
 
 class DashHint(StrictModel):
     """A suggestion for the stage's dash: CDragon marks dashes, the wiki has distance and speed for some (not Pounce)."""
-    distance: str | None = None
-    speed: str | None = None
+    distance: Formula | None = None
+    speed: Formula | None = None
 
 
 class Ability(StrictModel):
     name: str
-    cost: str = "0"
+    cost: Formula = "0"
     cost_resource: CostResource = CostResource.NONE  # paid when the cast starts
-    cooldown: str = "0"
-    cast_time: str = "0"
-    recharge: str = "0"
-    charges: str = "0"  # 0: no charges, `recharge` is the time per charge
-    cooldown_starts_after: str | None = None
+    cooldown: Formula = "0"
+    cast_time: Formula = "0"
+    recharge: Formula = "0"
+    charges: Formula = "0"  # 0: no charges, `recharge` is the time per charge
+    cooldown_starts_after: Formula | None = None
     cooldown_starts_on_cast: bool = False
     usable_during_cc: bool = False  # Cleanse: only suppression and stasis block it
     counts_as_cast: bool = True  # False: no on-cast effects (Nidalee's form swap doesn't grant Spellblade)

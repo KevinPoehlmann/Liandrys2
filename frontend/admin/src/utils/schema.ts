@@ -8,6 +8,7 @@ export type JsonObject = { [key: string]: Json }
 
 export interface SchemaNode {
   type?: 'string' | 'number' | 'integer' | 'boolean' | 'object' | 'array'
+  format?: string  // `formula` or `buff`, from the backend's marked strings (models/rule.py)
   title?: string
   description?: string
   default?: Json
@@ -33,7 +34,9 @@ export interface RootSchema extends SchemaNode {
 }
 
 export type Kind = 'union' | 'choice' | 'constant' | 'enum' | 'boolean' | 'number' | 'integer' | 'string'
-  | 'list' | 'dict' | 'object' | 'unknown'
+  | 'formula' | 'buff' | 'list' | 'dict' | 'object' | 'unknown'
+
+const STRING_FORMATS: Record<string, Kind> = { formula: 'formula', buff: 'buff' }
 
 const REF_PREFIX = '#/definitions/'
 // Pydantic 1 gives every enum this docstring; it says nothing in the form.
@@ -54,10 +57,11 @@ export function kindOf(schema: SchemaNode): Kind {
   if (schema.anyOf) return 'choice'
   if (schema.enum) return schema.enum.length === 1 ? 'constant' : 'enum'
   switch (schema.type) {
+    case 'string':
+      return STRING_FORMATS[schema.format ?? ''] ?? 'string'
     case 'boolean':
     case 'number':
     case 'integer':
-    case 'string':
       return schema.type
     case 'array':
       return 'list'
@@ -87,6 +91,8 @@ export function defaultFor(node: SchemaNode, root: RootSchema): Json {
     case 'integer':
       return schema.minimum ?? 0
     case 'string':
+    case 'formula':
+    case 'buff':
       return ''
     case 'list':
       return []

@@ -68,10 +68,12 @@ import axios from 'axios'
 import ModalConfirm from './sections/ModalConfirm.vue'
 import SaveResult from './sections/SaveResult.vue'
 import SchemaForm from './schema/SchemaForm.vue'
+import { provideEditor } from './schema/context'
 import { useSave } from '@/utils/save'
 
 const route = useRoute()
 const rune = ref(null)
+provideEditor('rune', rune)
 const originalRune = ref(null)
 const showConfirm = ref(false)
 const { save, saving, saved, error, warnings } = useSave('/admin/rune', rune, originalRune)

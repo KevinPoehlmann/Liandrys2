@@ -5,6 +5,7 @@ from src.server.models.champion import Champion, NewChampion
 from src.server.models.item import Item, NewItem
 from src.server.models.ownership import editor_schema
 from src.server.models.passive import ChampionPassive, Passive
+from src.server.models.rule import ApplyBuffProps
 from src.server.models.rune import NewRune
 from src.server.models.summonerspell import NewSummonerspell
 
@@ -47,3 +48,18 @@ def test_the_editor_schema_adds_what_pydantic_leaves_out():
     assert "nullable" not in definitions["Rule"]["properties"]["delay"]
     assert "q" in definitions["Buff"]["properties"]["replaces"]["propertyNames"]["enum"]
     assert "nullable" not in Champion.schema()["definitions"]["Rule"]["properties"]["trigger"]  # Pydantic's cache
+
+
+def test_formulas_and_buff_names_carry_a_format_for_the_editor():
+    definitions = editor_schema(Champion)["definitions"]
+
+    assert definitions["Rule"]["properties"]["cast_cooldown"]["format"] == "formula"  # optional too
+    assert definitions["Pet"]["properties"]["stats"]["additionalProperties"]["format"] == "formula"
+    assert definitions["ApplyBuffProps"]["properties"]["buff"]["format"] == "buff"
+    assert "format" not in definitions["Buff"]["properties"]["name"]
+
+
+def test_marked_strings_stay_plain_strings():
+    props = ApplyBuffProps(buff="hunted", target="enemy", stacks="2")
+
+    assert type(props.buff) is str and type(props.stacks) is str

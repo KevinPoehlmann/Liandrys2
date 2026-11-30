@@ -1,6 +1,7 @@
 from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, Extra, Field, validator
+from pydantic.validators import str_validator
 
 from src.server.models.enums import (
     ActionType,
@@ -23,9 +24,33 @@ class StrictModel(BaseModel):
         extra = Extra.forbid
 
 
+class _MarkedString(str):
+    """A plain `str` whose JSON schema carries a `format`, so the editor can pick a widget. The validator returns the
+    plain string, so stored data and comparisons don't change."""
+    FORMAT = ""
+
+    @classmethod
+    def __get_validators__(cls):
+        yield str_validator
+
+    @classmethod
+    def __modify_schema__(cls, schema: dict) -> None:
+        schema["format"] = cls.FORMAT
+
+
+class Formula(_MarkedString):
+    """Evaluated by `simulation/formula.py`."""
+    FORMAT = "formula"
+
+
+class BuffName(_MarkedString):
+    """The name of a buff defined in the same document."""
+    FORMAT = "buff"
+
+
 class DamageProps(StrictModel):
     target: Target
-    amount: str
+    amount: Formula
     dmg_type: list[DamageType] = [DamageType.ABILITY]
     dmg_sub_type: DamageSubType = DamageSubType.PHYSIC
     vamp: float = 0.0
@@ -36,58 +61,58 @@ class ExecuteProps(StrictModel):
 
 class ToggleBuffProps(StrictModel):
     """Applies the buff, or removes it if it is active (Nidalee's form swap)."""
-    buff: str
+    buff: BuffName
     target: Target
 
 class AttackProps(StrictModel):
     """An attack an ability makes on its own (Urgot's Purge): its own cast instance, on-attack and on-hit effects, basic damage."""
     target: Target
-    amount: str
+    amount: Formula
     can_crit: bool = False
-    on_hit_factor: str = "1"  # on-hit and on-attack damage of this attack (Purge: 50 %)
-    attack_speed: str | None = None  # sets the windup; None = the champion's attack speed (Purge: fixed 3.0)
+    on_hit_factor: Formula = "1"  # on-hit and on-attack damage of this attack (Purge: 50 %)
+    attack_speed: Formula | None = None  # sets the windup; None = the champion's attack speed (Purge: fixed 3.0)
 
 class HealProps(StrictModel):
     target: Target
-    amount: str
+    amount: Formula
 
 class ShieldProps(StrictModel):
     target: Target
-    amount: str
-    duration: str
+    amount: Formula
+    duration: Formula
     dmg_sub_type: DamageSubType = DamageSubType.TRUE
 
 class StatusProps(StrictModel):
     target: Target
     status: StatusType
-    duration: str
-    strength: str = "0"
+    duration: Formula
+    strength: Formula = "0"
 
 class ApplyBuffProps(StrictModel):
-    buff: str
+    buff: BuffName
     target: Target
-    stacks: str = "1"
+    stacks: Formula = "1"
 
 class RemoveBuffProps(StrictModel):
-    buff: str
+    buff: BuffName
     target: Target
-    stacks: str | None = None  # None removes the whole buff
+    stacks: Formula | None = None  # None removes the whole buff
 
 class ResetAttackProps(StrictModel):
     pass
 
 class ModifyCooldownProps(StrictModel):
     slot: ActionType | None = None  # None: the rule's own ability (Pounce)
-    amount: str = "0"  # seconds off the remaining cooldown
+    amount: Formula = "0"  # seconds off the remaining cooldown
     reset: bool = False
-    at_most: str | None = None  # the remaining cooldown becomes at most this (Pounce on a Hunted target)
+    at_most: Formula | None = None  # the remaining cooldown becomes at most this (Pounce on a Hunted target)
 
 class SummonProps(StrictModel):
     pet: str
 
 class PayCostProps(StrictModel):
     resource: CostResource
-    amount: str
+    amount: Formula
 
 class CleanseProps(StrictModel):
     """Removes the listed status types and every buff with one of the tags (Cleanse, QSS and Mikael's differ in both)."""
@@ -97,7 +122,7 @@ class CleanseProps(StrictModel):
 
 class LockProps(StrictModel):
     """The owner can't attack or cast for `duration` seconds, except the listed slots (Sanguine Pool: summoners, items)."""
-    duration: str
+    duration: Formula
     exceptions: list[ActionType] = []
 
 class CustomProps(StrictModel):
@@ -186,9 +211,9 @@ class TriggerFilter(StrictModel):
 
 class Condition(StrictModel):
     actor: Target
-    key: str
+    key: Formula
     comparison: Comparison
-    value: str
+    value: Formula
 
 
 class Rule(StrictModel):
@@ -197,19 +222,19 @@ class Rule(StrictModel):
     outcome: str | None = None
     conditions: list[Condition] = []
     actions: list[RuleAction] = []
-    delay: str = "0"
-    speed: str = "0"  # missile start speed, 0 = instant
-    acceleration: str = "0"
-    max_speed: str = "0"  # 0 = no cap
-    cooldown: str = "0"
+    delay: Formula = "0"
+    speed: Formula = "0"  # missile start speed, 0 = instant
+    acceleration: Formula = "0"
+    max_speed: Formula = "0"  # 0 = no cap
+    cooldown: Formula = "0"
     # Seconds before the same cast instance can trigger this rule again on the same target; "inf" = once (Electrocute).
-    cast_cooldown: str | None = None
+    cast_cooldown: Formula | None = None
     for_each: str | None = None  # a `many` input: the rule runs once per value, which formulas read as `each`
 
 
 class StatModifier(StrictModel):
     stat: Stat
-    formula: str
+    formula: Formula
     mode: StatMode = StatMode.FLAT
     conversion: bool = False
     snapshot: bool = False  # on a buff: evaluated once when the buff is applied (Riven R's bonus AD)
@@ -217,16 +242,16 @@ class StatModifier(StrictModel):
 
 class SlowedWhile(StrictModel):
     """While `buff` is on the bearer, this buff's time runs at `rate` (Crimson Rush drains 75% slower in Sanguine Pool)."""
-    buff: str
+    buff: BuffName
     rate: float = Field(..., gt=0, lt=1)
 
 
 class Buff(StrictModel):
     name: str
-    duration: str = "0"
+    duration: Formula = "0"
     max_stacks: int = Field(1, ge=0)  # 0 = unlimited (Veigar's Phenomenal Evil)
     refresh: bool = True
-    interval: str = "0"
+    interval: Formula = "0"
     tick_on_apply: bool = False
     tick_on_end: bool = False
     # Slots that may start during the windup of an attack made while this buff is active; the hit still lands.
@@ -267,14 +292,14 @@ class Input(StrictModel):
 
 class Dash(StrictModel):
     """Starts when the cast time ends and lasts distance / speed; the owner can't attack or cast meanwhile."""
-    distance: str  # units
-    speed: str  # units per second
+    distance: Formula  # units
+    speed: Formula  # units per second
     exceptions: list[ActionType] = []  # slots usable during the dash (Vayne: R during Tumble)
 
 
 class Stage(StrictModel):
-    recast_window: str = "0"  # seconds after the previous stage's cast to cast this one, else the ability starts over
-    recast_delay: str = "0"  # earliest seconds after the previous stage's cast (Riven Q: 0.3125)
+    recast_window: Formula = "0"  # seconds after the previous stage's cast to cast this one, else the ability starts over
+    recast_delay: Formula = "0"  # earliest seconds after the previous stage's cast (Riven Q: 0.3125)
     icon: str | None = None  # a key of Champion.icons (Sion's W recast: "sion_w2"); None shows the ability's image
     outcomes: list[str] = []
     dash: Dash | None = None

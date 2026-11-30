@@ -23,12 +23,12 @@
 
     <details>
       <summary class="text-lg font-semibold cursor-pointer">Passive</summary>
-      <SchemaForm type="champion" field="passive" v-model="champion.passive" :original="originalChampion.passive" />
+      <SchemaForm type="champion" field="passive" container="passive" v-model="champion.passive" :original="originalChampion.passive" />
     </details>
 
     <details v-for="slot in ['q', 'w', 'e', 'r']" :key="slot">
       <summary class="text-lg font-semibold cursor-pointer uppercase">{{ slot }} Ability</summary>
-      <SchemaForm type="champion" :field="slot" v-model="champion[slot]" :original="originalChampion[slot]" />
+      <SchemaForm type="champion" :field="slot" :container="slot" v-model="champion[slot]" :original="originalChampion[slot]" />
     </details>
 
     <details>
@@ -70,10 +70,12 @@ import ChampionStats from './sections/ChampionStats.vue'
 import ModalConfirm from './sections/ModalConfirm.vue'
 import SaveResult from './sections/SaveResult.vue'
 import SchemaForm from './schema/SchemaForm.vue'
+import { provideEditor } from './schema/context'
 import { useSave } from '@/utils/save'
 
 const route = useRoute()
 const champion = ref(null)
+provideEditor('champion', champion)
 
 // The server computes champion.validated from the passive and the abilities, so the checkbox sets those.
 const containers = () => {

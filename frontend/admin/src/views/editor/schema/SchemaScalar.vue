@@ -14,6 +14,10 @@
          :step="kind === 'integer' ? 1 : 'any'" :min="schema.minimum" :max="schema.maximum" @change="setNumber" />
   <input v-else-if="kind === 'string'" :value="modelValue" :class="INPUT"
          @input="emit('update:modelValue', target($event).value)" />
+  <SchemaFormula v-else-if="kind === 'formula'" :model-value="String(modelValue ?? '')"
+                 @update:model-value="emit('update:modelValue', $event)" />
+  <SchemaBuff v-else-if="kind === 'buff'" :model-value="String(modelValue ?? '')"
+              @update:model-value="emit('update:modelValue', $event)" />
   <pre v-else class="text-xs bg-gray-100 rounded p-1">{{ JSON.stringify(modelValue) }}</pre>
 </template>
 
@@ -22,6 +26,8 @@ import { computed } from 'vue'
 
 import { kindOf } from '@/utils/schema'
 import type { Json, SchemaNode } from '@/utils/schema'
+import SchemaBuff from './SchemaBuff.vue'
+import SchemaFormula from './SchemaFormula.vue'
 
 const props = defineProps<{ schema: SchemaNode, modelValue: Json, original?: Json | undefined, readOnly: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: Json] }>()

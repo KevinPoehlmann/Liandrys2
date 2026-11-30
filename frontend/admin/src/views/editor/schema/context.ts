@@ -1,8 +1,10 @@
 import axios from 'axios'
-import { inject, provide } from 'vue'
-import type { InjectionKey } from 'vue'
+import { computed, inject, provide, shallowRef } from 'vue'
+import type { ComputedRef, InjectionKey, Ref, ShallowRef } from 'vue'
 
-import type { RootSchema } from '@/utils/schema'
+import { documentBuffs, namedValues } from '@/utils/named'
+import type { NamedValue } from '@/utils/named'
+import type { JsonObject, RootSchema } from '@/utils/schema'
 
 const ROOT: InjectionKey<RootSchema> = Symbol('schema root')
 // One request per type, shared by all forms on a page (a champion has five containers).
@@ -21,3 +23,36 @@ export const provideRoot = (root: RootSchema) => provide(ROOT, root)
 
 // The fields only mount once SchemaForm has its schema, so the root is always there.
 export const useRoot = (): RootSchema => inject(ROOT)!
+
+// The last focused formula field, so a click on a named value can insert it at its cursor.
+export interface FormulaTarget { from: string | null, insert: (text: string) => void }
+
+// Page-wide: the buffs and named values come from the whole document, and the target can be in any form.
+export interface EditorContext {
+  buffs: ComputedRef<string[]>
+  values: ComputedRef<NamedValue[]>
+  target: ShallowRef<FormulaTarget | null>
+}
+
+const EDITOR: InjectionKey<EditorContext> = Symbol('editor')
+const SLOT: InjectionKey<string | null> = Symbol('container slot')
+
+export function provideEditor(type: string, document: Ref<JsonObject | null>): EditorContext {
+  const context: EditorContext = {
+    buffs: computed(() => documentBuffs(document.value)),
+    values: computed(() => namedValues(type, document.value)),
+    target: shallowRef(null),
+  }
+  provide(EDITOR, context)
+  return context
+}
+
+export function useEditor(): EditorContext {
+  const context = inject(EDITOR)
+  if (!context) throw new Error('SchemaForm needs provideEditor() on its page')
+  return context
+}
+
+// Which container a form edits (`q`, `passive`): its own named values are read bare, the others with a prefix.
+export const provideSlot = (slot: string | null) => provide(SLOT, slot)
+export const useSlot = (): string | null => inject(SLOT, null)

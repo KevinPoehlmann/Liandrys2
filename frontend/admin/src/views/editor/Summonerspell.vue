@@ -50,10 +50,12 @@ import axios from 'axios'
 import ModalConfirm from './sections/ModalConfirm.vue'
 import SaveResult from './sections/SaveResult.vue'
 import SchemaForm from './schema/SchemaForm.vue'
+import { provideEditor } from './schema/context'
 import { useSave } from '@/utils/save'
 
 const route = useRoute()
 const summoner = ref(null)
+provideEditor('summonerspell', summoner)
 const originalSummoner = ref(null)
 const showConfirm = ref(false)
 const { save, saving, saved, error, warnings } = useSave('/admin/summonerspell', summoner, originalSummoner)
