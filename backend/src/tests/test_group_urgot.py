@@ -72,6 +72,15 @@ class TestPurge():
         assert caster.cooldowns[ActionType.W] == PURGE_TICKS + to_ticks(12)
 
 
+    def test_only_the_first_cast_costs_mana(self, load_champion, darius):
+        sim = Simulation(urgot(load_champion), darius)
+
+        sim.do_combo([blue(ActionType.W), blue(ActionType.W)])
+
+        costs = [result.value for event in sim.effect_list for result in event.result if result.type_ == EffectType.COST]
+        assert costs == [40]
+
+
     def test_attacks_wait_until_purge_is_over(self, load_champion, darius):
         sim = Simulation(urgot(load_champion), darius)
 

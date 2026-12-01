@@ -112,6 +112,15 @@ class TestBrokenWings():
         assert StatusType.AIRBORNE not in darius.status_effects
 
 
+    def test_a_delay_past_the_window_makes_a_first_cast_that_waits_for_the_cooldown(self, load_champion, darius):
+        sim = Simulation(riven(load_champion), darius)
+        first, delayed = combo(ActionType.Q, ActionType.Q)
+
+        sim.do_combo([first, delayed.copy(update={"delay": 5})])
+
+        assert ticks(sim, ActionType.Q) == [8, Q_COOLDOWN_TICKS + Q_CAST_TICKS]
+
+
 class TestRunicBlade():
 
     def test_each_cast_charges_the_next_attack(self, load_champion, darius):

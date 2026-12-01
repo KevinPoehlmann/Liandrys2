@@ -131,24 +131,23 @@ class Simulation():
         self._process_queue()
         earliest = self.tick + to_ticks(action.delay)
         horizon = self.tick + to_ticks(MAX_WAIT_SECONDS)
-        ready = max(earliest, self._ready_tick(character, action.action_type))
+        if earliest > horizon:
+            raise ComboError(f"{action.action_type.value} would wait more than {MAX_WAIT_SECONDS} s")
+        # From `earliest` on, so a delay that pushes a recast past its window makes it a first cast.
+        ready = character.check_action_delay(action.action_type, earliest)
         # Events before the action can still change when it is ready, e.g. the hit that consumes Tumble starts Q's cooldown.
         # An endless buff queues events forever (rank 5 Purge), so every wait stops at the horizon.
         while self.queue and min(self.queue) <= min(ready, horizon):
             q_tick = min(self.queue)
             self.tick = max(self.tick, q_tick)
             self._process_tick(q_tick)
-            ready = max(earliest, self._ready_tick(character, action.action_type))
+            # From the clock on: a block that ended while waiting no longer shows in the state.
+            ready = character.check_action_delay(action.action_type, max(earliest, self.tick))
         if math.isinf(ready):
             raise ComboError(f"{action.action_type.value} can never be used: a buff without an end blocks it or its cooldown waits for one")
         if ready > horizon:
             raise ComboError(f"{action.action_type.value} would wait more than {MAX_WAIT_SECONDS} s")
         self.tick = ready
-
-
-    def _ready_tick(self, character: Character, slot: ActionType) -> int:
-        ready = character.check_action_delay(slot, self.tick)
-        return character.resource_ready(slot, ready)
 
 
     def _start(self) -> None:

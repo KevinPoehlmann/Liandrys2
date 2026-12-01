@@ -58,11 +58,7 @@ Open findings of the simulation review (the review and the fixed ones: [docs/dec
 
 Findings in `character.py` (repro combos in brackets; fix each with a regression test):
 - [ ] Damage sub type `Adaptive` is dealt as true damage: resolve it or raise NotSupported
-- [ ] A recast pushed past its window (delay, waiting for mana) starts as a new first cast while on cooldown. [Riven Q, Q(delay=5)]
-- [ ] Every recast stage pays the full cost again (only stage 0 should; a costly recast can use a PayCost rule). [Urgot W, W]
 - [ ] Rank-0 abilities can be cast: ComboError in `_do_ability`
-- [ ] A cooldown deferred until a buff ends uses the value from the cast start, ignoring later reductions: compute it in `remove_buff`. [Vayne Q, R, BA]
-- [ ] `cooldown_starts_after` only works for buffs on the caster (`pending_cooldowns` is looked up on the bearer)
 - [ ] Extra slots (Nidalee cougar `x1`…) fail trigger filters, `Buff.blocks` and lock/dash exceptions written for their home key: Sheen doesn't proc from cougar spells
 - [ ] A blinded attack still applies on-hit/on-get-hit (BotRK, Sheen, Thornmail)
 - [ ] `resource_ready` predicts health regen without Grievous Wounds, so the cast starts and then fails with "Not enough health"

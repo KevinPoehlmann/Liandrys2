@@ -154,7 +154,7 @@ class Character():
         self.buff_definitions: dict[str, tuple[BuffDefinition, ActionType]] = self._collect_buff_definitions()
         self.extra_homes: dict[ActionType, ActionType] = self._extra_homes()
         self.active_buffs: dict[str, BuffInstance] = {}
-        self.pending_cooldowns: dict[str, tuple[ActionType, int]] = {}
+        self.pending_cooldowns: dict[str, ActionType] = {}  # buff -> slot whose cooldown starts when the buff ends
         self.locked_until: int = 0
         # Slot -> (index of the next stage, tick of the previous cast) while a recast is possible.
         self.recasts: dict[ActionType, tuple[int, int]] = {}
@@ -370,10 +370,17 @@ class Character():
         return tick + to_ticks(duration) if duration > 0 else None
 
     def remove_buff(self, name: str, tick: int) -> None:
-        if self.active_buffs.pop(name, None) and name in self.pending_cooldowns:
-            slot, cooldown_ticks = self.pending_cooldowns.pop(name)
-            self.cooldowns[slot] = tick + cooldown_ticks
+        instance = self.active_buffs.pop(name, None)
+        if instance:
+            # The waiting cooldown belongs to whoever applied the buff, which may sit on the enemy.
+            instance.source.start_pending_cooldown(name, tick)
         self.follow_max_hp()
+
+    def start_pending_cooldown(self, buff: str, tick: int) -> None:
+        slot = self.pending_cooldowns.pop(buff, None)
+        if slot is not None:
+            # Computed now, so reductions gained while the buff ran count (Vayne R during Tumble).
+            self.cooldowns[slot] = tick + self._cooldown_ticks(slot)
 
     def remove_stacks(self, name: str, stacks: int, tick: int) -> None:
         instance = self.active_buffs.get(name)
@@ -893,14 +900,17 @@ class Character():
         return slot in self.ability_dict and getattr(self.ability_dict[slot][0], "usable_during_cc", False)
 
     def check_action_delay(self, action_type: ActionType, tick: int) -> int:
-        # A pending recast ignores the cooldown, but only if it can start inside its window; otherwise it starts over.
+        """The first tick from `tick` on when the slot can start, counting its cost."""
+        # A pending recast ignores the cooldown and costs nothing, but only if it can start inside its window;
+        # otherwise it starts over as a first cast.
         recast = self._recast_window(action_type)
         if recast is not None:
             earliest, window_end = recast
             ready = self._action_delay(action_type, max(tick, earliest))
             if ready <= window_end:
                 return ready
-        return self._action_delay(action_type, max(tick, self.cooldowns[action_type]))
+        ready = self._action_delay(action_type, max(tick, self.cooldowns[action_type]))
+        return self.resource_ready(action_type, ready)
 
     def _recast_window(self, slot: ActionType) -> tuple[int, int] | None:
         if slot not in self.recasts:
@@ -1000,8 +1010,9 @@ class Character():
         cast_ticks = to_ticks(evaluate_formula(ability.cast_time, context))
         index = self._stage_index(slot, tick)
         if index == 0:
-            # Only the first cast starts the cooldown; recasts live in their window (Riven Q, Wind Slash).
-            cooldown_ticks = self._cooldown_ticks(ability, slot)
+            # Only the first cast starts the cooldown and pays; recasts live in their window (Riven Q, Wind Slash).
+            # A recast with a cost of its own pays it with a PayCost rule.
+            cooldown_ticks = self._cooldown_ticks(slot)
             cooldown_start = tick if ability.cooldown_starts_on_cast else tick + cast_ticks
             self.cooldowns[slot] = cooldown_start + cooldown_ticks
             if ability.cooldown_starts_after:
@@ -1019,7 +1030,8 @@ class Character():
         on_arrival = [event for event in events if event.rule.trigger == Trigger.ON_DASH_END]
         cast_end = tick + cast_ticks
         dash = self._start_dash(action, stage, cast_end, on_arrival, target) if stage.dash else None
-        return ActionEffect(tick=cast_end, rule_events=self._cost_event(action) + on_cast_end, dash=dash)
+        cost = self._cost_event(action) if index == 0 else []
+        return ActionEffect(tick=cast_end, rule_events=cost + on_cast_end, dash=dash)
 
     def _start_dash(self, action: Action, stage: Stage, start: int, on_arrival: list[RuleEvent],
                     target: "Character | None") -> DashEnd:
@@ -1047,7 +1059,7 @@ class Character():
         return action.outcome
 
 
-    def _cooldown_ticks(self, ability: Ability, slot: ActionType) -> int:
+    def _cooldown_ticks(self, slot: ActionType) -> int:
         return to_ticks(self.get_cooldown(slot))
 
     def get_cooldown(self, slot: ActionType) -> float:
@@ -1069,7 +1081,7 @@ class Character():
         # Until the buff is gone the cooldown can't start; its latest possible start is the end of the buff's full duration.
         definition, buff_slot = self.buff_definition(buff)
         buff_end = self._buff_end(definition, self.formula_context(buff_slot), cast_end)
-        self.pending_cooldowns[buff] = (slot, cooldown_ticks)
+        self.pending_cooldowns[buff] = slot
         # Without a duration (Purge at rank 5) the cooldown waits until the buff is removed.
         self.cooldowns[slot] = math.inf if buff_end is None else buff_end + cooldown_ticks
 

@@ -186,6 +186,27 @@ class TestVayneTiming():
         assert vs_darius.actors[Actor.BLUE].cooldowns[ActionType.Q] == Q_CAST_TICKS + TUMBLE_TICKS + shortened
 
 
+    def test_final_hour_cast_during_tumble_shortens_the_waiting_q_cooldown(self, vs_darius: Simulation):
+        # The cooldown starts with the hit that consumes Tumble, so it uses the reduction active then.
+        vs_darius.do_combo(combo(ActionType.Q, ActionType.R, ActionType.BA))
+
+        shortened = round(Q_RANK_3_COOLDOWN_TICKS * (1 - R_RANK_1_Q_COOLDOWN_REDUCTION))
+        hit_tick = first_hit_tick(vs_darius, ActionType.Q)
+        assert vs_darius.actors[Actor.BLUE].cooldowns[ActionType.Q] == hit_tick + shortened
+
+
+    def test_a_cooldown_can_wait_for_a_buff_on_the_enemy(self, load_champion):
+        champion = load_champion("vayne")
+        champion.e.cooldown_starts_after = "silver_bolts"  # Condemn puts a Silver Bolts stack on its target
+        vayne = Character(champion, 6, Rank(q=3, w=1, e=1, r=1), [])
+        sim = Simulation(vayne, Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+
+        sim.do_combo(combo(ActionType.E))
+
+        bolts_end = first_hit_tick(sim, ActionType.E) + to_ticks(3.5)
+        assert vayne.cooldowns[ActionType.E] == bolts_end + to_ticks(20)
+
+
     def test_final_hour_stealth_starts_on_q_and_ends_on_attack(self, vs_darius: Simulation):
         vayne = vs_darius.actors[Actor.BLUE]
         r, q, aa = combo(ActionType.R, ActionType.Q, ActionType.BA)
