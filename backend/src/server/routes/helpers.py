@@ -12,7 +12,7 @@ from src.server.models.ownership import Model, with_hand_made
 from src.server.models.rune import Rune
 from src.server.models.saved import Saved
 from src.server.models.summonerspell import Summonerspell
-from src.server.simulation.data_checks import check
+from src.server.simulation.data_checks import check, container_inputs
 from src.server.simulation.formula import is_reserved
 
 
@@ -34,8 +34,8 @@ def reject_while_loading() -> None:
 
 
 def reject_reserved_inputs(document: Model) -> None:
-    clashes = [f"{container.name}: {input_.name}" for container in document.containers for input_ in container.inputs
-               if is_reserved(input_.name)]
+    clashes = [f"{container.name}: {input_.name}" for container in document.containers
+               for input_ in container_inputs(container) if is_reserved(input_.name)]
     if clashes:
         raise HTTPException(status_code=422, detail="Input names that hide a formula variable or function: "
                                                     + ", ".join(clashes))

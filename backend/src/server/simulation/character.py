@@ -143,6 +143,12 @@ class Character():
             (rune.passive, slot) for slot, rune in self.rune_slots.items()]
         self.slot_values: dict[ActionType, dict[str, str]] = self._collect_named_values()
         self.choosing_adaptive: bool = False
+        self.pet_definitions: dict[str, tuple[Pet, ActionType]] = {
+            pet.name: (pet, slot) for slot, (ability, _) in self.ability_dict.items() for pet in ability.pets
+        }
+        self.pet_buffs: dict[str, str] = {
+            buff.name: pet.name for pet, _ in self.pet_definitions.values() for buff in pet.passive.buffs
+        }
         self.scenario: dict[str, float] = self._scenario(scenario)
         self.cooldowns: dict[ActionType, int] = {
             ActionType.BA: 0,
@@ -151,9 +157,6 @@ class Character():
             ActionType.E: 0,
             ActionType.R: 0,
         } | {slot: 0 for slot in self.ability_dict} | {slot: 0 for slot in self.item_slots}
-        self.pet_definitions: dict[str, tuple[Pet, ActionType]] = {
-            pet.name: (pet, slot) for slot, (ability, _) in self.ability_dict.items() for pet in ability.pets
-        }
         self.buff_definitions: dict[str, tuple[BuffDefinition, ActionType]] = self._collect_buff_definitions()
         self.extra_homes: dict[ActionType, ActionType] = self._extra_homes()
         self.active_buffs: dict[str, BuffInstance] = {}
@@ -266,6 +269,7 @@ class Character():
     def _declared_inputs(self) -> list[Input]:
         containers = [self.passive] + [ability for ability, _ in self.ability_dict.values()]
         containers += [passive for passive, _ in self.equipment_passives]
+        containers += [pet.passive for pet, _ in self.pet_definitions.values()]
         return [declared for container in containers for declared in container.inputs]
 
 

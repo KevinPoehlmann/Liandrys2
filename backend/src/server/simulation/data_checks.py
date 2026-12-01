@@ -203,7 +203,7 @@ def static_warnings(document: BaseModel) -> list[str]:
     containers = list(_labeled_containers(document))
     slot_values = _slot_values(document)
     known_buffs = {buff.name for _, container, _ in containers for buff in _buffs(container)}
-    many_inputs = {declared.name for _, container, _ in containers for declared in _inputs(container) if declared.many}
+    many_inputs = {declared.name for _, container, _ in containers for declared in container_inputs(container) if declared.many}
     warnings = []
     for label, container, values in containers:
         def names_read(formula: str) -> Iterator[tuple[str, str]]:
@@ -296,7 +296,7 @@ def _rules(container: Container) -> Iterator[tuple[Rule, bool]]:
         yield from ((rule, False) for rule in buff.rules)
 
 
-def _inputs(container: Container) -> Iterator:
+def container_inputs(container: Container) -> Iterator:
     yield from container.inputs
     for pet in getattr(container, "pets", []):
         yield from pet.passive.inputs

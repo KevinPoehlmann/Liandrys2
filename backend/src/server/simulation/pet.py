@@ -6,6 +6,7 @@ from src.server.models.result import Origin
 from src.server.models.pet import Pet
 from src.server.models.rule import DamageAction, DamageProps, Rule
 from src.server.simulation.character import MISSED_ATTACK, Character
+from src.server.simulation.exceptions import DataError
 from src.server.simulation.formula import FormulaContext, evaluate_formula
 
 
@@ -35,6 +36,22 @@ class PetCharacter(Character):
     def _casting_resource(self) -> CostResource:
         return CostResource.NONE
 
+    def _scenario(self, given: dict[str, float]) -> dict[str, float]:
+        return self.owner.scenario  # the owner declares its pets' inputs, the combo sets them for the owner
+
+    # A pet has no abilities: ranks and cooldowns in its formulas are its owner's (`rank_r` is Annie's R rank).
+    def get_rank(self, slot: ActionType) -> int:
+        return self.owner.get_rank(slot)
+
+    def get_max_rank(self, slot: ActionType) -> int:
+        return self.owner.get_max_rank(slot)
+
+    def get_cooldown(self, slot: ActionType) -> float:
+        return self.owner.get_cooldown(slot)
+
+    def get_cooldown_multiplier(self, slot: ActionType) -> float:
+        return self.owner.get_cooldown_multiplier(slot)
+
     def origin(self, slot: ActionType, buff: str | None = None, active: bool = False) -> Origin:
         # Everything a pet does belongs to the ability that summoned it; the actor id tells the pet apart.
         return self.owner.origin(self.summon_slot, buff, active)
@@ -54,6 +71,8 @@ class PetCharacter(Character):
     def _get_attackspeed(self) -> float:
         # Pets have no attack speed ratio: bonus attack speed scales the base value.
         base = self.get_base_stat(Stat.ATTACKSPEED_P)
+        if base <= 0:
+            raise DataError(f"Pet '{self.name}' needs an attackspeed stat above 0, got {base}")
         return base * (1 + self._get_bonus_stat(Stat.ATTACKSPEED_P)) * self._get_cripple_value()
 
     def get_penetration(self, dmg_sub_type: DamageSubType) -> tuple[float, float]:

@@ -1,12 +1,15 @@
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 from src.server.models.champion import Champion
-from src.server.models.enums import ActionType, Actor, EffectType, RuleActionType, Target, to_ticks
+from src.server.models.enums import ActionType, Actor, EffectType, RuleActionType, Stat, Target, to_ticks
 from src.server.models.pet import Pet
 from src.server.models.request import Action, Rank
 from src.server.models.rule import Rule
+from src.server.routes.helpers import reject_reserved_inputs
 from src.server.simulation.character import Character
+from src.server.simulation.exceptions import DataError
 from src.server.simulation.pet import PetCharacter
 from src.server.simulation.simulation import MAX_SECONDS_AFTER_LAST_ACTION, Simulation
 
@@ -55,12 +58,12 @@ def without_tibbers(champion: Champion) -> Champion:
 
 @pytest.fixture
 def annie_with_pet(load_champion):
-    def _build(pet: dict | None = None, e_rules: tuple[dict, ...] = ()) -> Character:
+    def _build(pet: dict | None = None, e_rules: tuple[dict, ...] = (), scenario: dict | None = None) -> Character:
         champion = without_tibbers(load_champion("annie"))
         champion.r.pets.append(Pet.parse_obj(pet or dummy_pet()))
         champion.r.stages[0].rules.append(Rule.parse_obj(rule(None, action("Summon", pet="dummy"))))
         champion.e.stages[0].rules.extend(Rule.parse_obj(r) for r in e_rules)
-        return Character(champion, 6, Rank(q=1, w=1, e=1, r=1), [])
+        return Character(champion, 6, Rank(q=1, w=1, e=1, r=1), [], scenario=scenario)
     return _build
 
 
@@ -231,3 +234,70 @@ class TestSummon():
         sim._summon("dummy", Actor.BLUE, 0)
 
         assert [actor for actor in sim.actors if isinstance(sim.actors[actor], PetCharacter)] == ["blue.dummy", "blue.dummy#2"]
+
+
+class TestPetContext():
+    """A pet's formulas, buffs and inputs run as the pet, with its owner's ranks and scenario."""
+
+    FRENZY = {"name": "frenzy", "stats": [{"stat": "attackspeed", "formula": f"owner_max_hp / {ANNIE_MAX_HP}"}]}
+
+    def test_pet_buff_applied_by_the_owner_runs_as_the_pet(self, annie_with_pet, darius):
+        # `owner_max_hp` exists only in the pet's context; as Annie's buff the formula would fail.
+        endless = dummy_pet(buffs=[self.FRENZY]) | {"duration": "inf"}
+        enrage = rule(None, action("ApplyBuff", buff="frenzy", target="pet"))
+        sim = Simulation(annie_with_pet(endless, e_rules=(enrage,)), darius)
+
+        sim.do_combo(combo(ActionType.R, ActionType.E))
+
+        pet = sim.actors[DUMMY]
+        assert pet.active_buffs["frenzy"].source is pet
+        assert pet.get_stat(Stat.ATTACKSPEED_P) == pytest.approx(2)
+
+    def test_pet_buff_does_nothing_without_a_pet(self, annie_with_pet, darius):
+        mark = rule(None, action("ApplyBuff", buff="frenzy", target="target"))
+        sim = Simulation(annie_with_pet(dummy_pet(buffs=[self.FRENZY]), e_rules=(mark,)), darius)
+
+        sim.do_combo(combo(ActionType.E))
+
+        assert darius.get_buff_stacks("frenzy") == 0
+
+    def test_pet_formulas_read_the_owners_ranks_and_cooldowns(self, annie_with_pet):
+        annie = annie_with_pet(dummy_pet() | {"stats": {"hp": "1000 * rank_r", "armor": "cooldown", "attackspeed": "1"}})
+        definition, slot = annie.pet_definitions["dummy"]
+        pet = PetCharacter(definition, annie, slot)
+
+        assert pet.get_base_stat(Stat.HP) == 1000
+        assert pet.get_base_stat(Stat.ARMOR) == pytest.approx(annie.get_cooldown(ActionType.R))
+
+    def test_pet_inputs_are_set_through_the_owner(self, annie_with_pet):
+        pet = dummy_pet(inputs=[{"name": "allies_near"}]) | {"stats": {"hp": "1000 + 100 * allies_near", "attackspeed": "1"}}
+        annie = annie_with_pet(pet, scenario={"allies_near": 2})
+        definition, slot = annie.pet_definitions["dummy"]
+
+        assert PetCharacter(definition, annie, slot).get_base_stat(Stat.HP) == 1200
+
+    def test_pet_rule_for_each_reads_the_owners_scenario(self, annie_with_pet, darius):
+        shields = {"trigger": "on_start", "for_each": "charges",
+                   "actions": [action("Shield", target="owner", amount="each", duration="3")]}
+        annie = annie_with_pet(dummy_pet(inputs=[{"name": "charges", "many": True, "default": []}], rules=[shields]),
+                               scenario={"charges": [10, 20]})
+        sim = Simulation(annie, darius)
+
+        sim.do_combo(combo(ActionType.R))
+
+        assert sorted(shield.value for shield in annie.shields) == [10, 20]
+
+    def test_pet_input_hiding_a_formula_variable_is_rejected_on_save(self, load_champion):
+        champion = without_tibbers(load_champion("annie"))
+        champion.r.pets.append(Pet.parse_obj(dummy_pet(inputs=[{"name": "bonus_ad"}])))
+
+        with pytest.raises(HTTPException) as error:
+            reject_reserved_inputs(champion)
+
+        assert "bonus_ad" in error.value.detail
+
+    def test_pet_without_attack_speed_is_a_data_error(self, annie_with_pet, darius):
+        sim = Simulation(annie_with_pet(dummy_pet() | {"stats": {"hp": "1000"}}), darius)
+
+        with pytest.raises(DataError, match="attackspeed"):
+            sim.do_combo(combo(ActionType.R))

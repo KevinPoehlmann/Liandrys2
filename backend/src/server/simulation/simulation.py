@@ -415,9 +415,12 @@ class Simulation():
             case ShieldAction(props=props):
                 return [self._shield(props, event)]
             case ApplyBuffAction(props=props):
+                source = self._buff_source(props.buff, event.owner)
+                if source is None:
+                    return []  # a pet's buff while no pet is out
                 bearer = self._resolve_target(props.target, event)
                 stacks = int(evaluate_formula(props.stacks, self._context(event, event.target)))
-                instance = self.actors[bearer].apply_buff(props.buff, owner, stacks, tick, event.cast, event.values)
+                instance = self.actors[bearer].apply_buff(props.buff, source, stacks, tick, event.cast, event.values)
                 if instance.end is not None:
                     self.queue.setdefault(instance.end, []).append(BuffEnd(bearer=bearer, buff=props.buff, end=instance.end))
                 self._schedule_interval(bearer, instance)
@@ -681,10 +684,21 @@ class Simulation():
         return isinstance(character, PetCharacter) and character.expired
 
 
-    def _pet_of(self, owner: Actor) -> Actor | None:
+    def _buff_source(self, buff: str, owner: Actor) -> Character | None:
+        # A pet's own buff runs as the pet (its stats, `owner_`, its rules), also when the owner applies it: Annie's
+        # stun enrages Tibbers. Otherwise the first applier would decide, because a refresh keeps the source.
+        pet_name = self.actors[owner].pet_buffs.get(buff)
+        if pet_name is None:
+            return self.actors[owner]
+        pet = self._pet_of(owner, pet_name)
+        return self.actors[pet] if pet else None
+
+
+    def _pet_of(self, owner: Actor, name: str | None = None) -> Actor | None:
         pets = [
             actor for actor, character in self.actors.items()
             if isinstance(character, PetCharacter) and not character.expired and character.owner is self.actors[owner]
+            and name in (None, character.name)
         ]
         if len(pets) > 1:
             raise NotImplementedError(f"{owner} has several pets, target 'pet' is ambiguous: {pets}")
