@@ -57,8 +57,6 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manua
 Open findings of the simulation review (the review and the fixed ones: [docs/decisions.md](docs/decisions.md#simulation-review)).
 
 Findings in `simulation.py` (repro combos in brackets; fix each with a regression test):
-- [ ] Rules queued into the current tick (damage triggers, `on_stack`, `on_dash_end`, a summon's start rules) run in a later pass, after that tick's `BuffEnd`/`PetExpire`, while interval rules and pet attacks on an end tick still see the buff. [Electrocute: a hit on the end tick of its counter starts over at 1 stack] Handle buff ends once the tick's queue is empty
-- [ ] Endless durations crash: `to_ticks(inf)` raises OverflowError for a pet's, shield's, status' or lock's duration, and a pet `duration` of 0 expires at once (a buff's 0 means endless). Pick one convention
 - [ ] `travel_time` treats a decelerating missile (negative acceleration) as constant speed and one that starts at speed 0 as instant. Solve it or raise NotSupported
 
 Findings in `pet.py`, buffs and `formula.py`:

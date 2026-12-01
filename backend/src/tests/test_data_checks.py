@@ -169,6 +169,16 @@ def test_references_that_do_nothing_are_warned():
     assert "'hitt'" in warnings[0] and "'no_such_input'" in warnings[1] and "'no_such_buff'" in warnings[2]
 
 
+def test_a_buff_lasting_0_seconds_is_warned():
+    # The old way to write an endless buff; endless is "inf" now.
+    champion = riven()
+    champion.r.buffs[0].duration = "0"
+
+    warnings = static_warnings(champion)
+
+    assert len(warnings) == 1 and warnings[0].startswith("R: ") and "'inf'" in warnings[0]
+
+
 def test_the_cooldown_check_keeps_containers_apart():
     champion = riven()
     champion.w.cooldown = "BaseCD + q.Extra + passive.Bonus"

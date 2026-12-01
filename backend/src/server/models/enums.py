@@ -11,7 +11,10 @@ TICK_SECONDS = 0.033  # the server ticks every 33 ms
 TICKRATE = 1 / TICK_SECONDS  # about 30.3 ticks per second
 
 
-def to_ticks(seconds: float) -> int:
+def to_ticks(seconds: float) -> int | float:
+    """Whole ticks; an endless duration ("inf") stays math.inf."""
+    if math.isinf(seconds):
+        return seconds
     # Anything ending inside a tick happens on the next whole tick.
     # Rounding first removes float noise, e.g. 0.264 / 0.033 = 8.000000000000002.
     return math.ceil(round(seconds / TICK_SECONDS, 6))

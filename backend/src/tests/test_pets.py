@@ -8,7 +8,7 @@ from src.server.models.request import Action, Rank
 from src.server.models.rule import Rule
 from src.server.simulation.character import Character
 from src.server.simulation.pet import PetCharacter
-from src.server.simulation.simulation import Simulation
+from src.server.simulation.simulation import MAX_SECONDS_AFTER_LAST_ACTION, Simulation
 
 
 # Expected values are calculated by hand from the patch 16.23.1 fixtures (see test_group_annie.py).
@@ -135,6 +135,26 @@ class TestSummon():
         sim.do_combo(combo(ActionType.R))
 
         assert [tick for tick, _ in pet_hits(sim)] == [SUMMON_TICK + 7]
+
+
+    def test_endless_pet_attacks_until_the_simulation_ends(self, annie_with_pet, darius):
+        sim = Simulation(annie_with_pet(dummy_pet() | {"duration": "inf"}), darius)
+
+        sim.do_combo(combo(ActionType.R))
+
+        # One attack every 31 ticks up to the cap, 60 s after R.
+        assert len(pet_hits(sim)) == (to_ticks(MAX_SECONDS_AFTER_LAST_ACTION) - SUMMON_TICK - 7) // 31 + 1
+        assert not sim.actors[DUMMY].expired
+
+
+    def test_pet_lasting_0_seconds_runs_its_start_rules_but_never_attacks(self, annie_with_pet, darius):
+        aura = rule("on_start", action("Damage", target="target", amount="5", dmg_sub_type="True"))
+        sim = Simulation(annie_with_pet(dummy_pet(rules=[aura]) | {"duration": "0"}), darius)
+
+        sim.do_combo(combo(ActionType.R))
+
+        assert [tick for tick, _ in pet_hits(sim)] == [SUMMON_TICK]
+        assert sim.actors[DUMMY].expired
 
 
     def test_pet_buff_from_its_passive_changes_its_attacks(self, annie_with_pet, darius):

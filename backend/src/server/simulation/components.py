@@ -29,13 +29,13 @@ class ProcessedHealProperties(EffectProperties):
 
 class ProcessedShieldProperties(EffectProperties):
     value: float
-    duration: int
+    duration: int | float  # ticks, math.inf = endless
     dmg_sub_type: DamageSubType = cast(DamageSubType, DamageSubType.TRUE)
 
 
 class ProcessedStatusProperties(EffectProperties):
     type_: StatusType
-    duration: int
+    duration: int | float  # ticks, math.inf = endless
     strength: float = 0.0
 
 

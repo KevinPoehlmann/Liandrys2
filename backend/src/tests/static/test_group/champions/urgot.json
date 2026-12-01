@@ -210,7 +210,7 @@
     "buffs": [
       {
         "name": "purge",
-        "duration": "by_rank(4, 4, 4, 4, 0)",
+        "duration": "by_rank(4, 4, 4, 4, inf)",
         "max_stacks": 1,
         "refresh": true,
         "interval": "1 / WAttacksPerSecond",

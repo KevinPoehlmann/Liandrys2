@@ -1,4 +1,5 @@
 from dataclasses import replace
+import math
 
 from src.server.models.enums import ActionType, CostResource, DamageSubType, RuleActionType, Stat, Target
 from src.server.models.result import Origin
@@ -26,6 +27,7 @@ class PetCharacter(Character):
         self.name: str = definition.name
         self.passive = definition.passive
         self.expired: bool = False
+        self.end: int | float = math.inf  # its expire tick; rules on it still run, new attacks don't start
         self.extra_slots: dict = {}
         self._setup(owner.level, [], {}, {})
 

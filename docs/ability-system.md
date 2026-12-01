@@ -130,7 +130,7 @@ A buff is a named definition. At runtime a character carries **instances** of it
 ```python
 Buff:
     name: str                  # valid Python identifier, unique per champion/item/rune
-    duration: str = "0"        # 0 = unlimited
+    duration: str = "inf"      # "inf" = until removed (every duration: pets, shields, statuses, locks too)
     max_stacks: int = 1        # 0 = unlimited (Veigar's Phenomenal Evil)
     refresh: bool = True       # does a new stack reset the duration?
     interval: str = "0"        # for on_interval
@@ -169,7 +169,7 @@ When `ApplyBuff` creates an instance, the simulation schedules its interval even
 
 With `tick_on_end`, a buff with an interval also ticks at its end, even if the last regular tick was just before (Darius bleed). With `tick_on_apply`, the first tick comes right on application (Ignite: 5 ticks over 5 s, none at the end).
 
-Implementation: only the next interval tick is in the queue (`BuffTick`). The instance remembers it (`next_interval`); after a refresh the next tick is computed again and an event that no longer matches is ignored. Interval rules run before buff ends on the same tick, so the end tick still sees the stacks. An interval buff without a duration raises `NotImplementedError` (it would tick forever).
+Implementation: only the next interval tick is in the queue (`BuffTick`). The instance remembers it (`next_interval`); after a refresh the next tick is computed again and an event that no longer matches is ignored. A buff ends only once nothing else is left on its end tick, so interval rules and rules triggered on that tick still see the stacks. An endless interval buff ticks until removed; the simulation's end cap stops it.
 
 Inside any buff rule (`on_interval`, `on_stack` and triggered ones like `on_hit`), `stacks` are the stacks of that buff on its bearer, and `bearer` is the character carrying it.
 

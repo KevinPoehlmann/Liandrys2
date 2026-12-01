@@ -345,12 +345,12 @@ class Character():
         end = self._buff_end(definition, replace(source.formula_context(slot), event_values=values or {}), tick)
         instance = self.active_buffs.get(name)
         if instance is None:
-            instance = BuffInstance(definition, source, slot, 0, tick, end, duration=end - tick if end else 0)
+            instance = BuffInstance(definition, source, slot, 0, tick, end, duration=end - tick if end is not None else 0)
             self.active_buffs[name] = instance
         elif definition.refresh:
             instance.end = end
             instance.rate = 1.0
-            instance.duration = end - tick if end else 0
+            instance.duration = end - tick if end is not None else 0
         instance.stacks += stacks
         if definition.max_stacks:
             instance.stacks = min(instance.stacks, definition.max_stacks)
@@ -373,8 +373,9 @@ class Character():
 
     @staticmethod
     def _buff_end(definition: BuffDefinition, context: FormulaContext, tick: int) -> int | None:
+        # 0 ends the buff after the tick it starts in; a negative duration counts as 0.
         duration = evaluate_formula(definition.duration, context)
-        return tick + to_ticks(duration) if duration > 0 else None
+        return None if math.isinf(duration) else tick + to_ticks(max(duration, 0))
 
     def remove_buff(self, name: str, tick: int) -> None:
         instance = self.active_buffs.pop(name, None)
@@ -920,6 +921,8 @@ class Character():
 
     def _apply_tenacity(self, duration: int) -> int:
         # Tenacity can't reduce a CC below 0.3 seconds, but a CC that is already shorter stays as it is.
+        if math.isinf(duration):
+            return duration
         min_duration = min(duration, to_ticks(0.3))
         return max(min_duration, math.ceil(self._cc_duration_factor() * duration))
 

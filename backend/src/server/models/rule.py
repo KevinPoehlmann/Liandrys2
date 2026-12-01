@@ -258,7 +258,7 @@ class SlowedWhile(StrictModel):
 
 class Buff(StrictModel):
     name: str
-    duration: Formula = "0"
+    duration: Formula = "inf"  # seconds; "inf" = until removed, like every duration
     max_stacks: int = Field(1, ge=0)  # 0 = unlimited (Veigar's Phenomenal Evil)
     refresh: bool = True
     interval: Formula = "0"

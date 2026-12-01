@@ -92,7 +92,7 @@
     "buffs": [
       {
         "name": "phenomenal_evil",
-        "duration": "0",
+        "duration": "inf",
         "max_stacks": 0,
         "refresh": true,
         "interval": "0",

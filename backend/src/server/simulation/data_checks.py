@@ -278,6 +278,8 @@ def _dead_references(container: Container, known_buffs: set[str], many_inputs: s
         if rule.for_each is not None and rule.for_each not in many_inputs:
             yield f"for_each '{rule.for_each}' is no `many` input here, so the rule never runs"
     for buff in _buffs(container):
+        if buff.duration.strip() == "0":
+            yield f"{buff.name}: duration 0 ends the buff after the tick it starts in; endless is 'inf'"
         for entry in buff.slowed_while:
             if entry.buff not in known_buffs:
                 yield f"{buff.name}: slowed_while buff '{entry.buff}' is defined nowhere here, so it never slows"

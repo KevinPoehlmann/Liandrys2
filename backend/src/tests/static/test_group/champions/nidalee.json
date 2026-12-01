@@ -696,7 +696,7 @@
     "buffs": [
       {
         "name": "cougar",
-        "duration": "0",
+        "duration": "inf",
         "max_stacks": 1,
         "refresh": true,
         "interval": "0",

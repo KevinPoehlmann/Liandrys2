@@ -261,7 +261,7 @@
     "buffs": [
       {
         "name": "crimson_rush",
-        "duration": "0",
+        "duration": "inf",
         "max_stacks": 2,
         "refresh": true,
         "interval": "0",

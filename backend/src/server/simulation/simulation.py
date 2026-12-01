@@ -702,8 +702,9 @@ class Simulation():
         pet.current_tick = tick
         pet_id = self._new_pet_id(owner, name)
         self.actors[pet_id] = pet
-        lifetime = to_ticks(evaluate_formula(definition.duration, pet.formula_context(ActionType.PASSIVE)))
-        self.queue.setdefault(tick + lifetime, []).append(PetExpire(pet=pet_id))
+        pet.end = tick + to_ticks(max(evaluate_formula(definition.duration, pet.formula_context(ActionType.PASSIVE)), 0))
+        if not math.isinf(pet.end):
+            self.queue.setdefault(pet.end, []).append(PetExpire(pet=pet_id))
         # The pet's start rules (Tibbers' aura) belong to the summoning cast.
         self._fire(Trigger.ON_START, pet_id, self._enemy_of(pet_id), ActionType.PASSIVE, tick, cast=cast)
         self.queue.setdefault(tick, []).append(PetAttackDue(pet=pet_id))
@@ -720,7 +721,7 @@ class Simulation():
 
     def _pet_attack(self, pet_id: Actor, tick: int) -> None:
         pet = self._pet(pet_id)
-        if pet.expired:
+        if pet.expired or tick >= pet.end:
             return
         ready = pet.check_action_delay(ActionType.BA, tick)
         if ready > tick:
@@ -771,9 +772,18 @@ class Simulation():
 
     def _run_tick(self, q_tick: int) -> None:
         self._set_clock(q_tick)
-        entries = self.queue.pop(q_tick)
+        # Rules can queue more rules into this tick (damage triggers, on_stack); all of them still see what ends on it.
+        while q_tick in self.queue:
+            endings = []
+            while q_tick in self.queue:
+                entries = self.queue.pop(q_tick)
+                endings += [entry for entry in entries if isinstance(entry, (BuffEnd, PetExpire))]
+                self._run_entries(entries, q_tick)
+            self._run_endings(endings, q_tick)
+
+
+    def _run_entries(self, entries: list[QueueEntry], q_tick: int) -> None:
         processed = []
-        # Interval rules run before buff ends, so the tick at the end still sees the stacks.
         interval_events = self._now_or_queued(
             [event for entry in entries if isinstance(entry, BuffTick) for event in self._interval_events(entry)], q_tick)
         arrival_events = [event for entry in entries if isinstance(entry, DashEnd) for event in self._arrival_events(entry, q_tick)]
@@ -790,12 +800,15 @@ class Simulation():
                               rule=owner.rule_position(event.rule))
         if processed:
             self._apply_components(processed, q_tick)
-        for expire in [entry for entry in entries if isinstance(entry, PetExpire)]:
-            self._expire_pet(expire.pet, q_tick)
         # Like interval rules, an attack that starts on a buff's end tick still gets the buff (Tibbers' 5th enraged attack).
         for due in [entry for entry in entries if isinstance(entry, PetAttackDue)]:
             self._pet_attack(due.pet, q_tick)
-        for end in [entry for entry in entries if isinstance(entry, BuffEnd)]:
+
+
+    def _run_endings(self, endings: list[BuffEnd | PetExpire], q_tick: int) -> None:
+        for expire in [entry for entry in endings if isinstance(entry, PetExpire)]:
+            self._expire_pet(expire.pet, q_tick)
+        for end in [entry for entry in endings if isinstance(entry, BuffEnd)]:
             self.actors[end.bearer].expire_buff(end.buff, end.end)
             self._rescale_slowed_buffs(end.bearer, q_tick)
 

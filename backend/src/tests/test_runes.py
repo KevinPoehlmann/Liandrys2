@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from src.server.models.enums import ActionType, Actor, DamageSubType, EffectType, OriginKind, Stat
+from src.server.models.enums import ActionType, Actor, DamageSubType, EffectType, OriginKind, Stat, to_ticks
 from src.server.models.request import Action, Rank
 from src.server.models.rune import Rune
 from src.server.models.summonerspell import Summonerspell
@@ -253,6 +253,16 @@ class TestElectrocute():
         # Broken Wings hits at 8, 24 and 40 (each recast as soon as the lock allows); no bonus AD or AP is a tie, so magic.
         darius_mr_magic = ELECTROCUTE_LVL_6 * 100 / (100 + DARIUS_MR)
         assert strikes(sim) == [(40 + STRIKE_DELAY, pytest.approx(darius_mr_magic), DamageSubType.MAGIC)]
+
+
+    def test_a_hit_on_the_end_tick_of_the_counter_still_counts(self, load_champion):
+        sim = Simulation(riven_with_electrocute(load_champion), character(load_champion, "darius"))
+
+        # Broken Wings hits at 8, 24 and 99; the counter from the first hit ends at 8 + 91 (3 s) = 99.
+        late_q = Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.Q, delay=2.2)
+        sim.do_combo([blue(ActionType.Q), blue(ActionType.Q), late_q])
+
+        assert [tick for tick, _, _ in strikes(sim)] == [8 + to_ticks(3) + STRIKE_DELAY]
 
 
     def test_damage_and_stun_of_one_cast_are_one_stack(self, load_champion):
