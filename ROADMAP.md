@@ -57,11 +57,6 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manua
 Open findings of the simulation review (the review and the fixed ones: [docs/decisions.md](docs/decisions.md#simulation-review)).
 
 Findings in `simulation.py` (repro combos in brackets; fix each with a regression test):
-- [ ] `on_interval` rules run directly in their tick (`_run_tick`), so their `delay`, `speed` and `for_each` are ignored. Queue them through `_queue_rule`
-- [ ] `for_each` isn't expanded for rules that skip `_queue_rule`: zero-delay on-hit/on-get-hit rules (`_on_hit_components`) and zero-delay arrival rules (`_arrival_events`) run once without `each` (FormulaError)
-- [ ] An action's `actor` and `target` aren't checked. An id that isn't in the simulation (`blue.tibbers`, also before the summon) raises a raw KeyError inside the `except` of `do_action` (no ComboError, no location); a self-target (`blue` → `blue`) hits itself. ComboError in `_check_slot`
-- [ ] `Character.lock` replaces the running lock, so a `Lock` rule or a windup cancel that ends earlier than a dash lock cuts the dash lock short. [Riven Q3 once it dashes, `riven_q_cancel` 1: the next action starts mid-dash] Keep the later end
-- [ ] The slot is resolved before waiting (`resolve_slot` in `do_action`): if a replacing buff ends or starts during the wait, the action casts the wrong ability. [A Hwei-style short subcast buff, then Q(delay=…)] Resolve again after the wait
 - [ ] Rules queued into the current tick (damage triggers, `on_stack`, `on_dash_end`, a summon's start rules) run in a later pass, after that tick's `BuffEnd`/`PetExpire`, while interval rules and pet attacks on an end tick still see the buff. [Electrocute: a hit on the end tick of its counter starts over at 1 stack] Handle buff ends once the tick's queue is empty
 - [ ] Endless durations crash: `to_ticks(inf)` raises OverflowError for a pet's, shield's, status' or lock's duration, and a pet `duration` of 0 expires at once (a buff's 0 means endless). Pick one convention
 - [ ] `travel_time` treats a decelerating missile (negative acceleration) as constant speed and one that starts at speed 0 as instant. Solve it or raise NotSupported

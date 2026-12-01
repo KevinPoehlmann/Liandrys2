@@ -139,6 +139,17 @@ class TestAspectOfTheCougar():
         assert attack_ticks(sim) == [R_COOLDOWN + WINDUP_TICKS + MISSILE_TICKS]
 
 
+    def test_q_casts_the_form_it_has_after_waiting(self, load_champion, darius):
+        champion = load_champion("nidalee")
+        champion.r.buffs[0].duration = "1"  # a cougar form that ends by itself
+        sim = Simulation(Character(champion, 6, Rank(q=1, w=0, e=1, r=2), []), darius)
+
+        sim.do_combo([blue(ActionType.R), Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.Q, delay=2)])
+
+        assert hits(sim, OriginKind.ABILITY, buff="takedown") == []
+        assert len(hits(sim, OriginKind.ABILITY, name="Q")) == 1
+
+
 POUNCE_DASH = 10  # measured in the practice tool: the damage lands about 0.33 s after the cast
 HUNTED_POUNCE_DASH = 14  # about 0.47 s at a Hunted target from range
 POUNCE_LANDING_LOCK = 3  # the rest of the 13-frame animation (0.433 s)

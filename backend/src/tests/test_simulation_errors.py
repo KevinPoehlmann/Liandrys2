@@ -95,3 +95,22 @@ class TestUnknownNames:
 
         assert error.value.champion == "Vayne"
         assert error.value.rule == f"rule {len(vayne.passive.rules)}"
+
+
+class TestComboChecks:
+    def test_a_pet_cant_act_in_the_combo(self, load_champion, darius):
+        vayne = Character(load_champion("vayne"), 6, Rank(q=1, w=1, e=1, r=1), [])
+        pet_attack = Action(actor="blue.tibbers", target=Actor.RED, action_type=ActionType.BA)
+
+        with pytest.raises(ComboError, match="Only the champions") as error:
+            Simulation(vayne, darius).do_combo([pet_attack])
+
+        assert (error.value.phase, error.value.action_index) == ("cast", 0)
+
+
+    def test_a_target_that_isnt_in_the_fight_is_a_combo_error(self, load_champion, darius):
+        vayne = Character(load_champion("vayne"), 6, Rank(q=1, w=1, e=1, r=1), [])
+        at_a_pet = Action(actor=Actor.BLUE, target="red.tibbers", action_type=ActionType.BA)
+
+        with pytest.raises(ComboError, match="'red.tibbers' is not in the fight"):
+            Simulation(vayne, darius).do_combo([at_a_pet])

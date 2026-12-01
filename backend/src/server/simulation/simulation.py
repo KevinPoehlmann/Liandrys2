@@ -112,14 +112,40 @@ class Simulation():
 
     def do_action(self, action: Action, index: int | None = None) -> None:
         try:
+            self._check_actor(action.actor)
             self._process_queue()
-            action = action.copy(update={"action_type": self.actors[action.actor].resolve_slot(action.action_type)})
-            self._check_slot(action)
-            self._wait_until_ready(action)
+            action = self._wait_for_resolved_slot(action)
+            self._check_target(action)
             self._cast(action)
         except Exception as error:
+            character = self.actors.get(action.actor)
             raise located(error, phase="cast", action_index=index, action_type=action.action_type, actor=action.actor,
-                          champion=self.actors[action.actor].name)
+                          champion=character.name if character else None)
+
+
+    def _check_actor(self, actor: Actor) -> None:
+        # Pets act on their own (their attacks), a combo only commands the champions.
+        if actor not in (Actor.BLUE, Actor.RED):
+            raise ComboError(f"Only the champions 'blue' and 'red' can act, not '{actor}'")
+
+
+    def _check_target(self, action: Action) -> None:
+        # Checked after the wait: a pet summoned meanwhile can be the target. An own target is fine (Annie E shields an ally).
+        if action.target not in self.actors or self._is_gone(action.target):
+            raise ComboError(f"Target '{action.target}' is not in the fight")
+
+
+    def _wait_for_resolved_slot(self, action: Action) -> Action:
+        """Waits until the key's current ability is ready. A buff that starts or ends meanwhile can change that ability."""
+        character = self.actors[action.actor]
+        earliest = self.tick + to_ticks(action.delay)
+        horizon = self.tick + to_ticks(MAX_WAIT_SECONDS)
+        resolved = None
+        while resolved is None or resolved.action_type != character.resolve_slot(action.action_type):
+            resolved = action.copy(update={"action_type": character.resolve_slot(action.action_type)})
+            self._check_slot(resolved)
+            self._wait_until_ready(resolved, max(earliest, self.tick), horizon)
+        return resolved
 
 
     def _check_slot(self, action: Action) -> None:
@@ -128,11 +154,9 @@ class Simulation():
             raise ComboError(f"{character.name} has nothing in slot {action.action_type.value}")
 
 
-    def _wait_until_ready(self, action: Action) -> None:
+    def _wait_until_ready(self, action: Action, earliest: int, horizon: int) -> None:
         character = self.actors[action.actor]
         self._process_queue()
-        earliest = self.tick + to_ticks(action.delay)
-        horizon = self.tick + to_ticks(MAX_WAIT_SECONDS)
         if earliest > horizon:
             raise ComboError(f"{action.action_type.value} would wait more than {MAX_WAIT_SECONDS} s")
         # From `earliest` on, so a delay that pushes a recast past its window makes it a first cast.
@@ -235,11 +259,8 @@ class Simulation():
             events = (self._triggered_events(Trigger.ON_HIT, event.owner, target, ActionType.BA, crit=event.crit, cast=cast,
                                              damage_factor=factor)
                       + self._triggered_events(Trigger.ON_GET_HIT, target, event.owner, ActionType.BA, cast=cast))
-            for triggered in events:
-                if self._delay_ticks(triggered) == 0:
-                    on_hit.extend(self._run_rule(triggered, tick))
-                else:
-                    self._queue_rule(triggered, tick)
+            for triggered in self._now_or_queued(events, tick):
+                on_hit.extend(self._run_rule(triggered, tick))
         return on_hit
 
 
@@ -314,11 +335,27 @@ class Simulation():
 
 
     def _queue_rule(self, event: RuleEvent, tick: int) -> None:
-        if event.rule.for_each and "each" not in event.values:
-            for value in self.actors[event.owner].scenario.get(event.rule.for_each, []):
-                self._queue_rule(replace(event, values=event.values | {"each": value}), tick)
-            return
-        self.queue.setdefault(tick + self._delay_ticks(event), []).append(event)
+        for expanded in self._expanded(event):
+            self.queue.setdefault(tick + self._delay_ticks(expanded), []).append(expanded)
+
+
+    def _now_or_queued(self, events: list[RuleEvent], tick: int) -> list[RuleEvent]:
+        """Events without a delay, which run in this tick; the delayed ones are queued."""
+        now = []
+        for event in (expanded for event in events for expanded in self._expanded(event)):
+            delay = self._delay_ticks(event)
+            if delay == 0:
+                now.append(event)
+            else:
+                self.queue.setdefault(tick + delay, []).append(event)
+        return now
+
+
+    def _expanded(self, event: RuleEvent) -> list[RuleEvent]:
+        if not event.rule.for_each or "each" in event.values:
+            return [event]
+        return [replace(event, values=event.values | {"each": value})
+                for value in self.actors[event.owner].scenario.get(event.rule.for_each, [])]
 
 
     def _delay_ticks(self, event: RuleEvent) -> int:
@@ -737,7 +774,8 @@ class Simulation():
         entries = self.queue.pop(q_tick)
         processed = []
         # Interval rules run before buff ends, so the tick at the end still sees the stacks.
-        interval_events = [event for entry in entries if isinstance(entry, BuffTick) for event in self._interval_events(entry)]
+        interval_events = self._now_or_queued(
+            [event for entry in entries if isinstance(entry, BuffTick) for event in self._interval_events(entry)], q_tick)
         arrival_events = [event for entry in entries if isinstance(entry, DashEnd) for event in self._arrival_events(entry, q_tick)]
         rule_events = [entry for entry in entries if isinstance(entry, RuleEvent)] + interval_events + arrival_events
         self._count_rule_events(rule_events, q_tick)
@@ -765,13 +803,7 @@ class Simulation():
     def _arrival_events(self, dash: DashEnd, q_tick: int) -> list[RuleEvent]:
         """The stage's arrival rules without delay run in this tick; delayed ones and other rules reacting to the dash are queued."""
         self._fire(Trigger.ON_DASH_END, dash.owner, dash.target, dash.slot, q_tick, cast=dash.cast)
-        now = []
-        for event in dash.rule_events:
-            if self._delay_ticks(event) == 0:
-                now.append(event)
-            else:
-                self._queue_rule(event, q_tick)
-        return now
+        return self._now_or_queued(dash.rule_events, q_tick)
 
 
     def _count_rule_events(self, events: list[RuleEvent], q_tick: int) -> None:

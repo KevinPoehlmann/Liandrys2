@@ -2,9 +2,10 @@ from dataclasses import replace
 
 import pytest
 
-from src.server.models.enums import ActionType, Actor, Comparison, Target
-from src.server.models.request import Action
-from src.server.models.rule import Condition, Rule
+from src.server.models.enums import ActionType, Actor, Comparison, DamageSubType, EffectType, Target, to_ticks
+from src.server.models.request import Action, Rank
+from src.server.models.rule import Buff, Condition, Input, Rule
+from src.server.simulation.character import Character
 from src.server.simulation.events import RuleEvent
 from src.server.simulation.simulation import Simulation
 from src.tests.helpers import regenerated_health
@@ -39,3 +40,50 @@ class TestConditions():
         event = RuleEvent(rule=Rule(actions=[]), slot=ActionType.BA, owner=Actor.BLUE, target=Actor.RED)
 
         assert sim._holds(condition, event) is holds
+
+
+def vayne_with(load_champion, *, rules: list[dict], buffs: list[dict] = (), inputs: list[dict] = (), scenario=None) -> Character:
+    champion = load_champion("vayne")
+    champion.passive.rules += [Rule.parse_obj(rule) for rule in rules]
+    champion.passive.buffs += [Buff.parse_obj(buff) for buff in buffs]
+    champion.passive.inputs += [Input.parse_obj(declared) for declared in inputs]
+    return Character(champion, 6, Rank(q=1, w=1, e=1, r=1), [], scenario=scenario)
+
+
+def true_damage(amount: str) -> dict:
+    return {"type_": "Damage", "props": {"target": "target", "amount": amount, "dmg_sub_type": "True"}}
+
+
+def true_hits(sim: Simulation) -> list[tuple[int, float]]:
+    return [(event.tick, result.value) for event in sim.effect_list for result in event.result
+            if result.type_ == EffectType.DAMAGE and result.damage_sub_type == DamageSubType.TRUE]
+
+
+class TestRulesRunInTheirTick():
+    """Rules that run in the tick that triggers them still get their delay and their `for_each`."""
+
+    def test_an_interval_rule_keeps_its_delay(self, load_champion):
+        burning = {"name": "burning", "duration": "3", "interval": "1",
+                   "rules": [{"trigger": "on_interval", "delay": "0.5", "actions": [true_damage("1")]}]}
+        apply = {"trigger": "on_start", "actions": [{"type_": "ApplyBuff", "props": {"buff": "burning", "target": "target"}}]}
+        sim = Simulation(vayne_with(load_champion, rules=[apply], buffs=[burning]),
+                         Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+
+        sim.do_combo([])
+
+        assert true_hits(sim) == [(to_ticks(second) + to_ticks(0.5), 1) for second in (1, 2, 3)]
+
+
+    @pytest.mark.parametrize("trigger", ["on_hit", "on_interval"])
+    def test_a_rule_without_delay_runs_for_each_value(self, load_champion, trigger):
+        marks = {"name": "marks", "default": [2, 3], "many": True}
+        rule = {"trigger": trigger, "for_each": "marks", "actions": [true_damage("each")]}
+        burning = {"name": "burning", "duration": "1", "interval": "1", "rules": [rule]}
+        apply = {"trigger": "on_start", "actions": [{"type_": "ApplyBuff", "props": {"buff": "burning", "target": "target"}}]}
+        rules, buffs = ([rule], []) if trigger == "on_hit" else ([apply], [burning])
+        sim = Simulation(vayne_with(load_champion, rules=rules, buffs=buffs, inputs=[marks]),
+                         Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+
+        sim.do_combo([Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.BA)])
+
+        assert sorted(value for _, value in true_hits(sim)) == [2, 3]

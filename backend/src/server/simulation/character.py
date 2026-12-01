@@ -158,10 +158,9 @@ class Character():
         self.extra_homes: dict[ActionType, ActionType] = self._extra_homes()
         self.active_buffs: dict[str, BuffInstance] = {}
         self.pending_cooldowns: dict[str, ActionType] = {}  # buff -> slot whose cooldown starts when the buff ends
-        self.locked_until: int = 0
+        self.locks: list[tuple[int, set[ActionType]]] = []  # (until, slots that may start anyway)
         # Slot -> (index of the next stage, tick of the previous cast) while a recast is possible.
         self.recasts: dict[ActionType, tuple[int, int]] = {}
-        self.lock_exceptions: set[ActionType] = set()
         self.max_hp: float = self.get_stat(Stat.HP)  # the maximum `current_hp` last followed (follow_max_hp)
         self.current_hp: float = self.max_hp
         self.resource: CostResource = self._casting_resource()
@@ -572,8 +571,8 @@ class Character():
         return [RuleEvent(rule=Rule(actions=[pay]), slot=action.action_type, owner=action.actor, target=action.target)]
 
     def lock(self, until: int, exceptions: set[ActionType]) -> None:
-        self.locked_until = until
-        self.lock_exceptions = exceptions
+        # Locks add up instead of replacing each other: a windup cancel during a dash doesn't cut the dash short.
+        self.locks = [lock for lock in self.locks if lock[0] > self.current_tick] + [(until, exceptions)]
 
 
     def get_base_stat(self, stat: Stat) -> float:
@@ -953,8 +952,9 @@ class Character():
         return earliest, math.inf if math.isinf(window) else previous_cast + to_ticks(window)
 
     def _action_delay(self, action_type: ActionType, tick: int) -> int:
-        if not self.slot_matches(action_type, self.lock_exceptions):
-            tick = max(tick, self.locked_until)
+        for until, exceptions in self.locks:
+            if not self.slot_matches(action_type, exceptions):
+                tick = max(tick, until)
         for instance in self.active_buffs.values():
             if self.slot_matches(action_type, instance.definition.blocks):
                 tick = max(tick, math.inf if instance.end is None else instance.end)

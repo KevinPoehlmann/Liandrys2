@@ -400,3 +400,21 @@ class TestHealth():
         aatrox_with_items.max_hp -= 200
         aatrox_with_items.follow_max_hp()
         assert aatrox_with_items.current_hp == -10
+
+
+class TestLocks():
+
+    def test_a_shorter_lock_doesnt_cut_a_longer_one_short(self, aatrox_with_items):
+        # A windup cancel during a dash: the dash still holds everything.
+        aatrox_with_items.lock(100, set())
+        aatrox_with_items.lock(50, {ActionType.Q})
+
+        assert aatrox_with_items.check_action_delay(ActionType.Q, 0) == 100
+
+
+    def test_each_lock_keeps_its_exceptions(self, aatrox_with_items):
+        aatrox_with_items.lock(50, set())
+        aatrox_with_items.lock(100, {ActionType.Q})
+
+        assert aatrox_with_items.check_action_delay(ActionType.Q, 0) == 50
+        assert aatrox_with_items.check_action_delay(ActionType.W, 0) == 100
