@@ -37,7 +37,7 @@ from src.server.simulation.components import (
     QueueComponent
 )
 from src.server.simulation.events import BuffEnd, BuffTick, DashEnd, PetAttackDue, PetExpire, RuleEvent
-from src.server.simulation.exceptions import ComboError, DataError, describe, located
+from src.server.simulation.exceptions import ComboError, DataError, NotSupportedError, describe, located
 from src.server.simulation.formula import FormulaContext, evaluate_formula
 from src.server.simulation.pet import PetCharacter
 
@@ -51,10 +51,17 @@ CROWD_CONTROL = set(StatusType) - {StatusType.GRIEVOUS_WOUNDS, StatusType.UNTARG
 
 def travel_time(distance: float, speed: float, acceleration: float = 0, max_speed: float = 0) -> float:
     """Seconds a missile needs; it speeds up until max_speed (Veigar R: 500 -> 4000 units/s)."""
-    if speed <= 0:
+    if speed < 0 or max_speed < 0:
+        raise DataError(f"Missile speeds can't be negative (speed {speed}, max_speed {max_speed})")
+    if acceleration < 0:
+        # A decelerating missile slows down to a minimum speed, which the rule has no field for.
+        raise NotSupportedError(f"Decelerating missiles (acceleration {acceleration}) aren't supported yet")
+    if math.isinf(speed) or math.isinf(acceleration):
         return 0
-    if acceleration <= 0:
-        return distance / speed
+    if acceleration == 0:
+        return distance / speed if speed > 0 else 0
+    if 0 < max_speed < speed:
+        raise DataError(f"max_speed {max_speed} is below the start speed {speed}")
     if max_speed > 0:
         speedup_time = (max_speed - speed) / acceleration
         speedup_distance = speed * speedup_time + acceleration * speedup_time ** 2 / 2

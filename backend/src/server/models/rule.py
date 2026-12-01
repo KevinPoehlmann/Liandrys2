@@ -233,7 +233,7 @@ class Rule(StrictModel):
     conditions: list[Condition] = []
     actions: list[RuleAction] = []
     delay: Formula = "0"
-    speed: Formula = "0"  # missile start speed, 0 = instant
+    speed: Formula = "0"  # missile start speed, 0 without acceleration = instant
     acceleration: Formula = "0"
     max_speed: Formula = "0"  # 0 = no cap
     cooldown: Formula = "0"

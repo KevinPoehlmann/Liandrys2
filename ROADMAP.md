@@ -56,9 +56,6 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manua
 
 Open findings of the simulation review (the review and the fixed ones: [docs/decisions.md](docs/decisions.md#simulation-review)).
 
-Findings in `simulation.py` (repro combos in brackets; fix each with a regression test):
-- [ ] `travel_time` treats a decelerating missile (negative acceleration) as constant speed and one that starts at speed 0 as instant. Solve it or raise NotSupported
-
 Findings in `pet.py`, buffs and `formula.py`:
 - [ ] A pet's passive buff runs in the context of whoever applied it. Applied by the owner (Annie's stun puts `tibbers_enrage` on the `pet`), its formulas read the owner's stats, `owner_ap` is unknown (FormulaError) and its rules belong to the owner (`self` is Annie); applied by the pet, they read the pet. A refresh keeps the first applier (`BuffInstance.source`). [A Tibbers buff with `0.1 * owner_ap`, applied by Annie] Make the pet the source of its own buffs
 - [ ] Pet formulas read `rank_q` … `rank_r` as 0, and `cooldown` raises "r has no cooldown": `FormulaNamespace` asks the pet (no abilities), while `rank`/`by_rank` come from the owner. [`rank_r` in a Tibbers formula at R rank 2: 0] Delegate `get_rank`, `get_max_rank`, `get_cooldown`, `get_cooldown_multiplier` to the owner, like `get_penetration`

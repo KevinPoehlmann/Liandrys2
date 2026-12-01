@@ -1,8 +1,11 @@
+import math
+
 import pytest
 
 from src.server.models.enums import ActionType, Actor, EffectType, StatusType, to_ticks
 from src.server.models.request import Action, Rank
 from src.server.simulation.character import Character
+from src.server.simulation.exceptions import DataError, NotSupportedError
 from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation, travel_time
 from src.tests.helpers import regenerated_health
 
@@ -56,9 +59,26 @@ class TestTravelTime():
         # 500 -> 1000 units/s takes 0.125 s and 93.75 units; the other 6.25 units take 0.00625 s
         (500, 4000, 1000, 0.13125),
         (500, 4000, 0, 0.131174),  # 0 = no cap
+        (0, 2000, 0, 0.316228),  # starts at rest: s = 2000 t² / 2 = 100
+        (0, 2000, 400, 0.35),  # 0 -> 400 units/s takes 0.2 s and 40 units; the other 60 units take 0.15 s
+        (math.inf, 0, 0, 0),
+        (500, math.inf, 0, 0),
     ])
     def test_travel_time(self, speed, acceleration, max_speed, seconds):
         assert travel_time(100, speed, acceleration, max_speed) == pytest.approx(seconds, abs=1e-6)
+
+    def test_decelerating_missile_is_not_supported(self):
+        with pytest.raises(NotSupportedError):
+            travel_time(100, 1000, -1000, 0)
+
+    @pytest.mark.parametrize("speed, acceleration, max_speed", [
+        (-500, 0, 0),
+        (500, 4000, -1),
+        (500, 4000, 400),  # cap below the start speed
+    ])
+    def test_impossible_speeds_are_data_errors(self, speed, acceleration, max_speed):
+        with pytest.raises(DataError):
+            travel_time(100, speed, acceleration, max_speed)
 
 
 class TestPhenomenalEvil():

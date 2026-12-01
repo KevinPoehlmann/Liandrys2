@@ -50,7 +50,7 @@ Rule:
     conditions: list[Condition]
     actions: list[Action]
     delay: str = "0"            # the rule's actions land together after delay + travel time
-    speed: str = "0"            # missile (start) speed, 0 = instant
+    speed: str = "0"            # missile (start) speed, 0 without acceleration = instant
     acceleration: str = "0"     # units/s², 0 = constant speed (Veigar R: 500 -> 4000)
     max_speed: str = "0"        # 0 = no cap
     cooldown: str = "0"         # Sheen 1.5 s, Electrocute; replaces static_cooldown
