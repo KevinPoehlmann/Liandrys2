@@ -29,14 +29,14 @@ def loggers(monkeypatch) -> dict[str, Mock]:
 
 @pytest.fixture
 def simulate(monkeypatch, load_champion):
-    def _simulate(combo: list[dict], attacker=None):
+    def _simulate(combo: list[dict], attacker=None, level=6):
         champions = {"vayne": attacker or load_champion("vayne"), "darius": load_champion("darius")}
         monkeypatch.setattr(simulation, "get_required_champion", AsyncMock(side_effect=lambda id_: champions[id_]))
         app = FastAPI()
         errors.add_error_handlers(app)
         app.include_router(simulation.router, prefix="/simulation")
         rank = {"q": 1, "w": 1, "e": 1, "r": 1}
-        body = {"id_attacker": "vayne", "lvl_attacker": 6, "ability_points_attacker": rank, "items_attacker": [],
+        body = {"id_attacker": "vayne", "lvl_attacker": level, "ability_points_attacker": rank, "items_attacker": [],
                 "id_defender": "darius", "lvl_defender": 6, "ability_points_defender": rank, "items_defender": [],
                 "combo": combo}
         return send(app, "POST", "/simulation/v1", json=body)
@@ -53,6 +53,13 @@ class TestSimulationRoute:
 
         assert response.status_code == 200
         assert response.json()["damage"] > 0
+        loggers["sim"].error.assert_not_called()
+
+    @pytest.mark.parametrize("level", [0, 21])
+    def test_a_level_outside_1_to_20_is_rejected(self, simulate, loggers, level):
+        response = simulate([action("ba")], level=level)
+
+        assert response.status_code == 422
         loggers["sim"].error.assert_not_called()
 
     def test_an_impossible_combo_is_a_client_error(self, simulate, loggers):

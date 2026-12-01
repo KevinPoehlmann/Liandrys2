@@ -9,6 +9,8 @@ from typing import ClassVar
 
 TICK_SECONDS = 0.033  # the server ticks every 33 ms
 TICKRATE = 1 / TICK_SECONDS  # about 30.3 ticks per second
+# Top laners can reach level 20 on newer patches, so tables always cover 20 levels.
+MAX_LEVEL = 20
 
 
 def to_ticks(seconds: float) -> int | float:

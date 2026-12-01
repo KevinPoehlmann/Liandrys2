@@ -1,6 +1,6 @@
 import pytest
 
-from src.server.models.enums import ActionType, Actor, RuleActionType, Stat, Target, to_ticks
+from src.server.models.enums import TICK_SECONDS, ActionType, Actor, RuleActionType, Stat, Target, to_ticks
 from src.server.models.request import Action, Rank
 from src.server.models.rule import ApplyBuffAction, ApplyBuffProps, Rule
 from src.server.simulation.character import Character
@@ -68,6 +68,34 @@ class TestBuffInstances():
 
         vayne.current_tick = FINAL_HOUR_RANK_1_TICKS
         assert vayne.get_buff_elapsed("final_hour") == pytest.approx(0.5)
+
+
+    def test_elapsed_seconds_restart_on_a_refresh(self, vayne):
+        # Annie E's speed decays with `elapsed`; a recast used to leave it decayed.
+        instance = vayne.apply_buff("final_hour", vayne, 1, 0)
+        vayne.current_tick = 60
+        assert vayne.buff_elapsed(instance) == pytest.approx(60 * TICK_SECONDS)
+
+        vayne.apply_buff("final_hour", vayne, 1, 60)
+        assert vayne.buff_elapsed(instance) == 0
+        vayne.current_tick = 90
+        assert vayne.buff_elapsed(instance) == pytest.approx(30 * TICK_SECONDS)
+
+
+    def test_elapsed_seconds_run_on_the_slowed_clock(self, vayne):
+        instance = vayne.apply_buff("final_hour", vayne, 1, 0)
+        instance.end, instance.rate = 2 * FINAL_HOUR_RANK_1_TICKS, 0.5
+
+        vayne.current_tick = 60
+        assert vayne.buff_elapsed(instance) == pytest.approx(30 * TICK_SECONDS)
+
+
+    def test_elapsed_seconds_of_an_endless_buff(self, vayne):
+        instance = vayne.apply_buff("final_hour", vayne, 1, 10)
+        instance.end = None
+
+        vayne.current_tick = 70
+        assert vayne.buff_elapsed(instance) == pytest.approx(60 * TICK_SECONDS)
 
 
     def test_stacks_are_capped_at_max_stacks(self, vayne, darius):

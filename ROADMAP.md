@@ -54,14 +54,6 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manua
 - [ ] Log view: probably fixed once the loader is async (Phase 3); also handle the polling race at start
   - Idea: load progress ("Champions 87 / 173"). The loader stores the patch document with its totals at the start (like the PBE preview), and `/patch/load/status` counts the patch's documents on each poll (`database.count_patch_documents`, the same query the loader uses at the end), so there is no second counter. Today the counters only reach the DB when the load is done
 
-Open findings of the simulation review (the review and the fixed ones: [docs/decisions.md](docs/decisions.md#simulation-review)).
-
-Findings in buffs and `formula.py`:
-- [ ] `elapsed` counts from the first application (`BuffInstance.start`): a refresh restarts the duration and `elapsed_<buff>` but not `elapsed`, and a slowed buff (`slowed_while`) still decays at full speed. [Annie E's `MoveSpeedCalc * max(0, 1 - elapsed / MovementSpeedDuration)` stays 0 after a refresh] Decide; e.g. keep the tick of the last (re)application in `BuffInstance` (the interval rhythm keeps `start`)
-- [ ] `by_level` doesn't check the level: level 0 silently reads the level-20 value (`values[-1]`), 21 raises a raw IndexError, and `V1Request` takes any level. Check `1 <= level <= MAX_LEVEL` in `by_level`, bound the request's levels (request format, decide first)
-- [ ] `evaluate_formula` lets other errors through untyped and without the formula (`floor(inf)`: OverflowError, `ad.x`: AttributeError, a cooldown formula reading `cooldown`: RecursionError), and a NaN result (`0 * inf`) passes into the response, where the JSON encoder refuses it (500). Catch those too and reject NaN
-- [ ] The comment "An empty __builtins__ keeps eval away from open/import" is wrong: `q.__class__.__init__.__globals__['__builtins__']['__import__']` reaches everything. Fine in dev mode, but fix the comment, or check the formula's AST (names, numbers, operators, calls of the known functions, attributes only after slot prefixes), which also gives the PUT clearer errors
-
 AI drafts as a pilot, in Claude Code sessions on the Pro subscription (no API key, no app integration yet; the rule editor stays for review and for the cases the AI gets wrong):
 - [ ] Workflow: Claude Code reads the raw data, writes the rules and sends them through the admin PUT, so the data checks apply like for manual entry
 - [ ] The AI writes only the **structure** (trigger, conditions, actions) and references the scraped named values. It never writes numbers itself

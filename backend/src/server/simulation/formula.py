@@ -1,15 +1,16 @@
+import ast
 import keyword
 import math
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
+from types import CodeType
 from typing import Protocol
 
-from src.server.models.enums import ActionType, Stat
+from src.server.models.enums import MAX_LEVEL, ActionType, Stat
 from src.server.simulation.exceptions import DataError
 
 
-# Top laners can reach level 20 on newer patches, so tables always cover 20 levels.
-MAX_LEVEL = 20
 TARGET_PREFIX = "target_"
 OWNER_PREFIX = "owner_"
 STACKS_PREFIX = "stacks_"
@@ -19,6 +20,10 @@ COOLDOWN_MULTIPLIER = "cooldown_multiplier"
 
 class FormulaError(DataError):
     pass
+
+
+class FormulaRecursionError(FormulaError):
+    """Raised once at the bottom and passed up unchanged, so the hundreds of levels don't each add their formula."""
 
 
 class StatSource(Protocol):
@@ -237,6 +242,8 @@ def _by_level(context: FormulaContext) -> Callable[..., float]:
     def by_level(*values: float) -> float:
         if len(values) != MAX_LEVEL:
             raise FormulaError(f"by_level needs {MAX_LEVEL} values (one per level), got {len(values)}")
+        if not 1 <= context.source.level <= MAX_LEVEL:
+            raise FormulaError(f"by_level used at level {context.source.level}, levels go from 1 to {MAX_LEVEL}")
         return values[context.source.level - 1]
     return by_level
 
@@ -254,8 +261,46 @@ def is_reserved(name: str) -> bool:
     return keyword.iskeyword(name) or name in RESERVED_NAMES or name.startswith(RESERVED_PREFIXES)
 
 
+CALLABLE_NAMES = FUNCTION_NAMES - {"inf"}
+# No `**`: `9 ** 9 ** 9` on integers runs practically forever.
+ALLOWED_NODES = (ast.Expression, ast.Constant, ast.Name, ast.Load, ast.Attribute, ast.Call, ast.BinOp, ast.UnaryOp,
+                 ast.Compare, ast.IfExp, ast.List, ast.Subscript,  # tables like `[0.6, 0.7][stacks_tibbers_enrage]`
+                 ast.Add, ast.Sub, ast.Mult, ast.Div, ast.USub, ast.UAdd,
+                 ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.Eq, ast.NotEq)
+
+
+def _syntax_problem(node: ast.AST) -> str | None:
+    if not isinstance(node, ALLOWED_NODES):
+        return f"'{type(node).__name__}' is not allowed"
+    if isinstance(node, ast.Constant) and type(node.value) not in (int, float):
+        return f"only numbers are allowed, not {node.value!r}"
+    if isinstance(node, ast.Name) and node.id.startswith("__"):
+        return f"name '{node.id}' is not allowed"
+    if isinstance(node, ast.Attribute) and not (
+            isinstance(node.value, ast.Name) and node.value.id in SLOT_PREFIXES and not node.attr.startswith("_")):
+        return "a '.' is only allowed after a slot prefix (q.BaseDamage)"
+    if isinstance(node, ast.Call) and not (
+            isinstance(node.func, ast.Name) and node.func.id in CALLABLE_NAMES and not node.keywords):
+        return f"only {', '.join(sorted(CALLABLE_NAMES))} can be called"
+    return None
+
+
+@lru_cache(maxsize=4096)
+def compile_formula(formula: str) -> CodeType:
+    """Parsed once per formula string. The syntax check is the sandbox: eval's empty __builtins__ alone isn't one
+    (`q.__class__.__init__.__globals__` reaches everything)."""
+    try:
+        tree = ast.parse(formula, mode="eval")
+    except SyntaxError as error:
+        raise FormulaError(f"Invalid formula '{formula}': {error.msg}") from error
+    for node in ast.walk(tree):
+        if problem := _syntax_problem(node):
+            raise FormulaError(f"Invalid formula '{formula}': {problem}")
+    return compile(tree, "<formula>", "eval")
+
+
 def evaluate_formula(formula: str, context: FormulaContext) -> float:
-    # An empty __builtins__ keeps eval away from open/import; only these functions are callable.
+    code = compile_formula(formula)
     functions = {
         "__builtins__": {},
         "min": min,
@@ -266,10 +311,18 @@ def evaluate_formula(formula: str, context: FormulaContext) -> float:
         "by_level": _by_level(context),
     }
     try:
-        return float(eval(formula, functions, FormulaNamespace(context)))
+        result = float(eval(code, functions, FormulaNamespace(context)))
+    except FormulaRecursionError:
+        raise
     except FormulaError as error:
         raise FormulaError(f"{error.message} in formula '{formula}'") from error
     except NameError as error:
         raise FormulaError(f"Unknown variable in formula '{formula}': {error}") from error
-    except (SyntaxError, TypeError, ZeroDivisionError) as error:
-        raise FormulaError(f"Invalid formula '{formula}': {error}") from error
+    except RecursionError:
+        raise FormulaRecursionError(f"Formula '{formula}' reads itself without end (a cooldown that reads `cooldown`?)") from None
+    # floor(inf) is an OverflowError, floor(0 * inf) a ValueError, a table index out of range an IndexError.
+    except (TypeError, ArithmeticError, ValueError, LookupError, AttributeError) as error:
+        raise FormulaError(f"Invalid formula '{formula}': {type(error).__name__}: {error}") from error
+    if math.isnan(result):
+        raise FormulaError(f"Formula '{formula}' is not a number (NaN, e.g. 0 * inf)")
+    return result

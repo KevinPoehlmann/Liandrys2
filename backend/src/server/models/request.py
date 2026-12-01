@@ -1,6 +1,9 @@
-from pydantic import BaseModel, Field
-from src.server.models.enums import ActionType, Actor
+from pydantic import BaseModel, Field, conint
+from src.server.models.enums import MAX_LEVEL, ActionType, Actor
 from src.server.models.result import TickEvent
+
+
+Level = conint(ge=1, le=MAX_LEVEL)
 
 
 class Rank(BaseModel):
@@ -23,11 +26,11 @@ class Action(BaseModel):
 
 class V1Request(BaseModel):
     id_attacker: str
-    lvl_attacker: int
+    lvl_attacker: Level
     ability_points_attacker: Rank
     items_attacker: list[str]
     id_defender: str
-    lvl_defender: int
+    lvl_defender: Level
     ability_points_defender: Rank
     items_defender: list[str]
     combo: list[Action]

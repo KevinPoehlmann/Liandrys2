@@ -285,8 +285,13 @@ class Character():
         instance = self.active_buffs.get(buff)
         if instance is None or instance.end is None or instance.duration == 0:
             return 0.0
-        remaining = (instance.end - self.current_tick) * instance.rate
-        return min(max(1 - remaining / instance.duration, 0.0), 1.0)
+        return min(max(self._buff_clock(instance) / instance.duration, 0.0), 1.0)
+
+    def _buff_clock(self, instance: BuffInstance) -> float:
+        """Ticks on the buff's own clock since its last (re)application; a slowed buff's clock runs slower."""
+        if instance.end is None:
+            return self.current_tick - instance.applied
+        return instance.duration - (instance.end - self.current_tick) * instance.rate
 
     def get_max_rank(self, slot: ActionType) -> int:
         return getattr(self.ability_dict[slot][0], "maxrank", 0) if slot in self.ability_dict else 0
@@ -310,7 +315,8 @@ class Character():
                               distance=self.distance)
 
     def buff_elapsed(self, instance: BuffInstance) -> float:
-        return (self.current_tick - instance.start) * TICK_SECONDS
+        """`elapsed` in seconds, on the same clock as `elapsed_<buff>` (Annie E's speed decays anew on a recast)."""
+        return max(self._buff_clock(instance), 0.0) * TICK_SECONDS
 
 
     def buff_definition(self, name: str) -> tuple[BuffDefinition, ActionType]:
@@ -349,12 +355,14 @@ class Character():
         end = self._buff_end(definition, replace(source.formula_context(slot), event_values=values or {}), tick)
         instance = self.active_buffs.get(name)
         if instance is None:
-            instance = BuffInstance(definition, source, slot, 0, tick, end, duration=end - tick if end is not None else 0)
+            instance = BuffInstance(definition, source, slot, 0, tick, end, duration=end - tick if end is not None else 0,
+                                    applied=tick)
             self.active_buffs[name] = instance
         elif definition.refresh:
             instance.end = end
             instance.rate = 1.0
             instance.duration = end - tick if end is not None else 0
+            instance.applied = tick
         instance.stacks += stacks
         if definition.max_stacks:
             instance.stacks = min(instance.stacks, definition.max_stacks)

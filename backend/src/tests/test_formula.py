@@ -159,6 +159,10 @@ class TestVariables():
         assert evaluate_formula("1 - elapsed / 1.5", FormulaContext(source=vayne, elapsed=0.75)) == 0.5
 
 
+    def test_conditional_expression(self, vayne):
+        assert evaluate_formula("5 if stacks_tumble > 0 else 1", FormulaContext(source=vayne)) == 5
+
+
     def test_builtins_min_max(self, vayne, darius):
         context = FormulaContext(source=vayne, target=darius, rank=1, max_rank=5)
         formula = "max(by_rank(0.06, 0.07, 0.08, 0.09, 0.10) * target_max_hp, by_rank(50, 65, 80, 95, 110))"
@@ -217,6 +221,18 @@ class TestLookups():
     def test_by_rank_at_rank_zero_is_rejected(self, vayne):
         with pytest.raises(FormulaError, match="not learned"):
             evaluate_formula("by_rank(1, 2, 3)", FormulaContext(source=vayne, rank=0, max_rank=3))
+
+
+    @pytest.mark.parametrize("level", [0, 21])
+    def test_by_level_outside_the_levels_is_rejected(self, level):
+        # Level 0 used to read the level-20 value (values[-1]).
+        with pytest.raises(FormulaError, match=f"level {level}"):
+            evaluate_formula(f"by_level({', '.join(['1'] * 20)})", FormulaContext(source=FakeSource(level=level)))
+
+
+    def test_table_indexed_by_stacks(self, vayne):
+        # Tibbers' attack speed by enrage stacks.
+        assert evaluate_formula("[0.625, 0.739, 1.043][stacks_tumble]", FormulaContext(source=vayne)) == 0.739
 
 
 @dataclass
@@ -307,6 +323,55 @@ class TestErrors():
     def test_invalid_or_unsafe_formula_is_rejected(self, vayne, formula):
         with pytest.raises(FormulaError):
             evaluate_formula(formula, FormulaContext(source=vayne))
+
+
+    @pytest.mark.parametrize("formula, problem", [
+        ("q.__class__.__init__.__globals__", "only allowed after a slot prefix"),
+        ("q.__class__", "only allowed after a slot prefix"),
+        ("ad.real", "only allowed after a slot prefix"),
+        ("__builtins__", "name '__builtins__'"),
+        ("min.__self__", "only allowed after a slot prefix"),
+        ("ad.__class__()", "can be called"),
+        ("min(ad, key=abs)", "can be called"),
+        ("'text'", "only numbers"),
+        ("[x for x in [1]][0]", "'ListComp'"),
+        ("lambda: 1", "'Lambda'"),
+        ("9 ** 9 ** 9", "'Pow'"),
+        ("[1, 2][0:1]", "'Slice'"),
+    ])
+    def test_only_whitelisted_syntax_passes(self, vayne, formula, problem):
+        with pytest.raises(FormulaError, match=f"Invalid formula .*{problem}"):
+            evaluate_formula(formula, FormulaContext(source=vayne))
+
+
+    @pytest.mark.parametrize("formula, problem", [
+        ("floor(inf)", "OverflowError"),
+        ("floor(0 * inf)", "ValueError"),
+        ("[1, 2][rank]", "IndexError"),
+    ])
+    def test_runtime_errors_are_formula_errors(self, vayne, formula, problem):
+        with pytest.raises(FormulaError, match=f"Invalid formula '.*': {problem}"):
+            evaluate_formula(formula, FormulaContext(source=vayne, rank=2))
+
+
+    def test_nan_result_is_rejected(self, vayne):
+        # The JSON encoder refuses NaN, so it used to turn into a 500 in the response.
+        with pytest.raises(FormulaError, match="NaN"):
+            evaluate_formula("0 * inf", FormulaContext(source=vayne))
+
+
+    def test_endless_result_is_allowed(self, vayne):
+        assert evaluate_formula("inf", FormulaContext(source=vayne)) == float("inf")
+
+
+    def test_cooldown_reading_itself_is_reported_once(self, vayne):
+        def cooldown_reading_cooldown(slot: ActionType) -> float:
+            return evaluate_formula("cooldown + 1", FormulaContext(source=vayne, slot=slot))
+        vayne.get_cooldown = cooldown_reading_cooldown
+
+        with pytest.raises(FormulaError, match="reads itself without end") as error:
+            vayne.get_cooldown(ActionType.Q)
+        assert error.value.message.count("cooldown + 1") == 1
 
 
 @pytest.mark.parametrize("name", ["level", "rank", "rank_q", "ap", "bonus_ad", "cooldown", "cooldown_multiplier", "q",
