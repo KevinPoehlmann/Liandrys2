@@ -3,7 +3,7 @@ from dataclasses import replace
 from typing import Iterable, Iterator, NamedTuple
 import math
 
-from src.server.models.ability import Ability
+from src.server.models.ability import Ability, ChampionAbility
 from src.server.models.enums import (
     ActionType,
     AdaptiveType,
@@ -106,14 +106,11 @@ class Character():
         self.require_validated = require_validated  # False: the data checks cast drafts, before a human validates them
         self.name: str = champion.name
         self.passive: Passive = champion.passive
-        ability_dict = {
-            ActionType.Q: (champion.q, rank.q),
-            ActionType.W: (champion.w, rank.w),
-            ActionType.E: (champion.e, rank.e),
-            ActionType.R: (champion.r, rank.r)
-        }
+        self.points: Rank = rank
+        abilities = {ActionType.Q: champion.q, ActionType.W: champion.w, ActionType.E: champion.e, ActionType.R: champion.r}
+        ability_dict = {slot: (ability, self._learned_rank(ability, slot)) for slot, ability in abilities.items()}
         extras = dict(zip(EXTRA_SLOTS, champion.extra_abilities))
-        ability_dict |= {slot: (ability, getattr(rank, ability.rank_from.value)) for slot, ability in extras.items()}
+        ability_dict |= {slot: (ability, self._learned_rank(ability, ability.rank_from)) for slot, ability in extras.items()}
         self.extra_slots: dict[str, ActionType] = {ability.key: slot for slot, ability in extras.items()}
         # Summoner spells run like abilities in the slots S1 and S2, always at rank 1.
         spells = dict(zip(SUMMONER_SLOTS, summonerspells or []))
@@ -158,6 +155,7 @@ class Character():
             ActionType.R: 0,
         } | {slot: 0 for slot in self.ability_dict} | {slot: 0 for slot in self.item_slots}
         self.buff_definitions: dict[str, tuple[BuffDefinition, ActionType]] = self._collect_buff_definitions()
+        self.blockable_rules: set[int] = self._collect_blockable_rules()
         self.extra_homes: dict[ActionType, ActionType] = self._extra_homes()
         self.active_buffs: dict[str, BuffInstance] = {}
         self.pending_cooldowns: dict[str, ActionType] = {}  # buff -> slot whose cooldown starts when the buff ends
@@ -214,14 +212,16 @@ class Character():
                 passives.append((passive, slot))
         return passives
 
-    def _collect_buff_definitions(self) -> dict[str, tuple[BuffDefinition, ActionType]]:
+    def _containers(self) -> list[tuple[Ability | Passive, ActionType]]:
         containers = [(self.passive, ActionType.PASSIVE)]
         containers += [(ability, slot) for slot, (ability, _) in self.ability_dict.items()]
         containers += self.equipment_passives
         # The owner can apply its pets' buffs too, e.g. Annie's stun enrages Tibbers.
-        containers += [(pet.passive, slot) for pet, slot in self.pet_definitions.values()]
+        return containers + [(pet.passive, slot) for pet, slot in self.pet_definitions.values()]
+
+    def _collect_buff_definitions(self) -> dict[str, tuple[BuffDefinition, ActionType]]:
         definitions = {}
-        for container, slot in containers:
+        for container, slot in self._containers():
             for buff in container.buffs:
                 if buff.name in definitions:
                     raise DataError(f"Buff '{buff.name}' is defined twice for {self.name}")
@@ -267,11 +267,37 @@ class Character():
         return dict(action.params)
 
     def _declared_inputs(self) -> list[Input]:
-        containers = [self.passive] + [ability for ability, _ in self.ability_dict.values()]
-        containers += [passive for passive, _ in self.equipment_passives]
-        containers += [pet.passive for pet, _ in self.pet_definitions.values()]
-        return [declared for container in containers for declared in container.inputs]
+        return [declared for container, _ in self._containers() for declared in container.inputs]
 
+    def _collect_blockable_rules(self) -> set[int]:
+        """The ids of the rules a spell shield blocks: the container's flag, unless the rule sets its own.
+        DoT ticks never are, the wiki's "persistent damage" (Malzahar E keeps ticking)."""
+        blockable = set()
+        for container, _ in self._containers():
+            stage_rules = [rule for stage in getattr(container, "stages", []) for rule in stage.rules]
+            buff_rules = [rule for buff in container.buffs for rule in buff.rules]
+            for rule in container.rules + stage_rules + buff_rules:
+                default = container.blocked_by_spell_shield and rule.trigger != Trigger.ON_INTERVAL
+                if rule.blocked_by_spell_shield if rule.blocked_by_spell_shield is not None else default:
+                    blockable.add(id(rule))
+        return blockable
+
+    def is_blocked_by_spell_shield(self, rule: Rule) -> bool:
+        return id(rule) in self.blockable_rules
+
+    def spell_shield(self) -> str | None:
+        """The name of an active spell shield buff; with several, the one that ends first breaks."""
+        shields = [(instance.end if instance.end is not None else math.inf, name)
+                   for name, instance in self.active_buffs.items() if instance.definition.spell_shield]
+        return min(shields)[1] if shields else None
+
+
+    def _learned_rank(self, ability: ChampionAbility, points_slot: ActionType) -> int:
+        return 1 if ability.unranked else self.get_points(points_slot)
+
+    def get_points(self, slot: ActionType) -> int:
+        """The ability points in Q/W/E/R (`rank_q`); differs from the rank only for an `unranked` ability."""
+        return getattr(self.points, slot.value, 0)
 
     def get_rank(self, slot: ActionType) -> int:
         return self.ability_dict[slot][1] if slot in self.ability_dict else 0
@@ -294,7 +320,10 @@ class Character():
         return instance.duration - (instance.end - self.current_tick) * instance.rate
 
     def get_max_rank(self, slot: ActionType) -> int:
-        return getattr(self.ability_dict[slot][0], "maxrank", 0) if slot in self.ability_dict else 0
+        if slot not in self.ability_dict:
+            return 0
+        ability = self.ability_dict[slot][0]
+        return 1 if getattr(ability, "unranked", False) else getattr(ability, "maxrank", 0)
 
     def named_values(self, slot: ActionType) -> dict[str, str]:
         return self.slot_values.get(slot, {})

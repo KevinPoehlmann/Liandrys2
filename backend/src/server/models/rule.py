@@ -240,6 +240,8 @@ class Rule(StrictModel):
     # Seconds before the same cast instance can trigger this rule again on the same target; "inf" = once (Electrocute).
     cast_cooldown: Formula | None = None
     for_each: str | None = None  # a `many` input: the rule runs once per value, which formulas read as `each`
+    # None: as its container says, except DoT ticks. Set it where the wiki differs: Zed R's mark pop isn't blocked.
+    blocked_by_spell_shield: bool | None = None
 
 
 class StatModifier(StrictModel):
@@ -271,6 +273,7 @@ class Buff(StrictModel):
     blocks: list[ActionType] = []  # slots its bearer can't use while it is active; they wait (no attacks during Purge)
     replaces: dict[ActionType, str] = {}  # slot -> key of an extra ability its bearer uses instead (cougar form)
     range_type: RangeType | None = None  # overrides melee/ranged while active (cougar form is melee)
+    spell_shield: bool = False  # blocks the next hostile ability, then ends (Sivir E, Banshee's Veil)
     stats: list[StatModifier] = []
     rules: list[Rule] = []
 

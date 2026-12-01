@@ -126,10 +126,13 @@ def _champion_runs(champion: NewChampion) -> Iterator[tuple[str, list[Run]]]:
             continue
         # The other slots stay at their max rank, so references like `q.TumbleCDReduction` have a rank.
         # An extra ability has the rank of its `rank_from` slot, whatever its own `maxrank` says.
-        ranks = range(1, getattr(max_ranks, rank_slot.value) + 1)
-        runs = [Run(f"rank {rank}{', ' + where if where else ''}", caster(max_ranks.copy(update={rank_slot.value: rank})),
-                    combo + _attacks(2) + _enemy_turn())
-                for rank in ranks for where, combo in _cast_combos(ability, slot)]
+        if ability.unranked:  # always rank 1, so one run is enough
+            casters = [("", caster(max_ranks))]
+        else:
+            casters = [(f"rank {rank}", caster(max_ranks.copy(update={rank_slot.value: rank})))
+                       for rank in range(1, getattr(max_ranks, rank_slot.value) + 1)]
+        runs = [Run(", ".join(filter(None, (label, where))), make_caster, combo + _attacks(2) + _enemy_turn())
+                for label, make_caster in casters for where, combo in _cast_combos(ability, slot)]
         yield ability.key if slot in EXTRA_SLOTS else slot.value.upper(), runs
 
 

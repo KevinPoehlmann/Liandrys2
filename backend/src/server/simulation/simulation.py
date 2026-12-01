@@ -47,6 +47,8 @@ QueueEntry = RuleEvent | BuffEnd | BuffTick | DashEnd | PetAttackDue | PetExpire
 DEFAULT_DISTANCE = 100
 # Statuses that are crowd control; Grievous Wounds and untargetability aren't.
 CROWD_CONTROL = set(StatusType) - {StatusType.GRIEVOUS_WOUNDS, StatusType.UNTARGETABLE, StatusType.REPLACE}
+# A spell shield blocks every instance of one cast that lands this soon after the first (the wiki's estimate).
+SPELL_SHIELD_WINDOW = 0.1
 
 
 def travel_time(distance: float, speed: float, acceleration: float = 0, max_speed: float = 0) -> float:
@@ -92,6 +94,7 @@ class Simulation():
         # (owner, slot, cast instance, target) -> tick from which the slot's gated rules may trigger again for that cast (cast_cooldown)
         self.cast_gates: dict[tuple, float] = {}
         self.attack_factors: dict[int, float] = {}  # cast instance of an Attack action -> its on_hit_factor
+        self.spell_blocks: dict[tuple[Actor, int], int] = {}  # (bearer, cast instance) -> tick its block window ends
         self.rule_events_in_tick: tuple[int, int] = (0, 0)  # (tick, rule events run in it so far)
         self.actors: dict[Actor, Character] = {
             Actor.BLUE: blue,
@@ -401,7 +404,7 @@ class Simulation():
         owner = self.actors[event.owner]
         if getattr(action.props, "target", None) == Target.PET and self._pet_of(event.owner) is None:
             return []  # a rule for the pet while no pet is out
-        if self._misses_untargetable(action, event, tick):
+        if self._misses_untargetable(action, event, tick) or self._blocked_by_spell_shield(action, event, tick):
             return []
         match action:
             case DamageAction(props=props):
@@ -664,6 +667,29 @@ class Simulation():
         if event.buff is not None and event.bearer == actor:
             return False
         return actor.team != event.owner.team and self.actors[actor].is_untargetable(tick)
+
+
+    def _blocked_by_spell_shield(self, action: RuleAction, event: RuleEvent, tick: int) -> bool:
+        # Only what hits the enemy is blocked; the owner's own part (a refund, a self buff) still happens.
+        target = getattr(action.props, "target", None)
+        if target is None:
+            return False
+        bearer = self._resolve_target(target, event)
+        if bearer.team == event.owner.team or not self.actors[event.owner].is_blocked_by_spell_shield(event.rule):
+            return False
+        # One shield blocks every instance of the cast that lands within 0.1 s (Kled Q), not other abilities.
+        window = (bearer, event.cast)
+        if event.cast is not None and tick < self.spell_blocks.get(window, -math.inf):
+            return True
+        shield = self.actors[bearer].spell_shield()
+        if shield is None:
+            return False
+        if event.cast is not None:
+            self.spell_blocks[window] = tick + to_ticks(SPELL_SHIELD_WINDOW)
+        self._fire(Trigger.ON_SPELL_SHIELD_BLOCK, bearer, event.owner, event.slot, tick, cast=event.cast)
+        self.actors[bearer].remove_buff(shield, tick)
+        self._rescale_slowed_buffs(bearer, tick)
+        return True
 
 
     def _rescale_slowed_buffs(self, bearer: Actor, tick: int) -> None:

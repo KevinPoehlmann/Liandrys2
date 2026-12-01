@@ -24,7 +24,7 @@ class FakeSource:
     def get_base_stat(self, stat: Stat) -> float:
         return self.base_stats.get(stat, 0)
 
-    def get_rank(self, slot: ActionType) -> int:
+    def get_points(self, slot: ActionType) -> int:
         return self.ranks.get(slot, 0)
 
     def get_buff_stacks(self, buff: str) -> int:

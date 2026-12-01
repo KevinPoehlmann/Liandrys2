@@ -186,7 +186,9 @@ Pages: Shield, Spell_shield
 - Some effects destroy shields before dealing damage (Blitzcrank R, Rell, executes).
 - A spell shield is not a damage shield: it blocks a hostile ability (all instances within 0.1 s), but secondary effects (stacks, refunds) still happen. It takes priority over normal shields.
 
-**Simulation:** `_use_shields` absorbs post-mitigation damage; `_apply_shields` keeps the shields sorted by expiry, so the one that expires first absorbs first. ✓ ⚠ No shield types (every shield absorbs everything), no spell shields, no Adaptive Defenses/Black Shield priority.
+Spell shields in detail (Spell_shield): they block what a hostile ability does **to the target** (damage, CC, debuffs); effects on the caster still happen (Camille, Ezreal CDR, Pyke refund, Yasuo stacks). All instances of one cast within 0.1 s (estimated) are blocked, but since 7.19 not several abilities at once. Not blockable: runes and summoner spells (except Arcane Comet, Unleashed/Primal Smite), basic attacks, persistent damage (DoTs) and debuffs already applied (Zed R, Malzahar E). Blockable: champion abilities, pets, item actives (Tiamat/Hydras, Gunblade, Rocketbelt, Stridebreaker, Randuin's). Delayed follow-ups are blocked even after the first part landed (Zilean bomb, Brand Ablaze, Fizz R, Tristana E). Empowered attacks are case by case. Ability spell shields go before item ones; several break together unless the ability applies CC.
+
+**Simulation:** `_use_shields` absorbs post-mitigation damage; `_apply_shields` keeps the shields sorted by expiry, so the one that expires first absorbs first. ✓ Spell shields: a buff with `spell_shield`. `Simulation._blocked_by_spell_shield` drops each action of a blockable rule that hits the shielded enemy (the owner's own actions run), breaks the shield, fires `on_spell_shield_block` and blocks the same cast instance for 0.1 s. Since nothing lands, no on-hit/on-damage triggers fire, so it goes before damage shields by construction. ✓ ⚠ No shield types (every shield absorbs everything), no Adaptive Defenses/Black Shield priority; several spell shields: the one ending first breaks, alone; Darius W's whole attack isn't blocked (only rules of W are).
 
 ## Crowd control and tenacity
 Pages: Crowd_control, Types_of_Crowd_Control, Tenacity
@@ -272,7 +274,7 @@ From the wiki's 133 "Gameplay elements" pages, these look relevant later:
 
 - **Named item effect**: unique item passives don't stack (two of the same item, shared names). Needed before items.
 - **Attack effects** (parent page) and **On-action effects/Abilities Grouped by Consistency With On-Cast Effects**: which on-cast effects fire at the start and which at the end of the cast time.
-- **Spell shield**, **Invulnerability**, **Untargetability**: what still lands.
+- **Invulnerability**, **Untargetability**: what still lands.
 - **Blink**, **Projectile**: action timing. (Dash: read; see the dash entry in docs/ability-system.md.)
 - **Stack**, **Stacking**, **Aura**, **Tether**: buff shapes we may not cover yet.
 - **Takedown**, **Kill**: execute and reset mechanics (2v2).

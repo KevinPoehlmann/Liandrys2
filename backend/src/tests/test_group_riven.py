@@ -6,6 +6,7 @@ from src.server.models.enums import ActionType, Actor, EffectType, Stat, StatusT
 from src.server.models.champion import Champion
 from src.server.models.item import Item
 from src.server.models.request import Action, Rank
+from src.server.models.rule import StatModifier
 from src.server.simulation.character import Character
 from src.server.simulation.exceptions import ComboError
 from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation
@@ -132,6 +133,18 @@ class TestBrokenWings():
 
         with pytest.raises(ComboError, match="no points"):
             Simulation(caster, darius).do_combo(combo(ActionType.Q))
+
+
+    @pytest.mark.parametrize("points", [0, 3])
+    def test_an_unranked_ability_is_rank_1_whatever_its_points(self, load_champion, points):
+        champion = load_champion("riven")
+        champion.q.unranked = True  # like Aphelios, whose points buy stats
+        champion.q.stats = [*champion.q.stats, StatModifier(stat=Stat.AP, formula="rank * 100 + rank_q")]
+
+        caster = Character(champion, 6, Rank(q=points, w=1, e=1, r=1), [])
+
+        assert (caster.get_rank(ActionType.Q), caster.get_max_rank(ActionType.Q)) == (1, 1)
+        assert caster.get_stat(Stat.AP) == 100 + points  # learned without points; `rank_q` still reads them
 
 
     def test_the_cast_time_sees_the_distance(self, load_champion, darius):

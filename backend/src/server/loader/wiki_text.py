@@ -59,6 +59,12 @@ def classification_text(params: dict[str, str]) -> str:
     return "\n".join(filter(None, lines))
 
 
+def blocked_by_spell_shields(template: str) -> bool:
+    """The loader's default for an ability: only a plain "True". "Special" (partly blocked, e.g. one instance of
+    several) and a missing value are decided by hand; the classification text shows them."""
+    return dict(template_params(template)).get("spellshield", "").strip().lower() == "true"
+
+
 def joined(fields: dict[str, str]) -> str:
     return " · ".join(f"{label}: {text}" for label, text in fields.items() if text)
 

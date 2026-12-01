@@ -1,0 +1,118 @@
+import pytest
+
+from src.server.models.champion import Champion
+from src.server.models.enums import ActionType, Actor, EffectType, RuleActionType, Target, Trigger
+from src.server.models.request import Action, Rank
+from src.server.models.rule import ApplyBuffAction, ApplyBuffProps, Buff, HealAction, HealProps, Rule
+from src.server.simulation.character import Character
+from src.server.simulation.simulation import Simulation
+
+
+def shielded(champion: Champion, heal_on_block: str | None = None) -> Champion:
+    """The champion starts with a spell shield; with `heal_on_block` it heals when the shield blocks (like Sivir E)."""
+    rules = [Rule(trigger=Trigger.ON_SPELL_SHIELD_BLOCK,
+                  actions=[HealAction(type_=RuleActionType.HEAL, props=HealProps(target=Target.SELF, amount=heal_on_block))])
+             ] if heal_on_block else []
+    champion.passive.buffs.append(Buff(name="veil", spell_shield=True, rules=rules))
+    champion.passive.rules.append(Rule(trigger=Trigger.ON_START, actions=[
+        ApplyBuffAction(type_=RuleActionType.APPLY_BUFF, props=ApplyBuffProps(buff="veil", target=Target.SELF))]))
+    return champion
+
+
+def veigar(champion: Champion) -> Character:
+    return Character(champion, 6, Rank(q=3, w=1, e=1, r=1), [])
+
+
+def darius(champion: Champion) -> Character:
+    return Character(champion, 6, Rank(q=1, w=1, e=1, r=1), [])
+
+
+def blockable_q(champion: Champion) -> Champion:
+    champion.q.blocked_by_spell_shield = True
+    return champion
+
+
+def q_hits(sim: Simulation) -> list[int]:
+    return [event.tick for event in sim.effect_list for result in event.result
+            if result.source == ActionType.Q and result.type_ == EffectType.DAMAGE and result.target == Actor.RED]
+
+
+def cast(*slots: ActionType) -> list[Action]:
+    return [Action(actor=Actor.BLUE, target=Actor.RED, action_type=slot) for slot in slots]
+
+
+class TestSpellShield():
+
+    def test_it_blocks_a_blockable_ability_and_breaks(self, load_champion):
+        defender = darius(shielded(load_champion("darius")))
+        sim = Simulation(veigar(blockable_q(load_champion("veigar"))), defender)
+
+        sim.do_combo(cast(ActionType.Q))
+
+        assert q_hits(sim) == []
+        assert defender.get_buff_stacks("veil") == 0
+
+
+    def test_an_ability_that_is_not_blockable_hits_and_keeps_the_shield(self, load_champion):
+        defender = darius(shielded(load_champion("darius")))
+        sim = Simulation(veigar(load_champion("veigar")), defender)
+
+        sim.do_combo(cast(ActionType.Q))
+
+        assert len(q_hits(sim)) == 1
+        assert defender.get_buff_stacks("veil") == 1
+
+
+    def test_the_owners_own_part_of_a_blocked_rule_still_happens(self, load_champion):
+        # Veigar's Q rule also gives him Phenomenal Evil stacks, like Yasuo's Q stacks on a spell shield.
+        attacker = veigar(blockable_q(load_champion("veigar")))
+        sim = Simulation(attacker, darius(shielded(load_champion("darius"))))
+
+        sim.do_combo(cast(ActionType.Q))
+
+        assert attacker.get_buff_stacks("phenomenal_evil") > 0
+
+
+    @pytest.mark.parametrize("delay, hits", [("0.066", 0), ("0.2", 1)])
+    def test_it_blocks_every_instance_of_the_cast_within_a_tenth_of_a_second(self, load_champion, delay, hits):
+        champion = blockable_q(load_champion("veigar"))
+        rule = champion.q.stages[0].rules[0]
+        champion.q.stages[0].rules.append(rule.copy(update={"delay": delay}))
+        sim = Simulation(veigar(champion), darius(shielded(load_champion("darius"))))
+
+        sim.do_combo(cast(ActionType.Q))
+
+        assert len(q_hits(sim)) == hits
+
+
+    def test_a_rule_can_override_its_container(self, load_champion):
+        champion = blockable_q(load_champion("veigar"))
+        champion.q.stages[0].rules[0].blocked_by_spell_shield = False
+        sim = Simulation(veigar(champion), darius(shielded(load_champion("darius"))))
+
+        sim.do_combo(cast(ActionType.Q))
+
+        assert len(q_hits(sim)) == 1
+
+
+    def test_the_bearer_reacts_to_the_block(self, load_champion):
+        sim = Simulation(veigar(blockable_q(load_champion("veigar"))), darius(shielded(load_champion("darius"), "50")))
+
+        sim.do_combo(cast(ActionType.Q))
+
+        heals = [result for event in sim.effect_list for result in event.result
+                 if result.type_ == EffectType.HEAL and result.target == Actor.RED]
+        assert sum(result.value + result.overheal for result in heals) == pytest.approx(50)
+
+
+    def test_dot_ticks_are_never_blocked(self, load_champion):
+        # The wiki's "persistent damage": the bleed's application can be blocked, its ticks can't.
+        champion = load_champion("darius")
+        champion.passive.blocked_by_spell_shield = True
+        attacker = darius(champion)
+        buff_rules = [rule for buff in champion.passive.buffs for rule in buff.rules]
+
+        assert all(attacker.is_blocked_by_spell_shield(rule) for rule in champion.passive.rules
+                   if rule.trigger != Trigger.ON_INTERVAL)
+        assert not any(attacker.is_blocked_by_spell_shield(rule) for rule in buff_rules if rule.trigger == Trigger.ON_INTERVAL)
+        assert any(rule.trigger == Trigger.ON_INTERVAL for rule in buff_rules)

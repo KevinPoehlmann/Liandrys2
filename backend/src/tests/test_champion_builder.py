@@ -144,6 +144,11 @@ class TestBuildChampion():
         assert veigar.r.image.full == "VeigarR.png"
 
 
+    def test_the_spell_shield_flag_comes_from_the_wiki(self, veigar):
+        assert [veigar.q.blocked_by_spell_shield, veigar.r.blocked_by_spell_shield] == [True, True]
+        assert not veigar.passive.blocked_by_spell_shield  # his passive's template has no `spellshield`
+
+
     def test_stats_and_values_come_from_cdragon(self, veigar):
         assert veigar.hp == champion_stats(fixture("veigar.bin.json"))["hp"]
         assert veigar.q.values["BaseDamage"] == "by_rank(80, 120, 160, 200, 240)"

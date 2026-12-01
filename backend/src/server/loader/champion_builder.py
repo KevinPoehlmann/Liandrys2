@@ -9,6 +9,7 @@ from src.server.loader.champion_source import loc_keys
 from src.server.loader.dash_hint import dash_hint
 from src.server.loader.helper import wiki_to_riot_patch
 from src.server.loader.patchexceptions import PatcherError
+from src.server.loader.wiki_text import blocked_by_spell_shields
 from src.server.models.ability import Ability, ChampionAbility, DashHint, ExtraAbility
 from src.server.models.champion import NewChampion, RawChampion, WikiTemplate
 from src.server.models.enums import AdaptiveType, RangeType, ResourceType
@@ -35,7 +36,8 @@ def build_champion(raw: RawChampion, entry: ChampionJson) -> NewChampion:
         key=entry.key, name=entry.name, champion_id=raw.champion_id, patch=raw.patch,
         last_changed=last_changed_patch(raw.champion_data),
         resource_type=ResourceType(entry.partype or ResourceType.NONE), image=entry.image,
-        passive=ChampionPassive(name=spells["passive"].name or entry.passive.name, image=entry.passive.image),
+        passive=ChampionPassive(name=spells["passive"].name or entry.passive.name, image=entry.passive.image,
+                                blocked_by_spell_shield=_blocked_by_spell_shields(spells["passive"])),
         **abilities, **champion_stats(raw.cdragon),
     )
     apply_loader_part(champion, spells)
@@ -94,9 +96,14 @@ def _wiki_windup(stats: dict) -> float | None:
 
 
 def _new_ability(spell: "LoadedSpell", ddragon_name: str, max_rank: int, image: Image) -> ChampionAbility:
-    ability = ChampionAbility(name=spell.name or ddragon_name, maxrank=max_rank, image=image)
+    ability = ChampionAbility(name=spell.name or ddragon_name, maxrank=max_rank, image=image,
+                              blocked_by_spell_shield=_blocked_by_spell_shields(spell))
     initial_structure(ability, spell.values.values)
     return ability
+
+
+def _blocked_by_spell_shields(spell: "LoadedSpell") -> bool:
+    return spell.wiki is not None and blocked_by_spell_shields(spell.wiki.text)
 
 
 @dataclass

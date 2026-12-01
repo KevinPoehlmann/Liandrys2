@@ -1,5 +1,7 @@
+import pytest
+
 from src.server.loader.patch_notes import wikitext_to_text
-from src.server.loader.wiki_text import data_texts, notes_texts, template_texts, wikitext_to_lines
+from src.server.loader.wiki_text import blocked_by_spell_shields, data_texts, notes_texts, template_texts, wikitext_to_lines
 from src.server.models.raw_source import WikiText
 
 DATA_TEMPLATE = """{{{{{1<noinclude>|Ability data</noinclude>}}}|Baleful Strike|{{{2|}}}
@@ -50,6 +52,15 @@ def test_a_data_templates_classification_and_counters_become_one_text():
         label="Classification",
         text="Targeting: Unit · Affects: Enemies\nDamage: Area damage, Magic\n"
              "Blocked by spell shields: yes · Projectile: no · Draws minion aggro: yes")]
+
+
+@pytest.mark.parametrize("value, blocked", [("True", True), ("true", True), ("False", False), ("Special", False), ("", False)])
+def test_only_a_plain_true_makes_an_ability_blocked_by_spell_shields(value, blocked):
+    assert blocked_by_spell_shields(f"{{{{Ability data|Baleful Strike\n|spellshield  = {value}\n|projectile   = True\n}}}}") == blocked
+
+
+def test_an_ability_without_the_field_is_not_blocked_by_spell_shields():
+    assert not blocked_by_spell_shields("{{Ability data|Baleful Strike\n|projectile   = True\n}}")
 
 
 def test_an_article_gives_its_notes_section_with_subsections():

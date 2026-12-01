@@ -11,6 +11,7 @@ class Passive(StrictModel):
     stats: list[StatModifier] = []
     buffs: list[Buff] = []
     inputs: list[Input] = []
+    blocked_by_spell_shield: bool = False  # the default for its rules (Arcane Comet yes, Liandry's no)
     assumptions: list[str] = []  # what we assumed where data was missing, shown to the user
     values: dict[str, str] = {}  # loader-owned named values (BaseDamage, TotalDamage, ...), overwritten every patch
     tooltip: str = ""  # loader-owned, Riot's text with @Name@ placeholders for the values
@@ -19,7 +20,8 @@ class Passive(StrictModel):
     validated: bool = False
 
     # Every field is in exactly one set (tests/test_ownership.py): the admin PUT takes only HAND_MADE from the request.
-    HAND_MADE: ClassVar[frozenset[str]] = frozenset({"rules", "stats", "buffs", "inputs", "assumptions", "validated"})
+    HAND_MADE: ClassVar[frozenset[str]] = frozenset({
+        "rules", "stats", "buffs", "inputs", "blocked_by_spell_shield", "assumptions", "validated"})
     NESTED: ClassVar[frozenset[str]] = frozenset()
     LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({"name", "values", "tooltip", "raw_stats", "changes"})
 

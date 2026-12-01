@@ -43,6 +43,9 @@ class PetCharacter(Character):
     def get_rank(self, slot: ActionType) -> int:
         return self.owner.get_rank(slot)
 
+    def get_points(self, slot: ActionType) -> int:
+        return self.owner.get_points(slot)
+
     def get_max_rank(self, slot: ActionType) -> int:
         return self.owner.get_max_rank(slot)
 

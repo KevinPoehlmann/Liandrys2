@@ -30,6 +30,7 @@ class Ability(StrictModel):
     cooldown_starts_on_cast: bool = False
     usable_during_cc: bool = False  # Cleanse: only suppression and stasis block it
     counts_as_cast: bool = True  # False: no on-cast effects (Nidalee's form swap doesn't grant Spellblade)
+    blocked_by_spell_shield: bool = False  # the default for its rules; the loader reads the wiki's `spellshield`
     stages: list[Stage] = []
     rules: list[Rule] = []
     stats: list[StatModifier] = []
@@ -48,8 +49,8 @@ class Ability(StrictModel):
     # cost, cooldown, ... start with the loader's defaults (initial_structure), but are hand-owned afterwards.
     HAND_MADE: ClassVar[frozenset[str]] = frozenset({
         "cost", "cost_resource", "cooldown", "cast_time", "recharge", "charges", "cooldown_starts_after",
-        "cooldown_starts_on_cast", "usable_during_cc", "counts_as_cast", "stages", "rules", "stats", "buffs", "inputs",
-        "pets", "assumptions", "validated"})
+        "cooldown_starts_on_cast", "usable_during_cc", "counts_as_cast", "blocked_by_spell_shield", "stages", "rules",
+        "stats", "buffs", "inputs", "pets", "assumptions", "validated"})
     NESTED: ClassVar[frozenset[str]] = frozenset()
     LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({"name", "values", "tooltip", "dash_hint", "raw_stats", "changes"})
 
@@ -58,14 +59,17 @@ class Ability(StrictModel):
 class ChampionAbility(Ability):
     maxrank: int
     image: Image
+    # Always rank 1, whatever the points in its slot: Aphelios' points buy stats (`rank_q` = his AD ranks).
+    unranked: bool = False
 
+    HAND_MADE: ClassVar[frozenset[str]] = Ability.HAND_MADE | {"unranked"}
     LOADER_OWNED: ClassVar[frozenset[str]] = Ability.LOADER_OWNED | {"maxrank", "image"}
 
 
 class ExtraAbility(ChampionAbility):
     """An ability a buff puts on Q/W/E/R (Nidalee's cougar form, later Hwei's subcasts)."""
     key: str  # what Buff.replaces points to, e.g. "takedown"
-    rank_from: ActionType  # whose ability points it uses (Nidalee's cougar abilities: R)
+    rank_from: ActionType  # whose ability points it uses (Nidalee's cougar abilities: R); ignored when `unranked`
     icon: IconKey | None = None  # a key of Champion.icons; the loader points `image` to it every patch
     # The CDragon spell (`mScriptName`, e.g. "Takedown") whose name, tooltip and values the loader keeps up to date.
     # Numbers that live in the `rank_from` slot's spell (Takedown's damage is R's) stay references like `r.X`.

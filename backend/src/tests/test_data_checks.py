@@ -141,6 +141,15 @@ def test_an_extra_ability_runs_every_rank_of_its_rank_from_slot():
     assert dry_run(champion)[takedown.key].startswith("rank 4")
 
 
+def test_an_unranked_ability_runs_once_and_by_rank_fails_there():
+    champion = riven()
+    champion.q.unranked = True
+
+    error = dry_run(champion)["Q"]
+
+    assert not error.startswith("rank") and "by_rank needs 1 values" in error
+
+
 def test_rank_from_must_be_a_ranked_slot():
     data = nidalee().dict()
     data["extra_abilities"][0]["rank_from"] = "passive"

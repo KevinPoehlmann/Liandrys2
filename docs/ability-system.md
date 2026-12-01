@@ -19,6 +19,7 @@ Ability:
     name, cost, cooldown, cast_time, recharge   # as today
     cooldown_starts_after: str | None            # a buff name: the cooldown starts when that buff ends (Vayne Q, Darius W)
     cooldown_starts_on_cast: bool = False        # default: the cooldown starts after the cast time (Darius Q); True for Darius R
+    blocked_by_spell_shield: bool = False        # default for its rules; the loader reads the wiki's `spellshield` (only "True")
     stages: list[Stage]                          # the active part; 1 for almost everything, Riven Q has 3
     rules: list[Rule]                            # the passive part, e.g. Vayne W; inactive at rank 0
     stats: list[StatModifier]                    # the passive part, e.g. Darius E armor pen; inactive at rank 0
@@ -33,6 +34,7 @@ Stage:
 
 Passive:
     name
+    blocked_by_spell_shield: bool = False   # Arcane Comet yes, Liandry's no
     rules: list[Rule]
     stats: list[StatModifier]   # always active
     buffs: list[Buff]
@@ -55,6 +57,7 @@ Rule:
     max_speed: str = "0"        # 0 = no cap
     cooldown: str = "0"         # Sheen 1.5 s, Electrocute; replaces static_cooldown
     cast_cooldown: str | None   # per container, cast instance and target: "4" (Conqueror), "inf" = once (Electrocute)
+    blocked_by_spell_shield: bool | None   # None = the container's flag; DoT ticks (on_interval) never; Zed R's mark pop: False
 ```
 
 A buff created while an event is handled does not react to that same event. Otherwise Final Hour's stealth, which ends `on_cast`, would end on the very Q cast that created it.
@@ -78,6 +81,7 @@ Trigger:
     on_start         # once when the simulation starts (Annie's starting Pyromania stacks)
     on_interval      # periodically while a buff is active (DoTs, auras)
     on_stack         # this buff gained stacks, whatever applied them (Vayne W from attacks and E)
+    on_spell_shield_block  # the bearer's spell shield blocked an ability; the attacker is `target` (Sivir E heals)
 
 TriggerFilter:
     source: list[ActionType] | None    # e.g. ["q"]: Final Hour reacts only to Tumble casts
@@ -137,6 +141,7 @@ Buff:
     tick_on_apply: bool = False  # first interval tick right on application (Ignite)
     tick_on_end: bool = False    # extra tick when the buff ends off-rhythm (Darius bleed)
     windup_cancel: list[ActionType] = []  # slots that may start during the windup of an attack made with this buff; the hit still lands (Darius W -> Q)
+    spell_shield: bool = False  # blocks the next hostile ability, then ends (Sivir E, Banshee's Veil)
     stats: list[StatModifier]  # active on the bearer
     rules: list[Rule]          # active while the buff is
 
@@ -214,7 +219,7 @@ Implemented in `simulation/formula.py`. `bonus_<stat>` is total minus base, so b
 
 All formulas are evaluated by the source (the champion that owns the rule or buff).
 
-`rank` is the rank of the ability that defines the rule or buff, so Vayne's Silver Bolts use her W rank even when E applies the stack. A condition is evaluated from its actor's point of view: `stacks_silver_bolts` with `actor: bearer` reads the bearer's stacks. Python builtins like `min` and `max` are available (`eval` adds them).
+`rank` is the rank of the ability that defines the rule or buff, so Vayne's Silver Bolts use her W rank even when E applies the stack. `rank_q` … `rank_r` are the ability points in that slot. The two only differ for an `unranked` ability (Aphelios): it is always rank 1, while his points buy stats that the passive reads as `rank_q` (AD), `rank_w` (attack speed) and `rank_e` (lethality). A condition is evaluated from its actor's point of view: `stacks_silver_bolts` with `actor: bearer` reads the bearer's stacks. Python builtins like `min` and `max` are available (`eval` adds them).
 
 `HpScaling` is removed. "8% of the target's max HP" is written as `0.08 * target_max_hp`. This also covers formulas where the percentage sits inside the formula (Veigar R, Riven R2), and base damage plus %HP in one component.
 
