@@ -5,6 +5,7 @@ import pytest
 from src.server.models.enums import ActionType, Actor, DamageSubType, EffectType, OriginKind, Stat
 from src.server.models.request import Action, Rank
 from src.server.models.rune import Rune
+from src.server.models.summonerspell import Summonerspell
 from src.server.simulation.character import Character
 from src.server.simulation.exceptions import DataError
 from src.server.simulation.simulation import Simulation
@@ -77,6 +78,56 @@ class TestAdaptiveForce():
 
         with pytest.raises(DataError, match="adaptive type"):
             riven.get_stat(Stat.AD)
+
+
+# Adaptive damage: physical with more bonus AD than AP, magic with more AP, a tie goes by adaptive type (wiki).
+class TestAdaptiveDamage():
+
+    @pytest.mark.parametrize("name, expected", [("riven", DamageSubType.PHYSIC), ("annie", DamageSubType.MAGIC)])
+    def test_tie_goes_by_adaptive_type(self, load_champion, name, expected):
+        assert character(load_champion, name).resolve_damage_sub_type(DamageSubType.ADAPTIVE) == expected
+
+
+    def test_more_ap_than_bonus_ad_is_magic(self, load_champion, load_item):
+        # Gunblade: 40 AD, 80 AP.
+        riven = character(load_champion, "riven", items=[load_item("hextech_gunblade")])
+
+        assert riven.resolve_damage_sub_type(DamageSubType.ADAPTIVE) == DamageSubType.MAGIC
+
+
+    def test_champion_passive_ap_counts(self, load_champion, load_item):
+        # Unlike adaptive force: Veigar's 100 AP from his passive beat BotRK's 40 AD.
+        veigar = character(load_champion, "veigar", items=[load_item("blade_of_the_ruined_king")])
+        veigar.apply_buff("phenomenal_evil", veigar, 100, 0)
+
+        assert veigar.resolve_damage_sub_type(DamageSubType.ADAPTIVE) == DamageSubType.MAGIC
+
+
+    @pytest.mark.parametrize("sub_type", [DamageSubType.PHYSIC, DamageSubType.MAGIC, DamageSubType.TRUE])
+    def test_other_sub_types_stay(self, load_champion, sub_type):
+        assert character(load_champion, "annie").resolve_damage_sub_type(sub_type) == sub_type
+
+
+    def test_tie_without_adaptive_type_is_an_error(self, load_champion):
+        champion = load_champion("riven")
+        champion.adaptive_type = None
+        riven = Character(champion, 6, Rank(q=1, w=1, e=1, r=1), [])
+
+        with pytest.raises(DataError, match="adaptive damage"):
+            riven.resolve_damage_sub_type(DamageSubType.ADAPTIVE)
+
+
+    def test_is_mitigated_instead_of_true_damage(self, load_champion):
+        # Electrocute's damage rules entered as adaptive: Riven without bonus AD or AP is a tie, so physical.
+        with open("src/tests/static/test_group/runes/electrocute.json", encoding="utf-8") as f:
+            text = f.read().replace('"Physical"', '"Adaptive"').replace('"Magic"', '"Adaptive"')
+        riven = Character(load_champion("riven"), 6, Rank(q=3, w=1, e=0, r=0), [], runes=[Rune.parse_raw(text)])
+        sim = Simulation(riven, character(load_champion, "darius"))
+
+        sim.do_combo([blue(ActionType.Q)] * 3)
+
+        assert [(value, sub_type) for _, value, sub_type in strikes(sim)] == [
+            (pytest.approx(physical(ELECTROCUTE_LVL_6)), DamageSubType.PHYSIC)]
 
 
 class TestConqueror():
@@ -231,6 +282,20 @@ class TestElectrocute():
         sim.do_combo([blue(ActionType.Q)] * 3 + [blue(ActionType.BA)] * 3)
 
         assert len(strikes(sim)) == 1
+
+
+    @pytest.mark.parametrize("interval, strikes_", [("1.056", 1), ("0 * level", 0)])
+    def test_only_a_ticking_buff_is_a_dot(self, load_champion, interval, strikes_):
+        # Two Broken Wings hits and Ignite: a DoT is the third stack. An interval formula that evaluates to 0 never ticks.
+        with open("src/tests/static/test_group/summonerspells/ignite.json", encoding="utf-8") as f:
+            ignite = Summonerspell.parse_raw(f.read().replace('"interval": "1.056"', f'"interval": "{interval}"'))
+        riven = Character(load_champion("riven"), 6, Rank(q=3, w=1, e=0, r=0), [], runes=[load_rune("electrocute")],
+                          summonerspells=[ignite])
+        sim = Simulation(riven, character(load_champion, "darius"))
+
+        sim.do_combo([blue(ActionType.Q), blue(ActionType.Q), blue(ActionType.S1)])
+
+        assert len(strikes(sim)) == strikes_
 
 
     def test_physical_when_the_ad_part_is_bigger(self, load_champion, load_item):

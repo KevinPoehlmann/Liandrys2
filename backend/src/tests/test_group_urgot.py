@@ -3,7 +3,7 @@ import math
 
 import pytest
 
-from src.server.models.enums import ActionType, Actor, EffectType, OriginKind, to_ticks
+from src.server.models.enums import ActionType, Actor, EffectType, OriginKind, StatusType, to_ticks
 from src.server.models.result import Origin
 from src.server.models.request import Action, Rank
 from src.server.models.rune import Rune
@@ -137,6 +137,17 @@ class TestShotsAreAttacks():
 
         sheen = Origin(kind=OriginKind.ITEM, name="Sheen", buff="spellblade")
         assert hits(sim, sheen) == [(SHOT_FLIGHT, pytest.approx(physical(0.5 * URGOT_AD_LVL_6)))]
+
+
+    def test_blinded_shots_miss_and_dont_apply_on_hit(self, load_champion, load_item, darius):
+        caster = urgot(load_champion, items=[load_item("sheen")])
+        caster.status_effects[StatusType.BLIND] = [(PURGE_TICKS + 1, 0)]
+        sim = Simulation(caster, darius)
+
+        sim.do_combo([blue(ActionType.W)])
+
+        sheen = Origin(kind=OriginKind.ITEM, name="Sheen", buff="spellblade")
+        assert hits(sim, PURGE) == [] and hits(sim, sheen) == []
 
 
     def test_every_shot_is_its_own_cast_for_electrocute(self, load_champion, darius):

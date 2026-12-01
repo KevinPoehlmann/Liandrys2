@@ -615,9 +615,23 @@ class Character():
             self.choosing_adaptive = False
         if ad != ap:
             return Stat.AD if ad > ap else Stat.AP
+        return Stat.AD if self._adaptive_type("adaptive force") == AdaptiveType.PHYSICAL else Stat.AP
+
+    def _adaptive_type(self, purpose: str) -> AdaptiveType:
         if self.champion.adaptive_type is None:
-            raise DataError(f"{self.name} has no adaptive type, so adaptive force can't choose between AD and AP")
-        return Stat.AD if self.champion.adaptive_type == AdaptiveType.PHYSICAL else Stat.AP
+            raise DataError(f"{self.name} has no adaptive type, so {purpose} can't choose between physical and magic")
+        return self.champion.adaptive_type
+
+    def resolve_damage_sub_type(self, sub_type: DamageSubType) -> DamageSubType:
+        # Adaptive damage (Dark Harvest, Summon Aery, Press the Attack, ...) compares the stat totals, unlike adaptive
+        # force with all of them counted. Electrocute and Arcane Comet compare their formula's parts, entered as rules.
+        if sub_type != DamageSubType.ADAPTIVE:
+            return sub_type
+        bonus_ad, ap = self._get_bonus_stat(Stat.AD), self.get_stat(Stat.AP)
+        if bonus_ad != ap:
+            return DamageSubType.PHYSIC if bonus_ad > ap else DamageSubType.MAGIC
+        physical = self._adaptive_type("adaptive damage") == AdaptiveType.PHYSICAL
+        return DamageSubType.PHYSIC if physical else DamageSubType.MAGIC
 
     def _adaptive_basis(self, stat: Stat) -> float:
         values = [item.stats[stat] for item in self.items if stat in item.stats]
@@ -725,6 +739,9 @@ class Character():
 
     def _has_status(self, status: StatusType, tick: int) -> bool:
         return bool(self._status_strengths(status, tick))
+
+    def is_blinded(self, tick: int) -> bool:
+        return self._has_status(StatusType.BLIND, tick)
 
     def _wait_out(self, statuses: Iterable[StatusType], tick: int) -> int:
         """The latest end of the statuses still running at `tick`, or `tick` if none is."""
@@ -974,7 +991,7 @@ class Character():
         attack_time = 1 / self._get_attackspeed()
         self.cooldowns[ActionType.BA] = tick + to_ticks(attack_time)
         windup_ticks = to_ticks(self.windup_time(attack_time))
-        rule = self._basic_attack_rule(blinded=self._has_status(StatusType.BLIND, tick))
+        rule = self._basic_attack_rule(blinded=self.is_blinded(tick))
         event = RuleEvent(rule=rule, slot=ActionType.BA, owner=action.actor, target=action.target, crit=action.crit)
         return ActionEffect(tick=tick + windup_ticks, rule_events=[event], windup_cancel=self._windup_cancels())
 

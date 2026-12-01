@@ -56,11 +56,7 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manua
 
 Open findings of the simulation review (the review and the fixed ones: [docs/decisions.md](docs/decisions.md#simulation-review)).
 
-Findings in `character.py` (repro combos in brackets; fix each with a regression test):
-- [ ] Damage sub type `Adaptive` is dealt as true damage: resolve it or raise NotSupported
-
 Findings in `simulation.py` (repro combos in brackets; fix each with a regression test):
-- [ ] The `Attack` action ignores blind: a blinded Urgot's Purge shots deal full damage and apply on-hit (league-mechanics: blind prevents the hit). Use amount 0 like `_basic_attack_rule`
 - [ ] `on_interval` rules run directly in their tick (`_run_tick`), so their `delay`, `speed` and `for_each` are ignored. Queue them through `_queue_rule`
 - [ ] `for_each` isn't expanded for rules that skip `_queue_rule`: zero-delay on-hit/on-get-hit rules (`_on_hit_components`) and zero-delay arrival rules (`_arrival_events`) run once without `each` (FormulaError)
 - [ ] An action's `actor` and `target` aren't checked. An id that isn't in the simulation (`blue.tibbers`, also before the summon) raises a raw KeyError inside the `except` of `do_action` (no ComboError, no location); a self-target (`blue` → `blue`) hits itself. ComboError in `_check_slot`
@@ -70,10 +66,7 @@ Findings in `simulation.py` (repro combos in brackets; fix each with a regressio
 - [ ] The slot is resolved before waiting (`resolve_slot` in `do_action`): if a replacing buff ends or starts during the wait, the action casts the wrong ability. [A Hwei-style short subcast buff, then Q(delay=…)] Resolve again after the wait
 - [ ] Rules queued into the current tick (damage triggers, `on_stack`, `on_dash_end`, a summon's start rules) run in a later pass, after that tick's `BuffEnd`/`PetExpire`, while interval rules and pet attacks on an end tick still see the buff. [Electrocute: a hit on the end tick of its counter starts over at 1 stack] Handle buff ends once the tick's queue is empty
 - [ ] Endless durations crash: `to_ticks(inf)` raises OverflowError for a pet's, shield's, status' or lock's duration, and a pet `duration` of 0 expires at once (a buff's 0 means endless). Pick one convention
-- [ ] `on_debuff_dealt` decides "DoT" by the interval string (`!= "0"`): an interval formula that evaluates to 0 (`by_rank(0, 0, 0, 0, 1)`) still counts as a DoT. Use the evaluated interval
-- [ ] `Equal` conditions compare floats exactly (`_holds`): a full-HP check can fail after a heal or regen by float noise. Use `math.isclose`
 - [ ] `travel_time` treats a decelerating missile (negative acceleration) as constant speed and one that starts at speed 0 as instant. Solve it or raise NotSupported
-- [ ] The comment on `Simulation.cast_gates` says the key holds the rule; it holds the slot (per container)
 
 Findings in `pet.py`, buffs and `formula.py`:
 - [ ] A pet's passive buff runs in the context of whoever applied it. Applied by the owner (Annie's stun puts `tibbers_enrage` on the `pet`), its formulas read the owner's stats, `owner_ap` is unknown (FormulaError) and its rules belong to the owner (`self` is Annie); applied by the pet, they read the pet. A refresh keeps the first applier (`BuffInstance.source`). [A Tibbers buff with `0.1 * owner_ap`, applied by Annie] Make the pet the source of its own buffs

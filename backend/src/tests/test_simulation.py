@@ -2,8 +2,10 @@ from dataclasses import replace
 
 import pytest
 
-from src.server.models.enums import ActionType, Actor
+from src.server.models.enums import ActionType, Actor, Comparison, Target
 from src.server.models.request import Action
+from src.server.models.rule import Condition, Rule
+from src.server.simulation.events import RuleEvent
 from src.server.simulation.simulation import Simulation
 from src.tests.helpers import regenerated_health
 
@@ -27,3 +29,13 @@ class TestSimulation():
         assert result.damage == output[0]
         assert result.ticks == output[1]
         assert round(sim.actors[Actor.RED].current_hp - regenerated_health(sim, Actor.RED), 3) == output[2]
+
+
+class TestConditions():
+
+    @pytest.mark.parametrize("key, holds", [("0.1 + 0.2", True), ("0.31", False)])
+    def test_equal_ignores_float_noise(self, sim: Simulation, key, holds):
+        condition = Condition(actor=Target.SELF, key=key, comparison=Comparison.EQ, value="0.3")
+        event = RuleEvent(rule=Rule(actions=[]), slot=ActionType.BA, owner=Actor.BLUE, target=Actor.RED)
+
+        assert sim._holds(condition, event) is holds

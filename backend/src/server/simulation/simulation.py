@@ -82,7 +82,7 @@ class Simulation():
         self.last_action_tick: int = 0
         self.deaths: dict[Actor, int] = {}
         self.casts: int = 0
-        # (owner, rule, cast instance, target) -> tick from which the rule may trigger again for that cast (cast_cooldown)
+        # (owner, slot, cast instance, target) -> tick from which the slot's gated rules may trigger again for that cast (cast_cooldown)
         self.cast_gates: dict[tuple, float] = {}
         self.attack_factors: dict[int, float] = {}  # cast instance of an Attack action -> its on_hit_factor
         self.rule_events_in_tick: tuple[int, int] = (0, 0)  # (tick, rule events run in it so far)
@@ -301,7 +301,8 @@ class Simulation():
             case Comparison.LT:
                 return key < value
             case Comparison.EQ:
-                return key == value
+                # Heals and regeneration leave float noise: a full-health check must still hold.
+                return math.isclose(key, value, abs_tol=1e-9)
             case Comparison.GE:
                 return key >= value
             case Comparison.LE:
@@ -376,7 +377,7 @@ class Simulation():
                 if instance.end is not None:
                     self.queue.setdefault(instance.end, []).append(BuffEnd(bearer=bearer, buff=props.buff, end=instance.end))
                 self._schedule_interval(bearer, instance)
-                if instance.definition.interval != "0":
+                if self._interval_seconds(instance) > 0:
                     self._fire_debuff(event, bearer, tick, dot=True)
                 self._rescale_slowed_buffs(bearer, tick)
                 self._fire_stack(props.buff, instance.definition.rules, instance.slot, self._actor_of(instance.source), bearer, tick, event.cast)
@@ -455,9 +456,14 @@ class Simulation():
 
 
     @staticmethod
-    def _next_interval(instance: BuffInstance) -> int | None:
+    def _interval_seconds(instance: BuffInstance) -> float:
         context = replace(instance.source.formula_context(instance.slot), event_values=instance.values)
-        interval = evaluate_formula(instance.definition.interval, context)
+        return evaluate_formula(instance.definition.interval, context)
+
+
+    @classmethod
+    def _next_interval(cls, instance: BuffInstance) -> int | None:
+        interval = cls._interval_seconds(instance)
         if interval <= 0:
             return None
         # The rhythm is set by the first stack, refreshes keep it. Without a duration it ticks until removed;
@@ -498,7 +504,8 @@ class Simulation():
         damage = DamageAction(type_=RuleActionType.DAMAGE, props=DamageProps(
             target=props.target, amount=props.amount, dmg_type=[DamageType.BASIC],
             dmg_sub_type=DamageSubType.PHYSIC, can_crit=props.can_crit))
-        hit = Rule(actions=[damage], delay=str(windup), speed=str(owner.champion.missile_speed))
+        actions = [] if owner.is_blinded(tick) else [damage]  # like a basic attack: a blinded one misses
+        hit = Rule(actions=actions, delay=str(windup), speed=str(owner.champion.missile_speed))
         self._queue_rule(replace(event, rule=hit, cast=cast), tick)
         target = self._resolve_target(props.target, event)
         self._fire(Trigger.ON_ATTACK, event.owner, target, ActionType.BA, tick + to_ticks(windup), cast=cast,
@@ -527,7 +534,8 @@ class Simulation():
 
     def _damage(self, props: DamageProps, event: RuleEvent) -> QueueComponent:
         target, context = self._target_and_context(props.target, event)
-        flat_pen, percent_pen = self.actors[event.owner].get_penetration(props.dmg_sub_type)
+        sub_type = self.actors[event.owner].resolve_damage_sub_type(props.dmg_sub_type)
+        flat_pen, percent_pen = self.actors[event.owner].get_penetration(sub_type)
         value = evaluate_formula(props.amount, context) * event.damage_factor
         if props.can_crit:
             value *= self._crit_factor(event.crit, self.actors[event.owner])
@@ -535,7 +543,7 @@ class Simulation():
             value=value,
             flat_pen=flat_pen,
             percent_pen=percent_pen,
-            dmg_sub_type=props.dmg_sub_type,
+            dmg_sub_type=sub_type,
             vamp=props.vamp,
             life_steal=self._life_steal(props, self.actors[event.owner]),
             omnivamp=0 if event.slot in SUMMONER_SLOTS else self.actors[event.owner].get_stat(Stat.OMNIVAMP_P),

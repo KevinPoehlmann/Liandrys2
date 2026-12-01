@@ -55,6 +55,9 @@ class PetCharacter(Character):
         # Tibbers uses Annie's penetration (checked in game).
         return self.owner.get_penetration(dmg_sub_type)
 
+    def resolve_damage_sub_type(self, sub_type: DamageSubType) -> DamageSubType:
+        return self.owner.resolve_damage_sub_type(sub_type)
+
     def windup_time(self, attack_time: float) -> float:
         return attack_time * self.definition.attack.windup
 

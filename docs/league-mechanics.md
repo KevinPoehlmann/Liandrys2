@@ -123,7 +123,11 @@ Pages: Adaptive_force
 - 1 adaptive force = 0.6 bonus AD or 1 AP. It goes to whichever the champion has more **bonus** of; a tie goes by the champion's adaptive type (physical/magic, listed on each champion's wiki page). Sources: the two shards, Conqueror, Gathering Storm, Absolute Focus, Waterwalking, Jack of All Trades.
 - The comparison doesn't count the champion's own passive AD/AP; item passives mostly count (exceptions on the wiki page, e.g. Archangel's, Manamune, Riftmaker). Rabadon's Magical Opus counts, including the part it adds to uncounted sources: Veigar's 10 Phenomenal Evil stacks count as 3 AP through Opus.
 
-**Simulation:** ✓ `Champion.adaptive_type`, adaptive force goes to AD or AP in `get_stat`; the comparison leaves out everything from the champion's passive and abilities. ⚠ Simplified on purpose (owner): all item passives count, and the Opus share of champion sources doesn't. Only matters when bonus AD and AP are nearly equal. Adaptive *damage* (Arcane Comet and Electrocute use a different, per-formula rule) comes with Electrocute.
+**Simulation:** ✓ `Champion.adaptive_type`, adaptive force goes to AD or AP in `get_stat`; the comparison leaves out everything from the champion's passive and abilities. ⚠ Simplified on purpose (owner): all item passives count, and the Opus share of champion sources doesn't. Only matters when bonus AD and AP are nearly equal.
+
+**Adaptive damage** (Dark Harvest, Summon Aery, Press the Attack, Lethal Tempo, Shield Bash, Infernal Soul): physical with more bonus AD than AP, magic with more AP; a tie (also both 0) goes by the adaptive type. The wiki says nothing about leaving sources out, so all bonus AD and AP count. Arcane Comet and Electrocute don't use it: they compare their formula's AD-ratio part with its AP-ratio part, and a tie is magic.
+
+**Simulation:** ✓ `DamageSubType.ADAPTIVE` is resolved to physical/magic when the damage is created (`Character.resolve_damage_sub_type`, pets ask their owner), before penetration. Electrocute/Comet are entered as two rules with a condition on their formula parts.
 
 ## Critical strikes
 Pages: Critical_strike
