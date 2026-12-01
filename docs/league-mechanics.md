@@ -112,7 +112,7 @@ Pages: Basic_attack, Attack_speed, Attack_effects
 - Cancelling: a new command during the windup cancels the attack (no damage) and resets the timer. Inside the last tick before the hit the attack can't be cancelled any more. After the hit, everything is free again (the rest of the animation is cosmetic).
 - Since V25.24, casting an ability **without cast time** no longer interrupts an attack.
 - Attack reset: sets the timer to 0. During a windup it cancels the current attack.
-- On-attack effects fire when the windup completes (launch); on-hit effects when the attack hits. Blind, dodge (Jax E, Nilah W) and block (Shen W) prevent the hit.
+- On-attack effects fire when the windup completes (launch); on-hit effects when the attack hits. Blind, dodge (Jax E, Nilah W) and block (Shen W) prevent the hit. **Simulation:** blind ✓ (the attack has no damage, so no on-hit and no on-get-hit); dodge and block ⚠ not yet.
 - Cripple (attack speed reduction) stacks multiplicatively *(unverified)*.
 
 **Simulation:** windup locks the attacker, then abilities may start at once, the next attack waits for the full timer. ✓ `on_attack` fires at the end of the windup, `on_hit` when the damage lands. ✓ Cripple multiplies. ⚠ No attack speed cap/floor. ✓ Windup uses `windup_modifier` (`Character.windup_time`; base = windup percent / base attack speed, level growth counts as bonus; Darius 0.5, default 1). Item and ability attacks (Urgot's Purge) use the same formula. ⚠ An attack reset during a windup doesn't cancel the attack (only reachable if a combo casts a reset during a windup).
@@ -141,6 +141,7 @@ Pages: Haste (redirect from Ability_haste)
 - Cooldown: `base × 100 / (100 + haste)`. Haste stacks additively, cap 500.
 - Separate ultimate haste and summoner spell haste exist.
 - Haste does not shorten static cooldowns (e.g. item passives) unless stated.
+- A cooldown is fixed when it starts: haste gained or lost later doesn't change a running cooldown. A cooldown that starts when a buff ends (Vayne Q) uses the haste at that moment.
 
 **Simulation:** `_cooldown_ticks` uses the formula, plus our per-slot reduction stats. ✓ ⚠ No cap, no ultimate haste.
 

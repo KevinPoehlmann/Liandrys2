@@ -5,6 +5,7 @@ import pytest
 from src.server.models.enums import (
     ActionType,
     Actor,
+    CostResource,
     DamageSubType,
     DamageType,
     EffectType,
@@ -15,7 +16,7 @@ from src.server.models.enums import (
 from src.server.simulation.components import ProcessedDamageProperties
 from src.server.models.item import Item
 from src.server.models.request import Action, Rank
-from src.server.simulation.character import Character, soft_cap_movespeed
+from src.server.simulation.character import REGEN_TICKS, Character, soft_cap_movespeed
 from src.server.simulation.exceptions import SimulationError
 from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation
 from src.tests.helpers import regenerated_health
@@ -363,6 +364,21 @@ class TestCosts():
 
         with pytest.raises(SimulationError, match="health"):
             sim.do_combo(combo(ActionType.W))
+
+
+    def test_the_wait_for_health_counts_grievous_wounds(self, load_champion, darius):
+        champion = load_champion("vladimir")
+        champion.w.cost = "100"
+        vlad = Character(champion, 6, Rank(q=3, w=1, e=1, r=1), [])
+        _, _, regen = vlad._pool(CostResource.HEALTH)
+        # One full regeneration step would be enough, one at 40 % isn't: the cast has to wait for more.
+        vlad.current_hp = 100 - 0.7 * regen
+        vlad.status_effects[StatusType.GRIEVOUS_WOUNDS] = [(10 ** 6, 0.6)]
+        sim = Simulation(vlad, darius)
+
+        sim.do_combo(combo(ActionType.W))
+
+        assert [tick for tick, _ in results(sim, ActionType.W, EffectType.COST)] == [2 * REGEN_TICKS]
 
 
 class TestMaxHealth():

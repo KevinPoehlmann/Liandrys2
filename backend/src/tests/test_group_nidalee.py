@@ -103,6 +103,15 @@ class TestAspectOfTheCougar():
         assert hits(sim, OriginKind.ITEM, name="Sheen") == []
 
 
+    def test_cougar_spells_count_as_their_key(self, load_champion, load_item, darius):
+        # Sheen's filter names Q/W/E/R; Takedown sits on Q in the extra slot x1.
+        sim = Simulation(nidalee(load_champion, items=[load_item("sheen")]), darius)
+
+        sim.do_combo([blue(ActionType.R), blue(ActionType.Q), blue(ActionType.BA)])
+
+        assert [tick for tick, _ in hits(sim, OriginKind.ITEM, name="Sheen")] == [WINDUP_TICKS]
+
+
     def test_turning_doesnt_reset_the_attack_timer(self, load_champion, darius):
         sim = Simulation(nidalee(load_champion), darius)
 

@@ -58,12 +58,6 @@ Open findings of the simulation review (the review and the fixed ones: [docs/dec
 
 Findings in `character.py` (repro combos in brackets; fix each with a regression test):
 - [ ] Damage sub type `Adaptive` is dealt as true damage: resolve it or raise NotSupported
-- [ ] Rank-0 abilities can be cast: ComboError in `_do_ability`
-- [ ] Extra slots (Nidalee cougar `x1`…) fail trigger filters, `Buff.blocks` and lock/dash exceptions written for their home key: Sheen doesn't proc from cougar spells
-- [ ] A blinded attack still applies on-hit/on-get-hit (BotRK, Sheen, Thornmail)
-- [ ] `resource_ready` predicts health regen without Grievous Wounds, so the cast starts and then fails with "Not enough health"
-- [ ] `PetCharacter` inherits `_get_bonus_attackspeed`, which reads `self.champion`: a pet formula with `bonus_attackspeed` crashes
-- [ ] Dash, buff-duration and cast-time formulas see `distance` as 0
 
 Findings in `simulation.py` (repro combos in brackets; fix each with a regression test):
 - [ ] The `Attack` action ignores blind: a blinded Urgot's Purge shots deal full damage and apply on-hit (league-mechanics: blind prevents the hit). Use amount 0 like `_basic_attack_rule`

@@ -90,6 +90,8 @@ class Simulation():
             Actor.BLUE: blue,
             Actor.RED: red
         }
+        for character in self.actors.values():
+            character.distance = distance
 
 
 
@@ -441,7 +443,7 @@ class Simulation():
         instance = bearer.active_buffs.get(event.buff) if bearer and event.buff else None
         stacks, elapsed = (instance.stacks, bearer.buff_elapsed(instance)) if instance else (0, 0.0)
         context = self.actors[event.owner].formula_context(event.slot, target=self.actors[target], stacks=stacks, elapsed=elapsed)
-        return replace(context, event_values=event.values, distance=self.distance)
+        return replace(context, event_values=event.values)
 
 
     def _schedule_interval(self, bearer: Actor, instance: BuffInstance) -> None:

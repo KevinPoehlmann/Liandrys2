@@ -208,6 +208,14 @@ class TestTibbers():
         assert tibbers.get_stat(Stat.MOVESPEED) == pytest.approx(350)
 
 
+    def test_bonus_attack_speed_has_no_level_growth(self, load_champion):
+        owner = annie(load_champion, 11)
+        definition, slot = owner.pet_definitions["tibbers"]
+
+        # Pets have no champion record; reading it crashed.
+        assert PetCharacter(definition, owner, slot).get_stat(Stat.BONUS_ATTACKSPEED_P) == 0
+
+
     def test_enraged_attacks_get_slower_with_each_attack(self, vs_darius: Simulation):
         vs_darius.do_combo(combo(ActionType.R))
 

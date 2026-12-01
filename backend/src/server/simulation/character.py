@@ -63,6 +63,8 @@ EXTRA_SLOTS = tuple(ActionType(f"x{n}") for n in range(1, 10))
 CHAMPION_SLOTS = {ActionType.PASSIVE, ActionType.Q, ActionType.W, ActionType.E, ActionType.R, *EXTRA_SLOTS}
 ADAPTIVE_AD_RATIO = 0.6  # one adaptive force is 0.6 bonus AD or 1 AP
 ITEM_SLOTS = (ActionType.I1, ActionType.I2, ActionType.I3, ActionType.I4, ActionType.I5, ActionType.I6)
+# A blinded attack misses: no damage, so no on-hit or on-get-hit either (on-attack effects still fire at the launch).
+MISSED_ATTACK = Rule(actions=[])
 
 
 class ShieldInstance(NamedTuple):
@@ -123,6 +125,7 @@ class Character():
     def _setup(self, level: int, items: list[Item], ability_dict: dict[ActionType, tuple[Ability, int]], scenario: dict[str, float],
                runes: list[Rune] = ()) -> None:
         self.current_tick: int = 0
+        self.distance: float = 0  # to the enemy, set by the simulation
         self.level: int = level
         self.items: list[Item] = items
         self.shields: list[ShieldInstance] = []
@@ -296,7 +299,8 @@ class Character():
 
     def formula_context(self, slot: ActionType, target: "Character | None" = None, stacks: int = 0, elapsed: float = 0.0) -> FormulaContext:
         return FormulaContext(source=self, target=target, rank=self.get_rank(slot), max_rank=self.get_max_rank(slot),
-                              stacks=stacks, elapsed=elapsed, slot=slot, scenario=self.scenario, values=self)
+                              stacks=stacks, elapsed=elapsed, slot=slot, scenario=self.scenario, values=self,
+                              distance=self.distance)
 
     def buff_elapsed(self, instance: BuffInstance) -> float:
         return (self.current_tick - instance.start) * TICK_SECONDS
@@ -417,9 +421,12 @@ class Character():
             if candidate[0].trigger == trigger and self._passes_filter(candidate[0], source)
         ]
 
-    @staticmethod
-    def _passes_filter(rule: Rule, source: ActionType) -> bool:
-        return rule.filter is None or rule.filter.source is None or source in rule.filter.source
+    def _passes_filter(self, rule: Rule, source: ActionType) -> bool:
+        return rule.filter is None or rule.filter.source is None or self.slot_matches(source, rule.filter.source)
+
+    def slot_matches(self, slot: ActionType, keys: Iterable[ActionType]) -> bool:
+        # An extra ability counts as the key it sits on: cougar Takedown is a Q for Sheen, for `blocks` and lock exceptions.
+        return slot in keys or self.extra_homes.get(slot) in keys
 
     def reset_attack(self, tick: int) -> None:
         self.cooldowns[ActionType.BA] = tick
@@ -505,15 +512,16 @@ class Character():
             pools = [CostResource.HEALTH] + ([self.resource] if self.resource != CostResource.NONE else [])
             for resource in pools:
                 value, maximum, gain = self._pool(resource)
-                if resource == CostResource.HEALTH:
-                    gain *= self._healing_factor(self.last_regen_tick)
-                gain = min(gain, maximum - value)  # nothing at full
+                gain = min(self._regen_gain(resource, gain, self.last_regen_tick), maximum - value)  # nothing at full
                 if gain > 0:
                     self._change_pool(resource, gain)
                     result = EffectResult(source=ActionType.PASSIVE, actor=actor, target=actor, type_=EffectType.REGEN, value=gain,
                                           resource=resource, origin=Origin(kind=OriginKind.REGEN, name=resource.value))
                     results.append((self.last_regen_tick, result))
         return results
+
+    def _regen_gain(self, resource: CostResource, gain: float, tick: int) -> float:
+        return gain * self._healing_factor(tick) if resource == CostResource.HEALTH else gain
 
     def _change_pool(self, resource: CostResource, amount: float) -> None:
         if resource == CostResource.HEALTH:
@@ -538,9 +546,10 @@ class Character():
             raise ComboError(f"{slot.value} costs {amount:.0f} {resource.value}, {self.name} can never have that much")
         regen_tick = self.last_regen_tick + REGEN_TICKS
         while regen_tick <= tick:
-            value, regen_tick = min(maximum, value + gain), regen_tick + REGEN_TICKS
+            value, regen_tick = min(maximum, value + self._regen_gain(resource, gain, regen_tick)), regen_tick + REGEN_TICKS
         while not self._enough(resource, amount, value):
-            value, tick, regen_tick = min(maximum, value + gain), regen_tick, regen_tick + REGEN_TICKS
+            value = min(maximum, value + self._regen_gain(resource, gain, regen_tick))
+            tick, regen_tick = regen_tick, regen_tick + REGEN_TICKS
         return tick
 
     def pay_cost(self, resource: CostResource, amount: float, source: ActionType, actor: Actor, origin: Origin | None = None) -> EffectResult:
@@ -923,10 +932,10 @@ class Character():
         return earliest, math.inf if math.isinf(window) else previous_cast + to_ticks(window)
 
     def _action_delay(self, action_type: ActionType, tick: int) -> int:
-        if action_type not in self.lock_exceptions:
+        if not self.slot_matches(action_type, self.lock_exceptions):
             tick = max(tick, self.locked_until)
         for instance in self.active_buffs.values():
-            if action_type in instance.definition.blocks:
+            if self.slot_matches(action_type, instance.definition.blocks):
                 tick = max(tick, math.inf if instance.end is None else instance.end)
 
         tick = self._wait_out((StatusType.STASIS, StatusType.SUPPRESSION), tick)
@@ -987,9 +996,11 @@ class Character():
         }
 
     def _basic_attack_rule(self, blinded: bool) -> Rule:
+        if blinded:
+            return MISSED_ATTACK
         damage = DamageAction(type_=RuleActionType.DAMAGE, props=DamageProps(
             target=Target.TARGET,
-            amount="0" if blinded else "ad",
+            amount="ad",
             dmg_type=[DamageType.BASIC],
             dmg_sub_type=DamageSubType.PHYSIC,
             can_crit=True
@@ -999,7 +1010,9 @@ class Character():
     
 
     def _do_ability(self, action: Action, tick: int, target: "Character | None") -> ActionEffect:
-        ability = self.ability_dict[action.action_type][0]
+        ability, rank = self.ability_dict[action.action_type]
+        if rank == 0:
+            raise ComboError(f"{self.name} has no points in {ability.name} ({action.action_type.value.upper()})")
         if not ability.stages or (self.require_validated and not ability.validated):
             raise NotEnteredError(f"{self.name} {action.action_type.value.upper()} is not entered yet")
         return self._cast_stage(action, ability, tick, target)

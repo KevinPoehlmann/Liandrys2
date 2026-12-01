@@ -63,6 +63,16 @@ class TestThorns():
         assert riven.status_effects[StatusType.GRIEVOUS_WOUNDS] == [(RIVEN_HIT_TICK + GRIEVOUS_WOUNDS_TICKS, 0.4)]
 
 
+    def test_a_blinded_attack_misses_and_is_not_reflected(self, riven, thorny_darius):
+        riven.status_effects[StatusType.BLIND] = [(100, 0)]
+        sim = Simulation(riven, thorny_darius)
+
+        sim.do_combo([blue(ActionType.BA)])
+
+        assert reflected(sim) == []
+        assert thorny_darius.damage_taken == 0
+
+
     def test_abilities_are_not_reflected(self, riven, thorny_darius):
         sim = Simulation(riven, thorny_darius)
 

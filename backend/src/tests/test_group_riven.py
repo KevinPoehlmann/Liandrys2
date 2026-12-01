@@ -3,9 +3,11 @@ import json
 import pytest
 
 from src.server.models.enums import ActionType, Actor, EffectType, Stat, StatusType, to_ticks
+from src.server.models.champion import Champion
 from src.server.models.item import Item
 from src.server.models.request import Action, Rank
 from src.server.simulation.character import Character
+from src.server.simulation.exceptions import ComboError
 from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation
 from src.tests.helpers import regenerated_health
 
@@ -36,7 +38,11 @@ def physical(raw: float) -> float:
 
 
 def riven(load_champion, items: list[Item] | None = None, **scenario) -> Character:
-    return Character(load_champion("riven"), 6, Rank(q=3, w=1, e=1, r=1), items or [], scenario=scenario)
+    return riven_from(load_champion("riven"), items, **scenario)
+
+
+def riven_from(champion: Champion, items: list[Item] | None = None, **scenario) -> Character:
+    return Character(champion, 6, Rank(q=3, w=1, e=1, r=1), items or [], scenario=scenario)
 
 
 @pytest.fixture
@@ -119,6 +125,23 @@ class TestBrokenWings():
         sim.do_combo([first, delayed.copy(update={"delay": 5})])
 
         assert ticks(sim, ActionType.Q) == [8, Q_COOLDOWN_TICKS + Q_CAST_TICKS]
+
+
+    def test_an_ability_without_points_cant_be_cast(self, load_champion, darius):
+        caster = Character(load_champion("riven"), 6, Rank(q=0, w=1, e=1, r=1), [])
+
+        with pytest.raises(ComboError, match="no points"):
+            Simulation(caster, darius).do_combo(combo(ActionType.Q))
+
+
+    def test_the_cast_time_sees_the_distance(self, load_champion, darius):
+        champion = load_champion("riven")
+        champion.q.cast_time = "distance / 1000"  # not Riven's, only to read the distance outside a rule
+        sim = Simulation(riven_from(champion), darius, distance=500)
+
+        sim.do_combo(combo(ActionType.Q))
+
+        assert ticks(sim, ActionType.Q) == [to_ticks(0.5)]
 
 
 class TestRunicBlade():

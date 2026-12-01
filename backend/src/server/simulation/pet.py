@@ -4,7 +4,7 @@ from src.server.models.enums import ActionType, CostResource, DamageSubType, Rul
 from src.server.models.result import Origin
 from src.server.models.pet import Pet
 from src.server.models.rule import DamageAction, DamageProps, Rule
-from src.server.simulation.character import Character
+from src.server.simulation.character import MISSED_ATTACK, Character
 from src.server.simulation.formula import FormulaContext, evaluate_formula
 
 
@@ -43,6 +43,9 @@ class PetCharacter(Character):
         formula = self.definition.stats.get(stat)
         return evaluate_formula(formula, self.formula_context(ActionType.PASSIVE)) if formula else 0
 
+    def _get_bonus_attackspeed(self) -> float:
+        return self._get_bonus_stat(Stat.ATTACKSPEED_P)  # no level growth: pets have no champion record
+
     def _get_attackspeed(self) -> float:
         # Pets have no attack speed ratio: bonus attack speed scales the base value.
         base = self.get_base_stat(Stat.ATTACKSPEED_P)
@@ -56,10 +59,12 @@ class PetCharacter(Character):
         return attack_time * self.definition.attack.windup
 
     def _basic_attack_rule(self, blinded: bool) -> Rule:
+        if blinded:
+            return MISSED_ATTACK
         attack = self.definition.attack
         damage = DamageAction(type_=RuleActionType.DAMAGE, props=DamageProps(
             target=Target.TARGET,
-            amount="0" if blinded else attack.amount,
+            amount=attack.amount,
             dmg_type=attack.dmg_type,
             dmg_sub_type=attack.dmg_sub_type
         ))

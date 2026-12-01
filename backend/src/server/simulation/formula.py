@@ -113,7 +113,7 @@ class FormulaContext:
     slot: ActionType | None = None
     scenario: dict[str, float] = field(default_factory=dict)
     event_values: dict[str, float] = field(default_factory=dict)
-    distance: float = 0  # between the two champions, set by the simulation (Javelin Toss)
+    distance: float = 0  # between the two champions, from the Character (Javelin Toss)
     values: ValueSource | None = None
     resolving: tuple[tuple[ActionType | None, str], ...] = ()  # named values being evaluated, to catch cycles
 
