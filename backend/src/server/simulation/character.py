@@ -502,7 +502,7 @@ class Character():
     def resource_ready(self, slot: ActionType, tick: int) -> int:
         """The first tick from `tick` on with enough resource for the slot's cost, counting regeneration."""
         cost = self.ability_cost(slot)
-        if cost is None:
+        if cost is None or math.isinf(tick):
             return tick
         resource, amount = cost
         value, maximum, gain = self._pool(resource)

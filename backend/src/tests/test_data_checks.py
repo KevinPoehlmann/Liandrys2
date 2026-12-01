@@ -2,11 +2,12 @@ import glob
 import json
 
 import pytest
+from pydantic import ValidationError
 
 from src.server.models.champion import Champion
-from src.server.models.enums import RuleActionType, Stat, Target
+from src.server.models.enums import RuleActionType, Stat, Target, Trigger
 from src.server.models.item import Item
-from src.server.models.rule import DamageAction, DamageProps, Rule, StatModifier
+from src.server.models.rule import DamageAction, DamageProps, Rule, SlowedWhile, StatModifier
 from src.server.models.rune import Rune
 from src.server.models.summonerspell import Summonerspell
 from src.server.simulation.data_checks import check, dry_run, static_warnings
@@ -95,3 +96,91 @@ def test_buffs_nobody_defines_are_warned():
     champion.q.stages[0].rules.append(damage(f"stacks_{known} + target_stacks_typo + elapsed_other"))
 
     assert static_warnings(champion) == ["Q: formulas read buffs nobody here defines (0 then, a typo?): other, typo"]
+
+
+def thornmail() -> Item:
+    return load("src/tests/static/test_group/items/thornmail.json")
+
+
+def nidalee() -> Champion:
+    return load("src/tests/static/test_group/champions/nidalee.json")
+
+
+def test_defensive_rules_run():
+    item = thornmail()
+    item.passives[0].rules[0].actions[0].props.amount = "NoSuchValue"
+
+    assert "NoSuchValue" in dry_run(item)[item.name]
+
+
+def test_an_ability_without_stages_runs_its_rules():
+    champion = riven()
+    champion.e.stages = []
+    champion.e.rules = [damage("NoSuchValue").copy(update={"trigger": Trigger.ON_HIT})]
+
+    assert "NoSuchValue" in dry_run(champion)["E"]
+
+
+def test_a_new_error_in_a_container_that_failed_before_is_an_error():
+    stored = riven()
+    stored.q.stages[0].rules.append(damage("OldTypo"))
+    merged = riven()
+    merged.q.stages[0].rules.append(damage("NewTypo"))
+
+    found = check(stored, merged)
+
+    assert len(found.errors) == 1 and "NewTypo" in found.errors[0]
+
+
+def test_an_extra_ability_runs_every_rank_of_its_rank_from_slot():
+    champion = nidalee()
+    takedown = champion.extra_abilities[0]
+    takedown.maxrank = 3
+    takedown.stats = [StatModifier(stat=Stat.AD, formula="1 / (rank - 4)")]
+
+    assert dry_run(champion)[takedown.key].startswith("rank 4")
+
+
+def test_rank_from_must_be_a_ranked_slot():
+    data = nidalee().dict()
+    data["extra_abilities"][0]["rank_from"] = "passive"
+
+    with pytest.raises(ValidationError, match="rank_from must be"):
+        Champion.parse_obj(data)
+
+
+def test_buffs_read_through_named_values_are_warned():
+    champion = riven()
+    champion.q.values = champion.q.values | {"Stacks": "stacks_RivenTypo"}
+    champion.q.stages[0].rules.append(damage("Stacks"))
+
+    assert static_warnings(champion) == ["Q: formulas read buffs nobody here defines (0 then, a typo?): RivenTypo"]
+
+
+def test_references_that_do_nothing_are_warned():
+    champion = riven()
+    buff = champion.r.buffs[0]
+    champion.q.rules = [damage("1", outcome="hitt"), damage("1").copy(update={"for_each": "no_such_input"})]
+    buff.slowed_while = [SlowedWhile(buff="no_such_buff", rate=0.5)]
+
+    warnings = static_warnings(champion)
+
+    assert [warning.split(":")[0] for warning in warnings] == ["Q", "Q", "R"]
+    assert "'hitt'" in warnings[0] and "'no_such_input'" in warnings[1] and "'no_such_buff'" in warnings[2]
+
+
+def test_the_cooldown_check_keeps_containers_apart():
+    champion = riven()
+    champion.w.cooldown = "BaseCD + q.Extra + passive.Bonus"
+    champion.w.values = champion.w.values | {"BaseCD": "10"}
+    champion.q.values = champion.q.values | {"Extra": "BaseCD", "BaseCD": "cooldown_multiplier"}
+
+    assert [warning.split(":")[0] for warning in static_warnings(champion)] == ["W"]
+
+
+def test_the_cooldown_check_follows_the_passive():
+    champion = riven()
+    champion.w.cooldown = "passive.Bonus"
+    champion.passive.values = champion.passive.values | {"Bonus": "2 * cooldown_multiplier"}
+
+    assert [warning.split(":")[0] for warning in static_warnings(champion)] == ["W"]

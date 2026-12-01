@@ -63,8 +63,10 @@ def travel_time(distance: float, speed: float, acceleration: float = 0, max_spee
     # distance = speed * t + acceleration * t² / 2, solved for t
     return (-speed + math.sqrt(speed ** 2 + 2 * acceleration * distance)) / acceleration
 
-# Effects without an end (none known yet) would keep the simulation running forever.
+# Effects without an end (rank 5 Purge) would keep the simulation running forever.
 MAX_SECONDS_AFTER_LAST_ACTION = 60
+# The longest an action may wait (delay, cooldown, resource); summoner spell cooldowns reach about 360 s.
+MAX_WAIT_SECONDS = 600
 # Rules that trigger each other without a delay never leave their tick; real chains stay far below this.
 MAX_RULE_EVENTS_PER_TICK = 1000
 
@@ -128,15 +130,19 @@ class Simulation():
         character = self.actors[action.actor]
         self._process_queue()
         earliest = self.tick + to_ticks(action.delay)
+        horizon = self.tick + to_ticks(MAX_WAIT_SECONDS)
         ready = max(earliest, self._ready_tick(character, action.action_type))
         # Events before the action can still change when it is ready, e.g. the hit that consumes Tumble starts Q's cooldown.
-        while self.queue and min(self.queue) <= ready:
+        # An endless buff queues events forever (rank 5 Purge), so every wait stops at the horizon.
+        while self.queue and min(self.queue) <= min(ready, horizon):
             q_tick = min(self.queue)
             self.tick = max(self.tick, q_tick)
             self._process_tick(q_tick)
             ready = max(earliest, self._ready_tick(character, action.action_type))
         if math.isinf(ready):
             raise ComboError(f"{action.action_type.value} can never be used: a buff without an end blocks it or its cooldown waits for one")
+        if ready > horizon:
+            raise ComboError(f"{action.action_type.value} would wait more than {MAX_WAIT_SECONDS} s")
         self.tick = ready
 
 

@@ -54,6 +54,54 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manua
 - [ ] Log view: probably fixed once the loader is async (Phase 3); also handle the polling race at start
   - Idea: load progress ("Champions 87 / 173"). The loader stores the patch document with its totals at the start (like the PBE preview), and `/patch/load/status` counts the patch's documents on each poll (`database.count_patch_documents`, the same query the loader uses at the end), so there is no second counter. Today the counters only reach the DB when the load is done
 
+Open findings of the simulation review (the review and the fixed ones: [docs/decisions.md](docs/decisions.md#simulation-review)).
+
+Findings in `character.py` (repro combos in brackets; fix each with a regression test):
+- [ ] `_action_delay` calls `_remove_expired_status_effects` with the future candidate tick and deletes statuses early (untargetable, Grievous Wounds, slows). [Vayne BA, Vladimir W then Q: the attack hits him in the pool]
+- [ ] Expired slows, cripples and blinds still count when no action was checked since (`_get_slow_value`, `_get_cripple_value`, BLIND in `_basic_attack`): filter by `end > current_tick`
+- [ ] Damage and heals go negative after an overkill (current-health formulas like Mist's Edge below 0 HP; life steal drains). Clamp at 0
+- [ ] Two executes in one tick each take the full remaining health: use `current_hp - total_damage`. [Riven + Collector + BotRK vs Darius at 150 HP]
+- [ ] Current HP doesn't follow max-HP changes (heals fill buff-made "missing" HP, current > max after the buff). [Vladimir + Conqueror, Q E R]
+- [ ] Dead characters keep regenerating (shrinks the overkill in the chart)
+- [ ] Damage sub type `Adaptive` is dealt as true damage: resolve it or raise NotSupported
+- [ ] A recast pushed past its window (delay, waiting for mana) starts as a new first cast while on cooldown. [Riven Q, Q(delay=5)]
+- [ ] Every recast stage pays the full cost again (only stage 0 should; a costly recast can use a PayCost rule). [Urgot W, W]
+- [ ] Rank-0 abilities can be cast: ComboError in `_do_ability`
+- [ ] A cooldown deferred until a buff ends uses the value from the cast start, ignoring later reductions: compute it in `remove_buff`. [Vayne Q, R, BA]
+- [ ] `cooldown_starts_after` only works for buffs on the caster (`pending_cooldowns` is looked up on the bearer)
+- [ ] Extra slots (Nidalee cougar `x1`…) fail trigger filters, `Buff.blocks` and lock/dash exceptions written for their home key: Sheen doesn't proc from cougar spells
+- [ ] A blinded attack still applies on-hit/on-get-hit (BotRK, Sheen, Thornmail)
+- [ ] `resource_ready` predicts health regen without Grievous Wounds, so the cast starts and then fails with "Not enough health"
+- [ ] `PetCharacter` inherits `_get_bonus_attackspeed`, which reads `self.champion`: a pet formula with `bonus_attackspeed` crashes
+- [ ] Dash, buff-duration and cast-time formulas see `distance` as 0
+- [ ] Stasis uses the first status entry instead of the latest end
+
+Findings in `simulation.py` (repro combos in brackets; fix each with a regression test):
+- [ ] The `Attack` action ignores blind: a blinded Urgot's Purge shots deal full damage and apply on-hit (league-mechanics: blind prevents the hit). Use amount 0 like `_basic_attack_rule`
+- [ ] `on_interval` rules run directly in their tick (`_run_tick`), so their `delay`, `speed` and `for_each` are ignored. Queue them through `_queue_rule`
+- [ ] `for_each` isn't expanded for rules that skip `_queue_rule`: zero-delay on-hit/on-get-hit rules (`_on_hit_components`) and zero-delay arrival rules (`_arrival_events`) run once without `each` (FormulaError)
+- [ ] An action's `actor` and `target` aren't checked. An id that isn't in the simulation (`blue.tibbers`, also before the summon) raises a raw KeyError inside the `except` of `do_action` (no ComboError, no location); a self-target (`blue` → `blue`) hits itself. ComboError in `_check_slot`
+- [ ] `_attack` reads `owner.champion.missile_speed`: a pet's `Attack` crashes (pets have no `champion`), and a melee form (Nidalee cougar, `range_type`) still gets the champion's missile travel time. Use the speed logic of `_basic_attack_rule`
+- [ ] `_attack` copies `damage_factor` and `crit` of the triggering event (`replace(event, ...)`): an `Attack` in an on-attack/on-hit rule of a Purge shot deals 50 % base damage and takes over the shot's crit choice. Reset both
+- [ ] `Character.lock` replaces the running lock, so a `Lock` rule or a windup cancel that ends earlier than a dash lock cuts the dash lock short. [Riven Q3 once it dashes, `riven_q_cancel` 1: the next action starts mid-dash] Keep the later end
+- [ ] The slot is resolved before waiting (`resolve_slot` in `do_action`): if a replacing buff ends or starts during the wait, the action casts the wrong ability. [A Hwei-style short subcast buff, then Q(delay=…)] Resolve again after the wait
+- [ ] Rules queued into the current tick (damage triggers, `on_stack`, `on_dash_end`, a summon's start rules) run in a later pass, after that tick's `BuffEnd`/`PetExpire`, while interval rules and pet attacks on an end tick still see the buff. [Electrocute: a hit on the end tick of its counter starts over at 1 stack] Handle buff ends once the tick's queue is empty
+- [ ] Endless durations crash: `to_ticks(inf)` raises OverflowError for a pet's, shield's, status' or lock's duration, and a pet `duration` of 0 expires at once (a buff's 0 means endless). Pick one convention
+- [ ] `on_debuff_dealt` decides "DoT" by the interval string (`!= "0"`): an interval formula that evaluates to 0 (`by_rank(0, 0, 0, 0, 1)`) still counts as a DoT. Use the evaluated interval
+- [ ] `Equal` conditions compare floats exactly (`_holds`): a full-HP check can fail after a heal or regen by float noise. Use `math.isclose`
+- [ ] `travel_time` treats a decelerating missile (negative acceleration) as constant speed and one that starts at speed 0 as instant. Solve it or raise NotSupported
+- [ ] The comment on `Simulation.cast_gates` says the key holds the rule; it holds the slot (per container)
+
+Findings in `pet.py`, buffs and `formula.py`:
+- [ ] A pet's passive buff runs in the context of whoever applied it. Applied by the owner (Annie's stun puts `tibbers_enrage` on the `pet`), its formulas read the owner's stats, `owner_ap` is unknown (FormulaError) and its rules belong to the owner (`self` is Annie); applied by the pet, they read the pet. A refresh keeps the first applier (`BuffInstance.source`). [A Tibbers buff with `0.1 * owner_ap`, applied by Annie] Make the pet the source of its own buffs
+- [ ] Pet formulas read `rank_q` … `rank_r` as 0, and `cooldown` raises "r has no cooldown": `FormulaNamespace` asks the pet (no abilities), while `rank`/`by_rank` come from the owner. [`rank_r` in a Tibbers formula at R rank 2: 0] Delegate `get_rank`, `get_max_rank`, `get_cooldown`, `get_cooldown_multiplier` to the owner, like `get_penetration`
+- [ ] Pet passive inputs can't work: `PetCharacter` builds its own `scenario` from them, but its formulas read the owner's (FormulaError) and the owner rejects them (ComboError); the dry run passes because it never reads a pet's armor or MR. A pet rule's `for_each` reads the pet's scenario, not the owner's. Use the owner's scenario and let the owner declare its pets' inputs (also in `reject_reserved_inputs`)
+- [ ] A pet without an `attackspeed` stat crashes at its first attack with a raw "ZeroDivisionError" (`1 / _get_attackspeed()`). Require it in the `Pet` model or raise a DataError
+- [ ] `elapsed` counts from the first application (`BuffInstance.start`): a refresh restarts the duration and `elapsed_<buff>` but not `elapsed`, and a slowed buff (`slowed_while`) still decays at full speed. [Annie E's `MoveSpeedCalc * max(0, 1 - elapsed / MovementSpeedDuration)` stays 0 after a refresh] Decide; e.g. keep the tick of the last (re)application in `BuffInstance` (the interval rhythm keeps `start`)
+- [ ] `by_level` doesn't check the level: level 0 silently reads the level-20 value (`values[-1]`), 21 raises a raw IndexError, and `V1Request` takes any level. Check `1 <= level <= MAX_LEVEL` in `by_level`, bound the request's levels (request format, decide first)
+- [ ] `evaluate_formula` lets other errors through untyped and without the formula (`floor(inf)`: OverflowError, `ad.x`: AttributeError, a cooldown formula reading `cooldown`: RecursionError), and a NaN result (`0 * inf`) passes into the response, where the JSON encoder refuses it (500). Catch those too and reject NaN
+- [ ] The comment "An empty __builtins__ keeps eval away from open/import" is wrong: `q.__class__.__init__.__globals__['__builtins__']['__import__']` reaches everything. Fine in dev mode, but fix the comment, or check the formula's AST (names, numbers, operators, calls of the known functions, attributes only after slot prefixes), which also gives the PUT clearer errors
+
 AI drafts as a pilot, in Claude Code sessions on the Pro subscription (no API key, no app integration yet; the rule editor stays for review and for the cases the AI gets wrong):
 - [ ] Workflow: Claude Code reads the raw data, writes the rules and sends them through the admin PUT, so the data checks apply like for manual entry
 - [ ] The AI writes only the **structure** (trigger, conditions, actions) and references the scraped named values. It never writes numbers itself

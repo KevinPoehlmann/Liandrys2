@@ -1,4 +1,5 @@
 import json
+import math
 
 import pytest
 
@@ -7,6 +8,7 @@ from src.server.models.result import Origin
 from src.server.models.request import Action, Rank
 from src.server.models.rune import Rune
 from src.server.simulation.character import Character
+from src.server.simulation.exceptions import ComboError
 from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation
 
 
@@ -94,6 +96,26 @@ class TestPurge():
         assert [tick for tick, _ in hits(sim, PURGE)] == shot_ticks
         assert [tick for tick, _ in hits(sim, Origin(kind=OriginKind.ATTACK, name="BA"))] == [
             windup + MISSILE_TICKS, attack_ticks + windup + MISSILE_TICKS]
+
+
+    def test_an_attack_blocked_by_an_endless_purge_is_a_combo_error(self, load_champion, darius):
+        # Rank 5 Purge is a toggle without an end that blocks attacks, so a BA after it can never start.
+        sim = Simulation(urgot(load_champion, level=18, w=5), darius)
+
+        with pytest.raises(ComboError, match="can never be used"):
+            sim.do_combo([blue(ActionType.W), blue(ActionType.BA)])
+
+
+    def test_a_huge_delay_during_an_endless_purge_is_a_combo_error(self, load_champion, darius):
+        # Without the horizon this runs every Purge tick up to the delay, which stalls the API.
+        sim = Simulation(urgot(load_champion, level=18, w=5), darius)
+
+        with pytest.raises(ComboError, match="wait more than"):
+            sim.do_combo([blue(ActionType.W), blue(ActionType.Q, delay=1e6)])
+
+
+    def test_a_cost_check_after_an_endless_block_stays_endless(self, load_champion):
+        assert urgot(load_champion).resource_ready(ActionType.W, math.inf) == math.inf
 
 
 class TestShotsAreAttacks():

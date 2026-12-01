@@ -1,6 +1,6 @@
 from typing import ClassVar
 
-from pydantic import BaseModel
+from pydantic import BaseModel, validator
 
 from src.server.models.change import Change
 from src.server.models.image import Image
@@ -74,6 +74,12 @@ class ExtraAbility(ChampionAbility):
     # The loader sets max ranks only for Q/W/E/R; an extra ability's is entered by hand.
     HAND_MADE: ClassVar[frozenset[str]] = ChampionAbility.HAND_MADE | {"key", "rank_from", "icon", "spell", "maxrank"}
     LOADER_OWNED: ClassVar[frozenset[str]] = ChampionAbility.LOADER_OWNED - {"maxrank"}
+
+    @validator("rank_from")
+    def rank_from_has_ranks(cls, slot: ActionType) -> ActionType:
+        if slot not in (ActionType.Q, ActionType.W, ActionType.E, ActionType.R):
+            raise ValueError(f"rank_from must be Q, W, E or R, not '{slot.value}'")
+        return slot
 
 
 class ItemActive(Ability):
