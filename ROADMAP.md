@@ -57,12 +57,6 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manua
 Open findings of the simulation review (the review and the fixed ones: [docs/decisions.md](docs/decisions.md#simulation-review)).
 
 Findings in `character.py` (repro combos in brackets; fix each with a regression test):
-- [ ] `_action_delay` calls `_remove_expired_status_effects` with the future candidate tick and deletes statuses early (untargetable, Grievous Wounds, slows). [Vayne BA, Vladimir W then Q: the attack hits him in the pool]
-- [ ] Expired slows, cripples and blinds still count when no action was checked since (`_get_slow_value`, `_get_cripple_value`, BLIND in `_basic_attack`): filter by `end > current_tick`
-- [ ] Damage and heals go negative after an overkill (current-health formulas like Mist's Edge below 0 HP; life steal drains). Clamp at 0
-- [ ] Two executes in one tick each take the full remaining health: use `current_hp - total_damage`. [Riven + Collector + BotRK vs Darius at 150 HP]
-- [ ] Current HP doesn't follow max-HP changes (heals fill buff-made "missing" HP, current > max after the buff). [Vladimir + Conqueror, Q E R]
-- [ ] Dead characters keep regenerating (shrinks the overkill in the chart)
 - [ ] Damage sub type `Adaptive` is dealt as true damage: resolve it or raise NotSupported
 - [ ] A recast pushed past its window (delay, waiting for mana) starts as a new first cast while on cooldown. [Riven Q, Q(delay=5)]
 - [ ] Every recast stage pays the full cost again (only stage 0 should; a costly recast can use a PayCost rule). [Urgot W, W]
@@ -74,7 +68,6 @@ Findings in `character.py` (repro combos in brackets; fix each with a regression
 - [ ] `resource_ready` predicts health regen without Grievous Wounds, so the cast starts and then fails with "Not enough health"
 - [ ] `PetCharacter` inherits `_get_bonus_attackspeed`, which reads `self.champion`: a pet formula with `bonus_attackspeed` crashes
 - [ ] Dash, buff-duration and cast-time formulas see `distance` as 0
-- [ ] Stasis uses the first status entry instead of the latest end
 
 Findings in `simulation.py` (repro combos in brackets; fix each with a regression test):
 - [ ] The `Attack` action ignores blind: a blinded Urgot's Purge shots deal full damage and apply on-hit (league-mechanics: blind prevents the hit). Use amount 0 like `_basic_attack_rule`

@@ -165,6 +165,7 @@ class Simulation():
         regenerated = []
         for actor, character in self.actors.items():
             character.current_tick = tick
+            character.follow_max_hp()
             regenerated += character.regenerate(tick, actor)
         for regen_tick in sorted({regen_tick for regen_tick, _ in regenerated}):
             self.effect_list.append(TickEvent(tick=regen_tick, result=[result for t, result in regenerated if t == regen_tick]))

@@ -84,6 +84,16 @@ class TestMistsEdge():
         assert [value for _, value in results(sim, MISTS_EDGE, EffectType.DAMAGE)] == [pytest.approx(physical(0.06 * DARIUS_MAX_HP))]
 
 
+    def test_deals_nothing_below_0_health(self, riven, darius):
+        darius.current_hp = -100
+        sim = Simulation(riven, darius)
+
+        sim.do_combo([blue(ActionType.BA)])
+
+        assert results(sim, MISTS_EDGE, EffectType.DAMAGE) == [(FIRST_HIT, 0)]
+        assert all(heal >= 0 for _, heal in results(sim, LIFE_STEAL_HEAL, EffectType.HEAL))
+
+
 class TestLifeSteal():
 
     def test_heals_from_the_attack_and_on_hit_damage(self, riven, darius):

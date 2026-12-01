@@ -148,6 +148,7 @@ Pages: Haste (redirect from Ability_haste)
 Pages: Healing, Heal_and_shield_power, Life_steal, Vamp (Omnivamp), Grievous_Wounds
 
 - Healing can't exceed max HP. Max HP gains are not healing.
+- Max HP changes (Health): a higher maximum raises current HP by the same amount; a lower one doesn't change current HP unless it is above the new maximum, then it is capped.
 - Heal and shield power: additive with itself, multiplicative with other heal modifiers. Affects self/outgoing heals, shields and drain; **not** life steal, omnivamp or incoming heals.
 - Life steal: % of post-mitigation damage of basic damage (and anything tagged "applies life steal", on-hit item damage). Omnivamp: % of all post-mitigation damage; 33% effectiveness for area/pet/persistent damage against minions and monsters. Neither benefits from heal power.
 - Drain (damage-based heals like Vladimir Q/E): benefits from heal power; pre-mitigation drains are calculated before damage modifiers.
@@ -155,7 +156,7 @@ Pages: Healing, Heal_and_shield_power, Life_steal, Vamp (Omnivamp), Grievous_Wou
 - Grievous Wounds from being hit (Thornmail) lands before the attack's life steal, so the triggering attack already heals less (wiki, owner-confirmed). Keep this order when life steal is built.
 - Open in the wiki: whether vamp counts damage absorbed by shields.
 
-**Simulation:** heals are capped by missing HP in `_apply_heals`. ✓ Grievous Wounds is a status whose strength is the reduction; the strongest counts, it reduces heals and health regeneration (heal results keep the unreduced value in `raw`). ✓ ⚠ No heal power. ✓ Life steal heals from basic and on-hit damage after the tick's damage (origin `vamp / life steal`). ✓ Omnivamp heals from all damage except Ignite/Smite (summoner spells), origin `vamp / omnivamp`. ⚠ The 33 % omnivamp against minions and monsters for area/pet/persistent damage comes with minions. `vamp` on a damage action is a per-rule vamp.
+**Simulation:** heals are capped by missing HP in `_apply_heals`. ✓ `follow_max_hp` follows max HP changes (on buff changes and clock moves). ✓ The dead (HP ≤ 0, kept for the overkill) get no heals, regeneration or max-HP gains; formulas see their current HP as 0, and negative damage or heal amounts count as 0. ✓ Grievous Wounds is a status whose strength is the reduction; the strongest counts, it reduces heals and health regeneration (heal results keep the unreduced value in `raw`). ✓ ⚠ No heal power. ✓ Life steal heals from basic and on-hit damage after the tick's damage (origin `vamp / life steal`). ✓ Omnivamp heals from all damage except Ignite/Smite (summoner spells), origin `vamp / omnivamp`. ⚠ The 33 % omnivamp against minions and monsters for area/pet/persistent damage comes with minions. `vamp` on a damage action is a per-rule vamp.
 
 ## Resources and regeneration
 Pages: Health_regeneration, Mana, Mana_regeneration, Energy, Ability_resource, Grievous_Wounds
@@ -209,7 +210,7 @@ Pages: Crowd_control, Types_of_Crowd_Control, Tenacity
   - B: Cleanse, Milio, mode adjustments (ARAM)
   - C: Garen passive, Brittle (−30%)
 
-**Simulation:** `check_action_delay` blocks by CC; `_apply_tenacity` keeps the 0.3 s minimum. ✓ Tenacity comes from items and buffs (Cleanse) and stacks as one multiplicative product (`MULTIPLICATIVE_STATS`); `get_stat(TENACITY_P)` is the tenacity itself. ⚠ No stacking groups yet. Root and Ground delay dash stages (and count for tenacity); a dash under way goes on. ⚠ No Polymorph/Charm/Flee in `StatusType`; Root doesn't interrupt the few dashes the wiki lists (Akshan E, Camille W, …).
+**Simulation:** `check_action_delay` blocks by CC (stasis and every other status until its latest end); expired statuses stay in `status_effects` and every check filters by `end > tick`; `_apply_tenacity` keeps the 0.3 s minimum. ✓ Tenacity comes from items and buffs (Cleanse) and stacks as one multiplicative product (`MULTIPLICATIVE_STATS`); `get_stat(TENACITY_P)` is the tenacity itself. ⚠ No stacking groups yet. Root and Ground delay dash stages (and count for tenacity); a dash under way goes on. ⚠ No Polymorph/Charm/Flee in `StatusType`; Root doesn't interrupt the few dashes the wiki lists (Akshan E, Camille W, …).
 
 **Cleanse** (wiki): removes all disables except airborne, nearsight, suppression and stasis, plus summoner spell debuffs (Ignite's damage, Exhaust); Ignite's Grievous Wounds stays (Cleanse and Ignite notes; the owner remembers it differently, not testable in the practice tool). Usable during CC except suppression and stasis. 75% tenacity for 3 s, 240 s cooldown. **Simulation:** action `Cleanse(target, statuses, buff_tags)` with the lists in the fixture, buff `tags`, ability flag `usable_during_cc`. ✓
 

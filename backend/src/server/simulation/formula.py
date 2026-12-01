@@ -54,8 +54,12 @@ def _base(stat: Stat) -> Callable[[StatSource], float]:
 def _bonus(stat: Stat) -> Callable[[StatSource], float]:
     return lambda source: source.get_stat(stat) - source.get_base_stat(stat)
 
+# Below 0 (overkill) a unit has no health left to scale with: Mist's Edge deals 0, not negative damage.
+def _current_hp(source: StatSource) -> float:
+    return max(source.current_hp, 0.0)
+
 def _missing_hp(source: StatSource) -> float:
-    return source.get_stat(Stat.HP) - source.current_hp
+    return source.get_stat(Stat.HP) - _current_hp(source)
 
 def _missing_hp_percent(source: StatSource) -> float:
     return _missing_hp(source) / source.get_stat(Stat.HP)
@@ -71,8 +75,8 @@ STAT_VARIABLES: dict[str, Callable[[StatSource], float]] = {
     "armor": _total(Stat.ARMOR), "bonus_armor": _bonus(Stat.ARMOR),
     "mr": _total(Stat.MR), "bonus_mr": _bonus(Stat.MR),
     "max_hp": _total(Stat.HP), "base_hp": _base(Stat.HP), "bonus_hp": _bonus(Stat.HP),
-    "current_hp": lambda source: source.current_hp,
-    "current_hp_percent": lambda source: source.current_hp / source.get_stat(Stat.HP),
+    "current_hp": _current_hp,
+    "current_hp_percent": lambda source: _current_hp(source) / source.get_stat(Stat.HP),
     "missing_hp": _missing_hp,
     "missing_hp_percent": _missing_hp_percent,
     "max_mana": _total(Stat.MANA), "base_mana": _base(Stat.MANA), "bonus_mana": _bonus(Stat.MANA),

@@ -19,6 +19,7 @@ from src.server.simulation.character import Character, soft_cap_movespeed
 from src.server.simulation.exceptions import SimulationError
 from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation
 from src.tests.helpers import regenerated_health
+from src.tests.test_runes import load_rune
 
 
 # Expected values are calculated by hand from the patch 16.23.1 fixtures (live wiki values), not by the simulation.
@@ -273,6 +274,16 @@ class TestSanguinePool():
         assert all(tick >= pool_end for tick, _ in tibbers)
 
 
+    def test_checking_the_next_cast_doesnt_end_the_pool_early(self, load_champion):
+        # Q's start is checked past the pool's end; that check must not delete the pool's untargetability.
+        vayne = Character(load_champion("vayne"), 6, Rank(q=0, w=0, e=0, r=0), [])
+        sim = Simulation(vladimir(load_champion), vayne)
+
+        sim.do_combo([red(ActionType.BA), *combo(ActionType.W, ActionType.Q)])
+
+        assert all(tick >= POOL_TICKS for tick in hits_on_vladimir(sim, ActionType.BA))
+
+
 class TestTidesOfBlood():
 
     def test_full_charge_deals_max_damage_and_slows(self, load_champion, darius):
@@ -352,3 +363,15 @@ class TestCosts():
 
         with pytest.raises(SimulationError, match="health"):
             sim.do_combo(combo(ActionType.W))
+
+
+class TestMaxHealth():
+
+    def test_current_health_follows_the_bonus_health_of_conqueror(self, load_champion, darius):
+        # Conqueror's AP gives Vladimir bonus health; once it is gone his health must not stay above the maximum.
+        vlad = Character(load_champion("vladimir"), 6, Rank(q=3, w=1, e=1, r=1), [], runes=[load_rune("conqueror")])
+        sim = Simulation(vlad, darius)
+
+        sim.do_combo(combo(ActionType.Q, ActionType.E, ActionType.R))
+
+        assert vlad.current_hp <= vlad.get_stat(Stat.HP)

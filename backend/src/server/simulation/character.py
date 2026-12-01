@@ -1,6 +1,6 @@
 from collections import defaultdict
 from dataclasses import replace
-from typing import Iterator, NamedTuple
+from typing import Iterable, Iterator, NamedTuple
 import math
 
 from src.server.models.ability import Ability
@@ -159,7 +159,8 @@ class Character():
         # Slot -> (index of the next stage, tick of the previous cast) while a recast is possible.
         self.recasts: dict[ActionType, tuple[int, int]] = {}
         self.lock_exceptions: set[ActionType] = set()
-        self.current_hp: float = self.get_stat(Stat.HP)
+        self.max_hp: float = self.get_stat(Stat.HP)  # the maximum `current_hp` last followed (follow_max_hp)
+        self.current_hp: float = self.max_hp
         self.resource: CostResource = self._casting_resource()
         self.current_resource: float = self._max_resource()
         self.last_regen_tick: int = 0
@@ -351,6 +352,7 @@ class Character():
         if values:
             instance.values = values
         self._take_snapshots(instance)
+        self.follow_max_hp()
         return instance
 
     def _take_snapshots(self, instance: BuffInstance) -> None:
@@ -371,6 +373,7 @@ class Character():
         if self.active_buffs.pop(name, None) and name in self.pending_cooldowns:
             slot, cooldown_ticks = self.pending_cooldowns.pop(name)
             self.cooldowns[slot] = tick + cooldown_ticks
+        self.follow_max_hp()
 
     def remove_stacks(self, name: str, stacks: int, tick: int) -> None:
         instance = self.active_buffs.get(name)
@@ -379,6 +382,8 @@ class Character():
         instance.stacks -= stacks
         if instance.stacks <= 0:
             self.remove_buff(name, tick)
+        else:
+            self.follow_max_hp()
 
     def expire_buff(self, name: str, end: int) -> None:
         # A refresh moves `end`, so an end event of an older `end` is outdated and ignored.
@@ -431,6 +436,20 @@ class Character():
             return Origin(kind=OriginKind.ABILITY, name=home.value.upper(), buff=buff or self.ability_dict[slot][0].key)
         return Origin(kind=OriginKind.ABILITY, name=slot.value.upper(), buff=buff)
 
+    @property
+    def is_dead(self) -> bool:
+        # The simulation goes on after a death to show the overkill, so health can be below 0.
+        return self.current_hp <= 0
+
+    def follow_max_hp(self) -> None:
+        # A higher maximum raises current health by as much; a lower one only caps it (wiki, Health). Not a heal.
+        # Called when buffs change and when the clock moves (stat formulas over time).
+        max_hp = self.get_stat(Stat.HP)
+        if max_hp > self.max_hp and not self.is_dead:
+            self.current_hp += max_hp - self.max_hp
+        self.current_hp = min(self.current_hp, max_hp)
+        self.max_hp = max_hp
+
     def _healing_factor(self, tick: int) -> float:
         # Grievous Wounds doesn't stack, the strongest counts. It reduces heals and health regeneration, not shields.
         reductions = [strength for end, strength in self.status_effects.get(StatusType.GRIEVOUS_WOUNDS, []) if end > tick]
@@ -474,6 +493,8 @@ class Character():
         results = []
         while self.last_regen_tick + REGEN_TICKS <= tick:
             self.last_regen_tick += REGEN_TICKS
+            if self.is_dead:
+                continue
             pools = [CostResource.HEALTH] + ([self.resource] if self.resource != CostResource.NONE else [])
             for resource in pools:
                 value, maximum, gain = self._pool(resource)
@@ -677,28 +698,27 @@ class Character():
         return 1 - self.get_stat(Stat.TENACITY_P)
         
     def _get_slow_value(self) -> float:
-        #self.remove_expired_status_effects()
-        if not self.status_effects[StatusType.SLOW]:
-            return 1.0
-        return 1 - max(effect[1] for effect in self.status_effects[StatusType.SLOW])
+        return 1 - max(self._status_strengths(StatusType.SLOW, self.current_tick), default=0)
 
     def _get_cripple_value(self) -> float:
-        #self.remove_expired_status_effects()
-        if not self.status_effects[StatusType.CRIPPLE]:
-            return 1.0
-        return math.prod(1 - effect[1] for effect in self.status_effects[StatusType.CRIPPLE])
-        
+        return math.prod(1 - strength for strength in self._status_strengths(StatusType.CRIPPLE, self.current_tick))
 
-    def _remove_expired_status_effects(self, tick: int) -> None:
-        for status, effects in list(self.status_effects.items()):
-            self.status_effects[status] = [(exp, strength) for exp, strength in effects if exp > tick]
-            if not self.status_effects[status]:
-                del self.status_effects[status]
+    # Expired statuses stay in the list: every check filters by its tick, so checking a later tick deletes nothing early.
+    def _status_strengths(self, status: StatusType, tick: int) -> list[float]:
+        return [strength for end, strength in self.status_effects.get(status, []) if end > tick]
+
+    def _has_status(self, status: StatusType, tick: int) -> bool:
+        return bool(self._status_strengths(status, tick))
+
+    def _wait_out(self, statuses: Iterable[StatusType], tick: int) -> int:
+        """The latest end of the statuses still running at `tick`, or `tick` if none is."""
+        return max([end for status in statuses for end, _ in self.status_effects.get(status, []) if end > tick], default=tick)
+
 
 
         
     def _calculate_damage(self, damage: ProcessedDamageProperties) -> tuple[float, float, float]:
-        value = damage.value
+        value = max(damage.value, 0)  # damage never heals
         resistance = self._get_resistance(damage.dmg_sub_type)
         resistance -= (resistance * damage.percent_pen)
         resistance -= damage.flat_pen
@@ -734,13 +754,13 @@ class Character():
 
     def _apply_heals(self, components: list[QueueComponent], tick: int | None = None) -> list[EffectResult]:
         total_heal = 0
-        missing_hp = self.get_stat(Stat.HP) - self.current_hp
+        missing_hp = 0 if self.is_dead else self.get_stat(Stat.HP) - self.current_hp
         factor = self._healing_factor(self.current_tick if tick is None else tick)
         results = []
         for component in components:
             try:
                 assert isinstance(component.props, ProcessedHealProperties), "Heal component must have ProcessedHealProperties"
-                raw_heal = component.props.value
+                raw_heal = max(component.props.value, 0)  # a heal never damages
                 reduced = raw_heal * factor
                 heal = min(reduced, max(missing_hp - total_heal, 0))
                 total_heal += heal
@@ -782,7 +802,7 @@ class Character():
             try:
                 assert isinstance(component.props, ProcessedDamageProperties), "Damage component must have ProcessedDamageProperties"
                 if component.props.execute:
-                    damage = raw_dmg = health_damage = max(self.current_hp, 0)
+                    damage = raw_dmg = health_damage = max(self.current_hp - total_damage, 0)
                     mitigated, shield_results = 0, []
                 else:
                     damage, raw_dmg, mitigated = self._calculate_damage(component.props)
@@ -898,39 +918,18 @@ class Character():
         for instance in self.active_buffs.values():
             if action_type in instance.definition.blocks:
                 tick = max(tick, math.inf if instance.end is None else instance.end)
-        self._remove_expired_status_effects(tick)
 
-        if StatusType.STASIS in self.status_effects:
-            tick = self.status_effects[StatusType.STASIS][0][0]
-
-        if StatusType.SUPPRESSION in self.status_effects:
-            supression_delay = max(supression[0] for supression in self.status_effects[StatusType.SUPPRESSION])
-            tick = max(tick, supression_delay)
-
+        tick = self._wait_out((StatusType.STASIS, StatusType.SUPPRESSION), tick)
         if self._usable_during_cc(action_type):
             return tick
-
-        stuns = {StatusType.STUN, StatusType.SUSPENSION, StatusType.SLEEP, StatusType.AIRBORNE}
-        stun_delays = [max(effect[0] for effect in self.status_effects[stun]) for stun in stuns if stun in self.status_effects]
-        if stun_delays:
-            tick = max(tick, max(stun_delays))
-
+        tick = self._wait_out((StatusType.STUN, StatusType.SUSPENSION, StatusType.SLEEP, StatusType.AIRBORNE), tick)
         # Dashes can't start while rooted or grounded (wiki, Dash); a dash already under way goes on.
         if self._next_stage_dashes(action_type, tick):
-            grounded = [max(effect[0] for effect in self.status_effects[kind])
-                        for kind in (StatusType.ROOT, StatusType.GROUND) if kind in self.status_effects]
-            tick = max([tick] + grounded)
-
-        if action_type == ActionType.BA and StatusType.DISARM in self.status_effects:
-            disarm_delay = max(disarm[0] for disarm in self.status_effects[StatusType.DISARM])
-            tick = max(tick, disarm_delay)
-        
+            tick = self._wait_out((StatusType.ROOT, StatusType.GROUND), tick)
+        if action_type == ActionType.BA:
+            tick = self._wait_out((StatusType.DISARM,), tick)
         if action_type in SLOT_COOLDOWN_REDUCTION or action_type in EXTRA_SLOTS:  # summoner spells can be used while silenced
-            silences = {StatusType.BERSERK, StatusType.SILENCE, StatusType.TAUNT}
-            silence_delay = [max(effect[0] for effect in self.status_effects[silence]) for silence in silences if silence in self.status_effects]
-            if silence_delay:
-                tick = max(tick, max(silence_delay))
-
+            tick = self._wait_out((StatusType.BERSERK, StatusType.SILENCE, StatusType.TAUNT), tick)
         return tick
 
 
@@ -956,7 +955,7 @@ class Character():
         attack_time = 1 / self._get_attackspeed()
         self.cooldowns[ActionType.BA] = tick + to_ticks(attack_time)
         windup_ticks = to_ticks(self.windup_time(attack_time))
-        rule = self._basic_attack_rule(blinded=StatusType.BLIND in self.status_effects)
+        rule = self._basic_attack_rule(blinded=self._has_status(StatusType.BLIND, tick))
         event = RuleEvent(rule=rule, slot=ActionType.BA, owner=action.actor, target=action.target, crit=action.crit)
         return ActionEffect(tick=tick + windup_ticks, rule_events=[event], windup_cancel=self._windup_cancels())
 

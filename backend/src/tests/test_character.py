@@ -10,9 +10,10 @@ from src.server.models.enums import (
     EffectType,
     StatusType
 )
-from src.server.simulation.components import ProcessedDamageProperties, QueueComponent
+from src.server.simulation.components import ProcessedDamageProperties, ProcessedHealProperties, QueueComponent
 from src.server.models.request import Action
 from src.server.simulation.character import soft_cap_movespeed
+from src.server.simulation.formula import evaluate_formula
 
 
 
@@ -94,19 +95,6 @@ class TestCharacter():
         aatrox_with_items.status_effects[StatusType.CRIPPLE] = cripple_list
         result = aatrox_with_items._get_cripple_value()
         assert round(result, 2) == cripple
-
-
-    @pytest.mark.parametrize("initial_stati, tick, expected_stati", [
-        ({}, 1, {}),
-        ({StatusType.STUN: [(60, 1)]}, 30, {StatusType.STUN: [(60, 1)]}),
-        ({StatusType.STUN: [(60, 1)]}, 60, {}),
-        ({StatusType.STUN: [(60, 1), (90, 1)]}, 60, {StatusType.STUN: [(90, 1)]}),
-        ({StatusType.STUN: [(60, 1), (90, 1)], StatusType.SILENCE: [(30, 1)], StatusType.BLIND: [(75, 1)]}, 60, {StatusType.STUN: [(90, 1)], StatusType.BLIND: [(75, 1)]}),
-    ])
-    def test_remove_expired_status_effects(self, aatrox_with_items, initial_stati, tick, expected_stati):
-        aatrox_with_items.status_effects = defaultdict(list, initial_stati)
-        aatrox_with_items._remove_expired_status_effects(tick)
-        assert aatrox_with_items.status_effects == expected_stati
 
 
     @pytest.mark.parametrize("processed_damage_props, output_res, output_raw, output_mit", [
@@ -318,3 +306,97 @@ class TestCharacter():
 ])
 def test_soft_cap_movespeed(raw, capped):
     assert soft_cap_movespeed(raw) == pytest.approx(capped)
+
+
+def true_damage(value: float, execute: bool = False) -> QueueComponent:
+    return QueueComponent(ActionType.Q, Actor.RED, Actor.BLUE, EffectType.DAMAGE, ProcessedDamageProperties(
+        value=value, flat_pen=0, percent_pen=0, dmg_sub_type=DamageSubType.TRUE, execute=execute))
+
+
+def heal(value: float) -> QueueComponent:
+    return QueueComponent(ActionType.Q, Actor.BLUE, Actor.BLUE, EffectType.HEAL, ProcessedHealProperties(value=value))
+
+
+class TestStatusExpiry():
+
+    def test_checking_a_later_action_keeps_running_statuses(self, aatrox_with_items):
+        aatrox_with_items.status_effects = defaultdict(list, {StatusType.UNTARGETABLE: [(60, 0)]})
+        aatrox_with_items.cooldowns[ActionType.Q] = 100
+
+        assert aatrox_with_items.check_action_delay(ActionType.Q, 30) == 100
+        assert aatrox_with_items.is_untargetable(45)
+
+    @pytest.mark.parametrize("stasis, delay", [
+        ([(60, 0), (90, 0)], 90),
+        ([(90, 0), (60, 0)], 90),
+        ([(20, 0)], 30),
+    ])
+    def test_stasis_lasts_until_its_latest_end(self, aatrox_with_items, stasis, delay):
+        aatrox_with_items.status_effects = defaultdict(list, {StatusType.STASIS: stasis})
+        assert aatrox_with_items.check_action_delay(ActionType.BA, 30) == delay
+
+    def test_expired_slows_and_cripples_dont_count(self, aatrox_with_items):
+        aatrox_with_items.status_effects = defaultdict(list, {StatusType.SLOW: [(60, 0.5)], StatusType.CRIPPLE: [(60, 0.5)]})
+        aatrox_with_items.current_tick = 60
+        assert aatrox_with_items._get_slow_value() == 1
+        assert aatrox_with_items._get_cripple_value() == 1
+
+    @pytest.mark.parametrize("blind_end, amount", [(90, "0"), (60, "ad")])
+    def test_blind_misses_only_while_it_lasts(self, aatrox_with_items, blind_end, amount):
+        aatrox_with_items.status_effects = defaultdict(list, {StatusType.BLIND: [(blind_end, 0)]})
+        effect = aatrox_with_items._basic_attack(Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.BA), 60)
+        assert effect.rule_events[0].rule.actions[0].props.amount == amount
+
+
+class TestHealth():
+
+    def test_two_executes_take_the_remaining_health_once(self, aatrox_with_items):
+        aatrox_with_items.current_hp = 100
+        _, results = aatrox_with_items._apply_damages([true_damage(30), true_damage(0, execute=True), true_damage(0, execute=True)])
+        assert [result.value for result in results] == [30, 70, 0]
+        assert aatrox_with_items.current_hp == 0
+
+    def test_negative_damage_and_heals_count_as_0(self, aatrox_with_items):
+        aatrox_with_items.current_hp = 100
+        _, damage_results = aatrox_with_items._apply_damages([true_damage(-50)])
+        heal_results = aatrox_with_items._apply_heals([heal(-50)])
+        assert [result.value for result in damage_results + heal_results] == [0, 0]
+        assert aatrox_with_items.current_hp == 100
+
+    def test_formulas_see_no_health_below_0(self, aatrox_with_items):
+        aatrox_with_items.current_hp = -100
+        context = aatrox_with_items.formula_context(ActionType.Q)
+        assert evaluate_formula("current_hp", context) == 0
+        assert evaluate_formula("current_hp_percent", context) == 0
+        assert evaluate_formula("missing_hp", context) == aatrox_with_items.get_stat(Stat.HP)
+
+    def test_the_dead_dont_regenerate_or_heal(self, aatrox_with_items):
+        aatrox_with_items.current_hp = -10
+        assert aatrox_with_items.regenerate(100, Actor.BLUE) == []
+        assert aatrox_with_items._apply_heals([heal(50)])[0].value == 0
+        assert aatrox_with_items.current_hp == -10
+
+    def test_more_max_health_raises_current_health_as_much(self, aatrox_with_items):
+        aatrox_with_items.current_hp = 300
+        aatrox_with_items.max_hp -= 200
+        aatrox_with_items.follow_max_hp()
+        assert aatrox_with_items.current_hp == 500
+
+    def test_less_max_health_keeps_current_health(self, aatrox_with_items):
+        aatrox_with_items.current_hp = 300
+        aatrox_with_items.max_hp += 200
+        aatrox_with_items.follow_max_hp()
+        assert aatrox_with_items.current_hp == 300
+
+    def test_less_max_health_caps_current_health(self, aatrox_with_items):
+        max_hp = aatrox_with_items.get_stat(Stat.HP)
+        aatrox_with_items.max_hp += 200
+        aatrox_with_items.current_hp = max_hp + 150
+        aatrox_with_items.follow_max_hp()
+        assert aatrox_with_items.current_hp == max_hp
+
+    def test_the_dead_gain_no_health_from_max_health(self, aatrox_with_items):
+        aatrox_with_items.current_hp = -10
+        aatrox_with_items.max_hp -= 200
+        aatrox_with_items.follow_max_hp()
+        assert aatrox_with_items.current_hp == -10

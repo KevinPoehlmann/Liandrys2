@@ -5,6 +5,7 @@ from src.server.models.result import Origin
 from src.server.models.request import Action, Rank
 from src.server.simulation.character import Character
 from src.server.simulation.simulation import Simulation
+from src.tests.helpers import regenerated_health
 
 
 # Expected values are calculated by hand from the fixtures (live wiki values).
@@ -172,3 +173,26 @@ class TestDeath():
 
         assert annie.damage_shielded == pytest.approx(physical(VAYNE_AD, ANNIE_ARMOR + THORNMAIL_ARMOR))
         assert damage(sim, OriginKind.ITEM, "The Collector") == []
+
+
+    def test_two_executes_in_one_tick_take_the_health_once(self, load_champion, load_item, darius):
+        # The attack and Mist's Edge each trigger The Collector in the same tick.
+        riven = Character(load_champion("riven"), 6, Rank(q=3, w=1, e=1, r=1),
+                          [load_item("the_collector"), load_item("blade_of_the_ruined_king")])
+        darius.current_hp = 150
+        sim = Simulation(riven, darius)
+
+        sim.do_combo([action(ActionType.BA, crit=False)])
+
+        assert len(damage(sim, OriginKind.ITEM, "The Collector")) == 2
+        assert darius.current_hp == pytest.approx(0)
+
+
+    def test_the_dead_dont_regenerate(self, riven, darius):
+        darius.current_hp = self.ATTACK + 0.04 * DARIUS_MAX_HP
+        sim = Simulation(riven, darius)
+
+        sim.do_combo([action(ActionType.BA, crit=False), action(ActionType.BA, crit=False)])
+
+        assert sim.deaths[Actor.RED] == RIVEN_HIT_TICK
+        assert regenerated_health(sim, Actor.RED) == 0
