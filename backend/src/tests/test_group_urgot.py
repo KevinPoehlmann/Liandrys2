@@ -3,11 +3,13 @@ import math
 
 import pytest
 
-from src.server.models.enums import ActionType, Actor, EffectType, OriginKind, StatusType, to_ticks
+from src.server.models.enums import ActionType, Actor, EffectType, OriginKind, StatusType, Target, to_ticks
 from src.server.models.result import Origin
 from src.server.models.request import Action, Rank
+from src.server.models.rule import AttackProps, Rule
 from src.server.models.rune import Rune
 from src.server.simulation.character import Character
+from src.server.simulation.events import RuleEvent
 from src.server.simulation.exceptions import ComboError
 from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation
 
@@ -148,6 +150,18 @@ class TestShotsAreAttacks():
 
         sheen = Origin(kind=OriginKind.ITEM, name="Sheen", buff="spellblade")
         assert hits(sim, PURGE) == [] and hits(sim, sheen) == []
+
+
+    def test_an_attack_from_an_on_hit_rule_is_a_new_attack(self, load_champion, darius):
+        # Triggered by a Purge shot's on-hit (factor 0.5) that crit: the new attack takes over neither.
+        sim = Simulation(urgot(load_champion), darius)
+        trigger = RuleEvent(rule=Rule(actions=[]), slot=ActionType.W, owner=Actor.BLUE, target=Actor.RED, crit=True,
+                            damage_factor=0.5, cast=99)
+
+        sim._attack(AttackProps(target=Target.TARGET, amount="10"), trigger, 0)
+
+        [hit] = [entry for entries in sim.queue.values() for entry in entries if isinstance(entry, RuleEvent)]
+        assert (hit.crit, hit.damage_factor) == (None, 1) and hit.cast != 99
 
 
     def test_every_shot_is_its_own_cast_for_electrocute(self, load_champion, darius):

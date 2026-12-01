@@ -149,6 +149,16 @@ class TestSummon():
         assert [tick for tick, _ in pet_hits(sim)] == [SUMMON_TICK + 4, SUMMON_TICK + 16 + 4, SUMMON_TICK + 32 + 7]
 
 
+    def test_pet_can_make_an_attack(self, annie_with_pet, darius):
+        # An Attack action at the summon: attack speed 2 gives a 0.1 s windup, the pet's missile speed 0 no flight.
+        strike = action("Attack", target="target", amount="50", attack_speed="2")
+        sim = Simulation(annie_with_pet(dummy_pet(rules=[rule("on_start", strike)])), darius)
+
+        sim.do_combo(combo(ActionType.R))
+
+        assert [tick for tick, _ in pet_hits(sim)] == [SUMMON_TICK + to_ticks(0.1), SUMMON_TICK + 7, SUMMON_TICK + 31 + 7]
+
+
     def test_owner_can_target_its_pet(self, annie_with_pet, darius):
         shield_pet = rule(None, action("Shield", target="pet", amount="50", duration="3"))
         sim = Simulation(annie_with_pet(e_rules=(shield_pet,)), darius)

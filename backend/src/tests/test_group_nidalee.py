@@ -67,6 +67,16 @@ class TestAspectOfTheCougar():
         assert attack_ticks(cougar) == [WINDUP_TICKS]
 
 
+    def test_cougar_has_no_attack_missile(self, load_champion, darius):
+        caster = nidalee(load_champion)
+        sim = Simulation(caster, darius)
+        human_speed = caster.attack_missile_speed()
+
+        sim.do_combo([blue(ActionType.R)])
+
+        assert (human_speed, caster.attack_missile_speed()) == (2500, 0)
+
+
     @pytest.mark.parametrize("rank", [1, 2])
     def test_q_becomes_takedown_ranked_by_r(self, load_champion, darius, rank):
         sim = Simulation(nidalee(load_champion, r=rank), darius)

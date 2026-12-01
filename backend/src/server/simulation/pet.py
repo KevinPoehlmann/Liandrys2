@@ -16,6 +16,9 @@ class PetCharacter(Character):
     def is_ranged(self) -> bool:
         return self.definition.attack.missile_speed > 0
 
+    def attack_missile_speed(self) -> float:
+        return self.definition.attack.missile_speed
+
     def __init__(self, definition: Pet, owner: Character, slot: ActionType) -> None:
         self.definition: Pet = definition
         self.owner: Character = owner
@@ -71,4 +74,4 @@ class PetCharacter(Character):
             dmg_type=attack.dmg_type,
             dmg_sub_type=attack.dmg_sub_type
         ))
-        return Rule(actions=[damage], speed=str(attack.missile_speed))
+        return Rule(actions=[damage], speed=str(self.attack_missile_speed()))

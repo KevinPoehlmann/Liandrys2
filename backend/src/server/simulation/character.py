@@ -177,6 +177,10 @@ class Character():
         overrides = [instance.definition.range_type for instance in self.active_buffs.values() if instance.definition.range_type]
         return (overrides[-1] if overrides else self.champion.range_type) == RangeType.RANGED
 
+    def attack_missile_speed(self) -> float:
+        # Melee attacks hit at the end of the windup; the cougar form makes Nidalee melee.
+        return self.champion.missile_speed if self.is_ranged else 0
+
     def resolve_slot(self, slot: ActionType) -> ActionType:
         """The slot a key press uses now: an own buff can put an extra ability on it (Q is Takedown in cougar form)."""
         for instance in self.active_buffs.values():
@@ -1022,8 +1026,7 @@ class Character():
             dmg_sub_type=DamageSubType.PHYSIC,
             can_crit=True
         ))
-        # Melee attacks hit at the end of the windup; the cougar form makes Nidalee melee.
-        return Rule(actions=[damage], speed=str(self.champion.missile_speed) if self.is_ranged else "0")
+        return Rule(actions=[damage], speed=str(self.attack_missile_speed()))
     
 
     def _do_ability(self, action: Action, tick: int, target: "Character | None") -> ActionEffect:

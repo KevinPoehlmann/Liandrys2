@@ -505,8 +505,9 @@ class Simulation():
             target=props.target, amount=props.amount, dmg_type=[DamageType.BASIC],
             dmg_sub_type=DamageSubType.PHYSIC, can_crit=props.can_crit))
         actions = [] if owner.is_blinded(tick) else [damage]  # like a basic attack: a blinded one misses
-        hit = Rule(actions=actions, delay=str(windup), speed=str(owner.champion.missile_speed))
-        self._queue_rule(replace(event, rule=hit, cast=cast), tick)
+        hit = Rule(actions=actions, delay=str(windup), speed=str(owner.attack_missile_speed()))
+        # A new attack: neither the triggering attack's crit choice nor its on-hit factor carries over.
+        self._queue_rule(replace(event, rule=hit, cast=cast, crit=None, damage_factor=1), tick)
         target = self._resolve_target(props.target, event)
         self._fire(Trigger.ON_ATTACK, event.owner, target, ActionType.BA, tick + to_ticks(windup), cast=cast,
                    damage_factor=self.attack_factors[cast])
