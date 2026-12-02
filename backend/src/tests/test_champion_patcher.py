@@ -327,6 +327,15 @@ class TestRenames():
         assert result.champion.q.values["TotalDamage"].endswith("+ stacks_VeigarPhenomenalEvil")
 
 
+    def test_a_learned_buff_name_starting_with_a_digit_is_a_rename(self, veigar, old_raw, new_raw):
+        # Like Hubris' buff `6697`, which formulas read as `stacks__6697`.
+        hashed = count_buff(old_raw, new_raw, "4HitCounter")
+
+        result = patch(veigar, old_raw, new_raw)
+
+        assert texts(result.champion.q) == [f"Buff {hashed}: renamed to _4HitCounter"]
+
+
     def test_hand_made_buffs_follow_the_rename_in_every_slot(self, veigar, old_raw, new_raw):
         hashed = count_buff(old_raw, new_raw, "VeigarPhenomenalEvil")
         veigar.passive.buffs = [Buff(name=hashed)]

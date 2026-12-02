@@ -10,7 +10,7 @@ from typing import Iterator
 from pydantic import BaseModel
 
 from src.server.loader.cdragon import (NAMED_BREAKPOINT, NAMED_BREAKPOINTS, NAMED_INTERPOLATION, NAMED_LINEAR,
-                                       SpellValues, field_hash, name_hash, value_name)
+                                       SpellValues, field_hash, name_hash, riot_name, value_name)
 from src.server.loader.champion_builder import (SLOTS, LoadedSpell, apply_loader_part, champion_stats, pet_records,
                                                 last_changed_patch, loaded_spells, own_name, slot_containers)
 from src.server.models.ability import Ability, ExtraAbility
@@ -183,7 +183,7 @@ def unvalidating_reasons(own_slot: str, used: dict[str, set[str]], diffs: dict[s
 
 def _renames(old_names: set[str], new_names: set[str]) -> dict[str, str]:
     # CDragon learned a name it only knew as a hash: the new name hashes to the old h_<hash>.
-    by_hash = {f"h_{field_hash(name)}": name for name in new_names - old_names}
+    by_hash = {f"h_{field_hash(riot_name(name))}": name for name in new_names - old_names}
     return {name: by_hash[name] for name in old_names - new_names if name in by_hash}
 
 

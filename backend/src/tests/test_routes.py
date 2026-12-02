@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from src.server.models.change import Change
-from src.server.models.champion import Champion
+from src.server.models.champion import Champion, RawChampion
 from src.server.models.image import Image
 from src.server.models.item import Item, RawItem
 from src.server.models.patch import Patch, RuneTree
@@ -18,7 +18,7 @@ from src.server.models.rule import Input, StatModifier
 from src.server.models.rune import RawRune, Rune
 from src.server.models.summonerspell import RawSummonerspell, Summonerspell
 from src.server.routes import champion, item, rune, summonerspell
-from src.tests.test_champion_builder import raw_champion
+from src.tests.test_champion_builder import cougar_reading_takedown, raw_champion
 
 
 # One entry per type: route module, prefix, fixture, model, the fetch and update function names in the module.
@@ -267,18 +267,18 @@ class TestHandMadePut():
         saved.assert_not_called()
 
 
-def send_champion(monkeypatch, stored: Champion, body: Champion):
+def send_champion(monkeypatch, stored: Champion, body: Champion, raw: RawChampion | None = None):
     saved = saving(monkeypatch, champion, "update_champion")
     stored_lookup(monkeypatch, "fetch_champion_by_id", stored)
     patch_lookup(monkeypatch, preview=False)
-    monkeypatch.setattr(champion, "fetch_raw_champion", AsyncMock(return_value=raw_champion("Nidalee")))
+    monkeypatch.setattr(champion, "fetch_raw_champion", AsyncMock(return_value=raw or raw_champion("Nidalee")))
     response = request(champion, "champion", "PUT", "/admin/champion/", content=body.json(by_alias=True),
                        headers={"Content-Type": "application/json"})
     return response, saved
 
 
-def put_champion(monkeypatch, stored: Champion, body: Champion) -> Champion:
-    response, saved = send_champion(monkeypatch, stored, body)
+def put_champion(monkeypatch, stored: Champion, body: Champion, raw: RawChampion | None = None) -> Champion:
+    response, saved = send_champion(monkeypatch, stored, body, raw)
     assert response.status_code == 200
     return saved.await_args.args[0]
 
@@ -335,6 +335,17 @@ class TestChampionPut():
         assert written.extra_abilities[-1].name == "Takedown / Javelin Toss"
         assert written.extra_abilities[-1].values == stored.extra_abilities[0].values
         assert "TotalTakedownDamage" in written.extra_abilities[-1].tooltip
+
+
+    def test_values_reading_an_extra_abilitys_spell_resolve_with_the_save(self, monkeypatch):
+        stored = Champion.parse_obj(load("test_group/champions/nidalee.json"))
+        body = stored.copy(deep=True)
+        body.r.values = {**body.r.values, "BaseDamage": "999"}
+
+        written = put_champion(monkeypatch, stored, body, cougar_reading_takedown())
+
+        assert written.r.values["ReadsTakedown"] == "x1.BuffDuration"
+        assert written.r.values == stored.r.values | {"ReadsTakedown": "x1.BuffDuration"}
 
 
     def test_a_spell_the_raw_data_lacks_is_rejected(self, monkeypatch):

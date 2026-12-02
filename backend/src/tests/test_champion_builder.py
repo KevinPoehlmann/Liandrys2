@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from src.server.loader.champion_builder import (SLOTS, apply_loader_part, build_champion, champion_stats,
-                                                default_cast_time, default_cost_resource, extra_spells,
+from src.server.loader.champion_builder import (SLOTS, add_missing_values, apply_loader_part, build_champion,
+                                                champion_stats, default_cast_time, default_cost_resource, extra_spells,
                                                 initial_structure, loaded_spells, missing_cooldowns, pet_characters,
                                                 pet_records, spell_choices, spell_sources, wiki_mismatches)
 from src.server.loader.champion_source import champion_strings, parse_champion_data, parse_wiki_templates
@@ -84,6 +84,18 @@ def nidalee_extras(load_champion, *spells: str | None) -> list[ExtraAbility]:
     return [extra.copy(update={"spell": spell}) for extra, spell in zip(extras, spells)]
 
 
+def cougar_reading_takedown() -> RawChampion:
+    """Nidalee whose R reads a value of the Takedown spell, like Elise R reads her spider E (16.23)."""
+    raw = raw_champion("Nidalee")
+    cougar = next(record for record in raw.cdragon.values()
+                  if isinstance(record, dict) and record.get("mScriptName") == "AspectOfTheCougar")
+    part = {"SourceObject": "Characters/Nidalee/Spells/TakedownAbility/Takedown", "DataValue": "BuffDuration",
+            "__type": "ExternalNamedDataValueCalculationPart"}
+    calculations = cougar["mSpell"].setdefault("mSpellCalculations", {})
+    calculations["ReadsTakedown"] = {"__type": "GameCalculation", "mFormulaParts": [part]}
+    return raw
+
+
 class TestExtraSpells():
 
     def test_an_extra_ability_takes_the_spell_it_names(self, load_champion):
@@ -118,6 +130,31 @@ class TestExtraSpells():
 
         assert [(choice.spell, choice.icon) for choice in choices] == [
             ("Pounce", "nidalee_w2"), ("Swipe", "nidalee_e2"), ("Takedown", "nidalee_q2")]
+
+
+    def test_a_value_of_an_extra_abilitys_spell_refers_to_its_slot(self, load_champion):
+        raw = cougar_reading_takedown()
+
+        spells = loaded_spells(raw, {"r": 4}, nidalee_extras(load_champion, "Takedown"))
+
+        assert spells["r"].values.values["ReadsTakedown"] == "x1.BuffDuration"
+
+
+    def test_a_value_of_a_spell_no_slot_holds_stays_reported(self):
+        spells = loaded_spells(cougar_reading_takedown(), {"r": 4})
+
+        assert "ReadsTakedown" in spells["r"].values.unsupported
+
+
+    def test_missing_values_are_added_and_existing_ones_stay(self, load_champion):
+        nidalee = load_champion("nidalee")
+        nidalee.r.values = {"BaseDamage": "999"}
+        spells = loaded_spells(cougar_reading_takedown(), {"r": 4}, nidalee_extras(load_champion, "Takedown"))
+
+        add_missing_values(nidalee, spells)
+
+        assert nidalee.r.values["BaseDamage"] == "999"
+        assert nidalee.r.values["ReadsTakedown"] == "x1.BuffDuration"
 
 
     def test_the_loaders_part_reaches_the_extra_abilities(self, load_champion):

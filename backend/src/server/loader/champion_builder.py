@@ -1,8 +1,9 @@
 """Builds the loader's part of a champion from its raw data: named values and tooltips per ability."""
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 
 from src.server.loader.cdragon import SpellValues, bin_field, format_number, spell_values
 from src.server.loader.champion_source import loc_keys
@@ -147,7 +148,8 @@ def loaded_spells(raw: RawChampion, max_ranks: dict[str, int],
     spells the extra abilities name, under their slots x1, x2, …"""
     strings = _lower_keys(raw.strings)
     templates = _wiki_by_slot(raw.wiki)
-    spells = {slot: loaded_spell(record, max_ranks.get(slot, 0), strings, templates.get(slot))
+    slots = _slots_by_spell(raw.cdragon, extras)
+    spells = {slot: loaded_spell(record, max_ranks.get(slot, 0), strings, templates.get(slot), slots)
               for slot, record in _spell_records(raw.cdragon).items()}
     return spells | extra_spells(raw, extras)
 
@@ -155,7 +157,9 @@ def loaded_spells(raw: RawChampion, max_ranks: dict[str, int],
 def extra_spells(raw: RawChampion, extras: Sequence[ExtraAbility]) -> dict[str, LoadedSpell]:
     """The spells the extra abilities name; one Riot renamed or removed is missing."""
     strings = _lower_keys(raw.strings)
-    return {slot: loaded_spell(record, extra.maxrank, strings, _wiki_by_name(raw.wiki, spell_name(record, strings)))
+    slots = _slots_by_spell(raw.cdragon, extras)
+    return {slot: loaded_spell(record, extra.maxrank, strings, _wiki_by_name(raw.wiki, spell_name(record, strings)),
+                               slots)
             for slot, (extra, record) in _extra_records(raw.cdragon, extras).items()}
 
 
@@ -200,6 +204,12 @@ def _extra_records(cdragon: dict, extras: Sequence[ExtraAbility]) -> dict[str, t
             if extra.spell and extra.spell.lower() in by_name}
 
 
+def _slots_by_spell(cdragon: dict, extras: Sequence[ExtraAbility]) -> dict[str, str]:
+    """Lowercased script name -> slot, for the values that read another spell's (Elise R: her spider E's)."""
+    records = _spell_records(cdragon) | {slot: record for slot, (_, record) in _extra_records(cdragon, extras).items()}
+    return {record["mScriptName"].lower(): slot for slot, record in records.items()}
+
+
 def spell_choices(raw: RawChampion) -> list[SpellChoice]:
     """The champion's named spells that an extra ability can take its data from: not the slots' own, and only those
     with a display name (attacks, blockers and helper spells have none)."""
@@ -223,13 +233,14 @@ def asset_name(asset: str) -> str:
     return asset.lower().rsplit("/", 1)[-1].rsplit(".", 1)[0]
 
 
-def loaded_spell(record: dict, max_rank: int, strings: dict[str, str], wiki: WikiTemplate | None) -> LoadedSpell:
+def loaded_spell(record: dict, max_rank: int, strings: dict[str, str], wiki: WikiTemplate | None,
+                 spell_slots: Mapping[str, str] = MappingProxyType({})) -> LoadedSpell:
     keys = loc_keys(record)
     return LoadedSpell(
         script_name=record["mScriptName"],
         name=spell_name(record, strings),
         tooltip=strings.get(keys.get("keyTooltip", "").lower(), ""),
-        values=spell_values(record["mSpell"], max_rank),
+        values=spell_values(record["mSpell"], max_rank, spell_slots),
         wiki=wiki,
         dash_hint=dash_hint(record["mSpell"], wiki),
         cast_time=default_cast_time(record["mSpell"], wiki),
@@ -358,10 +369,23 @@ def apply_loader_part(champion: NewChampion, spells: dict[str, LoadedSpell]) -> 
             container.dash_hint = spell.dash_hint
 
 
+def add_missing_values(champion: NewChampion, spells: dict[str, LoadedSpell]) -> None:
+    """Adds the values that resolve only now that an extra ability holds the spell they read (Elise R's reference
+    to her spider E). Existing values stay; replacing them is the next load's job, with the patch's diff."""
+    for slot, container in slot_containers(champion):
+        if slot in spells:
+            container.values |= {name: formula for name, formula in spells[slot].values.values.items()
+                                 if name not in container.values}
+
+
 def slot_containers(champion: NewChampion) -> list[tuple[str, Ability | Passive]]:
     """The passive, Q/W/E/R and the extra abilities under their slots x1, x2, … (ActionType)."""
-    extras = [(f"x{index}", ability) for index, ability in enumerate(champion.extra_abilities, start=1)]
+    extras = list(zip(extra_slots(champion), champion.extra_abilities))
     return [(slot, getattr(champion, slot)) for slot in ("passive",) + SLOTS] + extras
+
+
+def extra_slots(champion: NewChampion) -> list[str]:
+    return [f"x{index}" for index in range(1, len(champion.extra_abilities) + 1)]
 
 
 def initial_structure(ability: Ability, values: dict[str, str]) -> None:

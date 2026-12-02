@@ -12,7 +12,8 @@ from src.server.database import (
     fetch_champion_versions,
     update_champion
 )
-from src.server.loader.champion_builder import apply_loader_part, extra_spells, spell_choices, spell_sources
+from src.server.loader.champion_builder import (SLOTS, add_missing_values, apply_loader_part, extra_slots,
+                                                loaded_spells, spell_choices, spell_sources)
 from src.server.loader.wiki_text import with_texts
 from src.server.models.champion import ShortChampion, Champion
 from src.server.models.enums import RangeType, ResourceType
@@ -68,15 +69,18 @@ async def champion_versions(champion: Champion) -> list[Champion]:
 
 
 async def load_extra_spells(champion: Champion) -> None:
-    """A newly picked spell brings its name, tooltip and values with the save, not only with the next patch."""
+    """A newly picked spell brings its name, tooltip and values with the save, not only with the next patch, and
+    the values of other slots that read it (Elise R reads her spider E) resolve with it."""
     if not any(extra.spell for extra in champion.extra_abilities):
         return
     raw = required_raw(await fetch_raw_champion(champion.champion_id, champion.patch), champion)
-    spells = extra_spells(raw, champion.extra_abilities)
-    if missing := [extra.spell for index, extra in enumerate(champion.extra_abilities, start=1)
-                   if extra.spell and f"x{index}" not in spells]:
+    spells = loaded_spells(raw, {slot: getattr(champion, slot).maxrank for slot in SLOTS}, champion.extra_abilities)
+    extras = {slot: spells[slot] for slot in extra_slots(champion) if slot in spells}
+    if missing := [extra.spell for slot, extra in zip(extra_slots(champion), champion.extra_abilities)
+                   if extra.spell and slot not in extras]:
         raise HTTPException(status_code=422, detail=f"Spells not in the raw data: {', '.join(missing)}")
-    apply_loader_part(champion, spells)
+    apply_loader_part(champion, extras)
+    add_missing_values(champion, spells)
 
 
 @admin.get("/schema")

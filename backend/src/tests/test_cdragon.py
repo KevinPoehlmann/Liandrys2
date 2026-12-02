@@ -8,6 +8,8 @@ from src.server.loader.cdragon import (BUFF_NAMES_BY_HASH, bin_field, field_hash
 
 
 CDRAGON = Path(__file__).parent / "static" / "cdragon"
+ELISE_SPIDER_E_VALUE = {"SourceObject": "Characters/Elise/Spells/EliseSpiderEAbility/EliseSpiderEInitial",
+                        "DataValue": "PBonusIncrease", "__type": "{9e9e2e5c}"}
 
 
 def load_spell(champion: str, script_name: str) -> dict:
@@ -343,7 +345,7 @@ class TestCalculations():
             "{e3b83f84}", "{b5c3348f}", "{1b1d7345}", "{e88568f8}", "{bba88b2a}", "{098531db}", "{32bcea5d}",
             "{1705b20f}", "{0dc6979e}", "{5fbfbf13}", "{93251bfb}", "{1e75ffdf}", "{12395d09}", "{89ae79fa}",
             "{752d125a}", "{0f374711}", "{99a499bd}", "{7bcf22fa}", "{ff849683}", "{7dfdcd99}", "{ecbd8e2e}",
-            "{5a8747c2}", "{c295b00e}"}
+            "{5a8747c2}", "{c295b00e}", "{22eeba1f}", "{10f4da91}"}
 
 
     def test_unknown_fields_on_buff_counters_are_reported(self):
@@ -433,13 +435,19 @@ class TestCalculations():
             "Calc": "ByCharLevelNamedDataValuesInterpolationCalculationPart with unknown field {12345678}"}
 
 
-    def test_values_of_other_spells_are_reported(self):
+    def test_values_of_other_spells_refer_to_their_slot(self):
         # Elise R in 16.23 reads a value of her spider form's E.
-        spell = named_level_spell({"SourceObject": "Characters/Elise/Spells/EliseSpiderEAbility/EliseSpiderEInitial",
-                                   "DataValue": "PBonusIncrease", "__type": "{9e9e2e5c}"}, {})
+        spell = named_level_spell(ELISE_SPIDER_E_VALUE, {})
+
+        assert spell_values(spell, max_rank=0, spell_slots={"elisespidereinitial": "x2"}).values["Calc"] == \
+            "x2.PBonusIncrease"
+
+
+    def test_values_of_spells_no_slot_holds_are_reported(self):
+        spell = named_level_spell(ELISE_SPIDER_E_VALUE, {})
 
         assert spell_values(spell, max_rank=0).unsupported == {
-            "Calc": "refers to PBonusIncrease of another spell (EliseSpiderEInitial)"}
+            "Calc": "refers to PBonusIncrease of EliseSpiderEInitial, which no slot holds"}
 
 
     def test_level_list(self):

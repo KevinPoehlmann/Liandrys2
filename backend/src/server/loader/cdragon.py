@@ -1,6 +1,8 @@
 """Turns CommunityDragon spell data into named values: formula strings our simulation can evaluate."""
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
 
 from src.server.models.enums import stat_growth
 from src.server.simulation.formula import COOLDOWN_MULTIPLIER, ELAPSED_PREFIX, MAX_LEVEL, STACKS_PREFIX, TARGET_PREFIX
@@ -48,8 +50,10 @@ GUESSED_PART_TYPES = (
     "ByCharLevelNamedDataValuesCalculationPart",
     "ExternalNamedDataValueCalculationPart",
 )
-# Buff names CommunityDragon only knows as hashes, found among the strings of the champion's own data (16.21).
+# Buff names CommunityDragon only knows as hashes, found among the strings of the champion's own data (16.21) and
+# the items' (16.23: Dark Seal's ItemGlory, Hubris' buff is named after its item id).
 GUESSED_BUFF_NAMES = (
+    "6697", "ItemGlory",
     "ApheliosPBuffAD", "ApheliosPBuffAP", "ApheliosPBuffAS", "AurelionSolPassive", "BelvethPassiveStacks",
     "BelvethVsJax_JaxQuestReward", "DravenPassiveStacks", "EliseR", "Feast", "GarenWPassive", "GwenP",
     "HeightenedLearning", "JaxRPassiveAttack", "JaxW", "KaisaQEvolved", "KarmaMantra", "KhazixEEvo", "KhazixQEvo",
@@ -90,7 +94,9 @@ class SpellValues:
     calculations: dict[str, dict] = field(default_factory=dict)  # Riot's mSpellCalculations, to compare their structure
 
 
-def spell_values(spell: dict, max_rank: int) -> SpellValues:
+def spell_values(spell: dict, max_rank: int, spell_slots: Mapping[str, str] = MappingProxyType({})) -> SpellValues:
+    """`spell_slots` (lowercased script name -> slot) lets a value of another spell become a reference to its slot
+    (Elise R reads her spider E's `PBonusIncrease` as `x2.PBonusIncrease`)."""
     result = SpellValues()
     for data_value in spell.get("DataValues") or []:
         _add(result, data_value.get("name", ""), lambda: _rank_value(data_value.get("values", []), max_rank))
@@ -102,7 +108,7 @@ def spell_values(spell: dict, max_rank: int) -> SpellValues:
             _add(result, name, lambda: _rank_value(_spell_field(spell, sources), max_rank, first_rank))
     effect_amounts = [amount.get("value") for amount in spell.get("mEffectAmount") or []]
     riot_names = [value.get("name", "") for value in spell.get("DataValues") or []]
-    _add_calculations(result, spell.get("mSpellCalculations") or {}, riot_names, effect_amounts, max_rank)
+    _add_calculations(result, spell.get("mSpellCalculations") or {}, riot_names, effect_amounts, max_rank, spell_slots)
     return result
 
 
@@ -132,10 +138,11 @@ def rune_values(record: dict) -> SpellValues:
 
 
 def _add_calculations(result: SpellValues, calculations: dict, riot_names: list[str],
-                      effect_amounts: list[list[float] | None], max_rank: int) -> None:
+                      effect_amounts: list[list[float] | None], max_rank: int,
+                      spell_slots: Mapping[str, str] = MappingProxyType({})) -> None:
     for index in sorted(_effect_indices(calculations)):
         _add(result, _effect_name(index), lambda: _rank_value(_effect_amount(effect_amounts, index), max_rank))
-    data_values = DataValues(dict(result.values), riot_names)
+    data_values = DataValues(dict(result.values), riot_names, spell_slots)
     for name, calculation in calculations.items():
         _add(result, name, lambda: translate_calculation(data_values.resolve(calculation)))
         if readable := value_name(name):
@@ -193,6 +200,11 @@ def value_name(name: str) -> str | None:
     return None
 
 
+def riot_name(name: str) -> str:
+    """The Riot name behind a readable formula name: `_6697` is Hubris' buff `6697`."""
+    return name[1:] if name[:1] == "_" and name[1:2].isdigit() else name
+
+
 def bin_field(record: dict, name: str, default=None):
     """A field by its name, or by its hash where CommunityDragon doesn't know the name yet ({726ee5cd} = arBaseModifiable)."""
     return record.get(name, record.get(f"{{{field_hash(name)}}}", default))
@@ -224,8 +236,10 @@ class DataValues:
     """A spell's data values as calculations refer to them. Riot finds them by the hash of the lowercased name,
     so Fiora Q's `BADRatio` reads her `bADRatio`; an exact name wins (Lissandra has `slowDuration` and `SlowDuration`)."""
 
-    def __init__(self, values: dict[str, str], riot_names: list[str]) -> None:
+    def __init__(self, values: dict[str, str], riot_names: list[str],
+                 spell_slots: Mapping[str, str] = MappingProxyType({})) -> None:
         self.values = values
+        self.spell_slots = spell_slots
         self.names: dict[str, str] = {}
         for riot_name in riot_names:
             if (name := value_name(riot_name)) in values:
@@ -248,6 +262,8 @@ class DataValues:
         if "mDataValue" in node:
             node["mDataValue"] = self.name(node["mDataValue"])
         match part_type(node):
+            case "ExternalNamedDataValueCalculationPart":
+                return self._slot_value(node)
             case "ByCharLevelNamedDataValuesInterpolationCalculationPart":
                 return {"__type": "ByCharLevelInterpolationCalculationPart"} | self._numbers(node, NAMED_INTERPOLATION)
             case "ByCharLevelNamedDataValuesCalculationPart":
@@ -258,6 +274,13 @@ class DataValues:
                 return ({"__type": "ByCharLevelBreakpointsCalculationPart", "mBreakpoints": breakpoints}
                         | self._numbers(node, NAMED_BREAKPOINTS, {"DataValueBreakpoints"}))
         return node
+
+    def _slot_value(self, node: dict) -> dict:
+        # Only the champion knows which slot holds the other spell, so it resolves at that slot's rank like `q.X`.
+        spell = node.get("SourceObject", "").rsplit("/", 1)[-1]
+        if not (slot := self.spell_slots.get(spell.lower())):
+            raise UnsupportedCalculation(f"refers to {node.get('DataValue')} of {spell}, which no slot holds")
+        return {"__type": "SlotNamedDataValue", "slot": slot, "mDataValue": node.get("DataValue", "")}
 
     def _numbers(self, node: dict, fields: dict[str, str], other_fields: frozenset[str] = frozenset()) -> dict:
         names = (*fields.values(), *other_fields)
@@ -379,9 +402,8 @@ def _part(part: dict) -> str:
             return _scaled(part.get("Coefficient", 0), _buff_elapsed(part))
         case "CooldownMultiplierCalculationPart":  # Riot's haste factor, values with it are already hasted
             return COOLDOWN_MULTIPLIER
-        case "ExternalNamedDataValueCalculationPart":
-            spell = part.get("SourceObject", "").rsplit("/", 1)[-1]
-            raise UnsupportedCalculation(f"refers to {part.get('DataValue')} of another spell ({spell})")
+        case "SlotNamedDataValue":  # an ExternalNamedDataValue after DataValues.resolve
+            return f"{part['slot']}.{_name(part['mDataValue'])}"
         case other:
             raise UnsupportedCalculation(f"part type {other}")
 
