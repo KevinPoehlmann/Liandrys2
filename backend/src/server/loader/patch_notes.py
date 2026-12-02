@@ -227,12 +227,14 @@ def wikitext_to_text(wikitext: str) -> str:
     return re.sub(r"\s+", " ", render_wikitext(wikitext)).strip()
 
 
-def render_wikitext(wikitext: str) -> str:
-    """Templates, links and markup as plain text; whitespace and line breaks stay as they are."""
+def render_wikitext(wikitext: str, renderers: dict | None = None) -> str:
+    """Templates, links and markup as plain text; whitespace and line breaks stay as they are. `renderers` replace
+    the default ones for one kind of text."""
+    renderers = TEMPLATE_RENDERERS | (renderers or {})
     text = FILE_LINK.sub("", REF.sub("", wikitext))
     text = LINK.sub(lambda link: link.group(2) or link.group(1), text)
     while True:  # innermost templates first, until none are left
-        rendered = TEMPLATE.sub(lambda match: _render_template(match.group(1)), text)
+        rendered = TEMPLATE.sub(lambda match: _render_template(match.group(1), renderers), text)
         if rendered == text:
             break
         text = rendered
@@ -240,11 +242,11 @@ def render_wikitext(wikitext: str) -> str:
     return unicodedata.normalize("NFKC", text)
 
 
-def _render_template(content: str) -> str:
+def _render_template(content: str, renderers: dict) -> str:
     name, *params = [part.strip() for part in content.split("|")]
     positional = [param for param in params if "=" not in param]
     named = dict(param.split("=", 1) for param in params if "=" in param)
-    renderer = TEMPLATE_RENDERERS.get(name.lower())
+    renderer = renderers.get(name.lower())
     if renderer:
         return renderer(positional, named)
     return positional[0] if positional else ""

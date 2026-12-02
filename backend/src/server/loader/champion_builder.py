@@ -4,15 +4,15 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from src.server.loader.cdragon import SpellValues, bin_field, spell_values
+from src.server.loader.cdragon import SpellValues, bin_field, format_number, spell_values
 from src.server.loader.champion_source import loc_keys
 from src.server.loader.dash_hint import dash_hint
 from src.server.loader.helper import wiki_to_riot_patch
 from src.server.loader.patchexceptions import PatcherError
-from src.server.loader.wiki_text import blocked_by_spell_shields
+from src.server.loader.wiki_text import blocked_by_spell_shields, template_params
 from src.server.models.ability import Ability, ChampionAbility, DashHint, ExtraAbility
 from src.server.models.champion import NewChampion, RawChampion, WikiTemplate
-from src.server.models.enums import AdaptiveType, RangeType, ResourceType
+from src.server.models.enums import CASTING_RESOURCES, AdaptiveType, CostResource, RangeType, ResourceType
 from src.server.models.image import Image
 from src.server.models.json_validation import ChampionJson
 from src.server.models.passive import ChampionPassive, Passive
@@ -23,6 +23,8 @@ SLOTS = ("q", "w", "e", "r")
 DEFAULT_COOLDOWN = "cooldownTime"
 WIKI_SLOTS = {"Q": "q", "W": "w", "E": "e", "R": "r", "I": "passive"}  # the wiki calls the passive "I" (innate)
 REDIRECT = re.compile(r"#REDIRECT \[\[(.+?)\]\]")
+# A number, "{{fd|0.25}}" or "none"; with several the first is the first cast's: "{{dv|{{tt|{{fd|0.25}}|Initial cast}}|…".
+WIKI_CAST_TIME = re.compile(r"^(?:\{\{(?:dv|tt)\|)*(?:\{\{fd\|)?(?:(\d*\.?\d+)|none|false)\b", re.I)
 SKIN_VARIANT = re.compile(r"_skin\d+\.\w+$")  # apheliosp_skin01.dds, not Wukong's monkeykingstoneskin.dds
 
 
@@ -30,12 +32,13 @@ def build_champion(raw: RawChampion, entry: ChampionJson) -> NewChampion:
     """A newly loaded champion: stats and named values from CDragon, list data (key, ranks, resource, images) from Data Dragon."""
     max_ranks = {slot: spell.maxrank for slot, spell in zip(SLOTS, entry.spells)}
     spells = loaded_spells(raw, max_ranks)
-    abilities = {slot: _new_ability(spells[slot], ddragon_spell.name, ddragon_spell.maxrank, ddragon_spell.image)
+    resource_type = ResourceType(entry.partype or ResourceType.NONE)
+    abilities = {slot: _new_ability(spells[slot], ddragon_spell.name, ddragon_spell.maxrank, ddragon_spell.image, resource_type)
                  for slot, ddragon_spell in zip(SLOTS, entry.spells)}
     champion = NewChampion(
         key=entry.key, name=entry.name, champion_id=raw.champion_id, patch=raw.patch,
         last_changed=last_changed_patch(raw.champion_data),
-        resource_type=ResourceType(entry.partype or ResourceType.NONE), image=entry.image,
+        resource_type=resource_type, image=entry.image,
         passive=ChampionPassive(name=spells["passive"].name or entry.passive.name, image=entry.passive.image,
                                 blocked_by_spell_shield=_blocked_by_spell_shields(spells["passive"])),
         **abilities, **champion_stats(raw.cdragon),
@@ -95,11 +98,31 @@ def _wiki_windup(stats: dict) -> float | None:
     return None
 
 
-def _new_ability(spell: "LoadedSpell", ddragon_name: str, max_rank: int, image: Image) -> ChampionAbility:
+def _new_ability(spell: "LoadedSpell", ddragon_name: str, max_rank: int, image: Image,
+                 resource_type: ResourceType) -> ChampionAbility:
     ability = ChampionAbility(name=spell.name or ddragon_name, maxrank=max_rank, image=image,
-                              blocked_by_spell_shield=_blocked_by_spell_shields(spell))
+                              blocked_by_spell_shield=_blocked_by_spell_shields(spell), cast_time=spell.cast_time,
+                              cost_resource=default_cost_resource(resource_type, spell.values.values))
     initial_structure(ability, spell.values.values)
     return ability
+
+
+def default_cost_resource(resource_type: ResourceType, values: dict[str, str]) -> CostResource:
+    """What the loaded `mana` cost is paid with. Free abilities pay nothing; health costs (Dr. Mundo, Vladimir) are
+    percentages that CDragon's `mana` doesn't hold, so they are entered by hand."""
+    if values.get("mana", "0") == "0":
+        return CostResource.NONE
+    return CASTING_RESOURCES.get(resource_type, CostResource.NONE)
+
+
+def default_cast_time(spell: dict, wiki: WikiTemplate | None) -> str:
+    """The wiki's cast time, which is the lockout measured in game. CDragon's fields only fill in where the wiki has
+    none: they are often animation lengths (Garen Q 0.52 s, wiki "none") or a default 0.25 (decisions "Cast times")."""
+    text = dict(template_params(wiki.text)).get("cast time", "") if wiki else ""
+    if match := WIKI_CAST_TIME.match(text):
+        return match.group(1) or "0"
+    cdragon = spell.get("mCastTime", spell.get("spellCastTime", 0.0))
+    return format_number(cdragon) if cdragon > 0 else "0"  # Vladimir E: -2.0
 
 
 def _blocked_by_spell_shields(spell: "LoadedSpell") -> bool:
@@ -114,6 +137,7 @@ class LoadedSpell:
     values: SpellValues
     wiki: WikiTemplate | None
     dash_hint: DashHint | None = None
+    cast_time: str = "0"  # only a new ability's default, hand-owned afterwards
 
 
 def loaded_spells(raw: RawChampion, max_ranks: dict[str, int],
@@ -207,6 +231,7 @@ def loaded_spell(record: dict, max_rank: int, strings: dict[str, str], wiki: Wik
         values=spell_values(record["mSpell"], max_rank),
         wiki=wiki,
         dash_hint=dash_hint(record["mSpell"], wiki),
+        cast_time=default_cast_time(record["mSpell"], wiki),
     )
 
 

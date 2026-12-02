@@ -54,6 +54,26 @@ def test_a_data_templates_classification_and_counters_become_one_text():
              "Blocked by spell shields: yes · Projectile: no · Draws minion aggro: yes")]
 
 
+@pytest.mark.parametrize("cast_time, text", [
+    ("{{fd|0.25}}", "Cast time: 0.25"),
+    ("{{dv|{{tt|{{fd|0.25}}|Initial cast}}|{{tt|None|Recast}}}}", "Cast time: 0.25 (Initial cast) / None (Recast)"),
+    ("{{pp|0.25 to 0.175 for 4|1;6;11;16|round=3}}", "Cast time: 0.25 to 0.175 (based on level)"),
+])
+def test_the_cast_time_keeps_every_case_with_its_explanation(cast_time, text):
+    assert template_texts(f"{{{{Ability data|Test\n|cast time    = {cast_time}\n}}}}") == [
+        WikiText(label="Classification", text=text)]
+
+
+def test_the_cooldown_start_stands_next_to_the_cast_time():
+    template = """{{Ability data|The Darkin Blade
+|cast time    = none
+|cdstart      = Cooldown starts on first cast and restarts on each successive recast
+}}"""
+    assert template_texts(template) == [WikiText(
+        label="Classification",
+        text="Cast time: none · Cooldown starts: Cooldown starts on first cast and restarts on each successive recast")]
+
+
 @pytest.mark.parametrize("value, blocked", [("True", True), ("true", True), ("False", False), ("Special", False), ("", False)])
 def test_only_a_plain_true_makes_an_ability_blocked_by_spell_shields(value, blocked):
     assert blocked_by_spell_shields(f"{{{{Ability data|Baleful Strike\n|spellshield  = {value}\n|projectile   = True\n}}}}") == blocked

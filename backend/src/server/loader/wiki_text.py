@@ -21,6 +21,11 @@ SPELL_EFFECTS = {"spellaoe": "Area damage"}
 COUNTERS = {"spellshield": "Blocked by spell shields", "projectile": "Projectile", "grounded": "Disabled by grounding",
             "knockdown": "Interrupted by knockdown", "callforhelp": "Draws minion aggro"}
 BOOLEANS = {"true": "yes", "false": "no"}
+# A cast time lists its cases with their explanation, which the default rendering drops: "0.25 (Initial cast) / None (Recast)".
+CAST_TIME_RENDERERS = {
+    "tt": lambda positional, named: " ".join([positional[0], f"({positional[1]})"] if len(positional) > 1 else positional[:1]),
+    "dv": lambda positional, named: " / ".join(positional),
+}
 
 
 def with_texts(sources: dict[str, RawSource]) -> dict[str, RawSource]:
@@ -48,14 +53,15 @@ def template_texts(wikitext: str) -> list[WikiText]:
 
 
 def classification_text(params: dict[str, str]) -> str:
-    def value(name: str) -> str:
-        text = " ".join(wikitext_to_lines(params.get(name, "")).splitlines())
+    def value(name: str, renderers: dict | None = None) -> str:
+        text = " ".join(wikitext_to_lines(params.get(name, ""), renderers).splitlines())
         return BOOLEANS.get(text.lower(), text)
 
     effect = value("spelleffects")
     damage = ", ".join(filter(None, [SPELL_EFFECTS.get(effect, effect), value("damagetype")]))
     lines = [joined({"Targeting": value("targeting"), "Affects": value("affects")}), joined({"Damage": damage}),
-             joined({label: value(name) for name, label in COUNTERS.items()})]
+             joined({label: value(name) for name, label in COUNTERS.items()}),
+             joined({"Cast time": value("cast time", CAST_TIME_RENDERERS), "Cooldown starts": value("cdstart")})]
     return "\n".join(filter(None, lines))
 
 
@@ -105,10 +111,10 @@ def data_texts(wiki_data: dict) -> list[WikiText]:
     return [text for text in texts if text.text]
 
 
-def wikitext_to_lines(wikitext: str) -> str:
+def wikitext_to_lines(wikitext: str, renderers: dict | None = None) -> str:
     text = LIST_ENTRY.sub("\n* ", LINE_BREAK.sub("\n", REF.sub("", COMMENT.sub("", wikitext))))
     lines = []
-    for line in render_wikitext(HTML_TAG.sub("", text)).splitlines():
+    for line in render_wikitext(HTML_TAG.sub("", text), renderers).splitlines():
         heading = HEADING.fullmatch(line.strip())  # a subsection inside the notes ("=== Bugs ===")
         line = heading.group(2) if heading else line
         marker = LIST_MARKER.match(line)

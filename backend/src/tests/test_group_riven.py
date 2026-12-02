@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from src.server.models.enums import ActionType, Actor, EffectType, Stat, StatusType, to_ticks
+from src.server.models.enums import ActionType, Actor, CooldownStage, EffectType, Stat, StatusType, to_ticks
 from src.server.models.champion import Champion
 from src.server.models.item import Item
 from src.server.models.request import Action, Rank
@@ -107,6 +107,49 @@ class TestBrokenWings():
 
         # The recasts come as soon as the lock allows (16, 32); the fourth cast starts over after 13 s from tick 0.
         assert ticks(sim, ActionType.Q) == [8, 24, 40, Q_COOLDOWN_TICKS + Q_CAST_TICKS]
+
+
+    def test_a_recast_can_have_its_own_cast_time(self, load_champion, darius):
+        champion = load_champion("riven")
+        champion.q.stages[1].cast_time = "0.5"  # only the stages as a frame, the time is made up (like Gwen R's later casts)
+        sim = Simulation(riven_from(champion), darius)
+
+        sim.do_combo(combo(ActionType.Q, ActionType.Q, ActionType.Q))
+
+        # The second cast starts at 16 and hits 0.5 s later; the third has the ability's 0.25 s again.
+        second_hit = 16 + to_ticks(0.5)
+        assert ticks(sim, ActionType.Q) == [8, second_hit, second_hit + 8 + Q_CAST_TICKS]
+
+
+    # Riven Q starts its cooldown with the first cast; the other two ways only use her stages as a frame.
+    def test_every_cast_can_restart_the_cooldown(self, load_champion, darius):
+        champion = load_champion("riven")
+        champion.q.cooldown_from = CooldownStage.EACH  # Aatrox Q, Udyr
+        sim = Simulation(riven_from(champion), darius)
+
+        sim.do_combo(combo(ActionType.Q, ActionType.Q, ActionType.Q, ActionType.Q))
+
+        assert ticks(sim, ActionType.Q) == [8, 24, 40, 32 + Q_COOLDOWN_TICKS + Q_CAST_TICKS]  # from the third cast at 32
+
+
+    def test_the_cooldown_can_start_with_the_last_recast(self, load_champion, darius):
+        champion = load_champion("riven")
+        champion.q.cooldown_from = CooldownStage.LAST  # Akali R, Yone E
+        sim = Simulation(riven_from(champion), darius)
+
+        sim.do_combo(combo(ActionType.Q, ActionType.Q, ActionType.Q, ActionType.Q))
+
+        assert ticks(sim, ActionType.Q) == [8, 24, 40, 32 + Q_COOLDOWN_TICKS + Q_CAST_TICKS]
+
+
+    def test_without_the_last_recast_the_cooldown_starts_when_the_window_runs_out(self, load_champion, darius):
+        champion = load_champion("riven")
+        champion.q.cooldown_from = CooldownStage.LAST
+        sim = Simulation(riven_from(champion), darius)
+
+        sim.do_combo(combo(ActionType.Q, ActionType.BA, ActionType.BA, ActionType.BA, ActionType.BA, ActionType.Q))
+
+        assert ticks(sim, ActionType.Q) == [8, to_ticks(4) + Q_COOLDOWN_TICKS + Q_CAST_TICKS]
 
 
     def test_recast_window_runs_out_after_4_seconds(self, load_champion, darius):

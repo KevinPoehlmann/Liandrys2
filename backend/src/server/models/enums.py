@@ -249,6 +249,16 @@ class CostResource(str, Enum):
     MANA="mana"
     ENERGY="energy"
 
+class CooldownStage(str, Enum):
+    """Which casts of an ability with recasts start its cooldown (the wiki's `cdstart`)."""
+    FIRST = "first"  # Riven Q, Lee Sin Q
+    EACH = "each"  # every cast restarts it (Aatrox Q, Udyr)
+    LAST = "last"  # the last recast, or the end of its window (Akali R, Yone E)
+
+
+# The resource bars that pay costs; other bars (Fury, Heat, ...) are filled by abilities, not spent on them.
+CASTING_RESOURCES = {ResourceType.MANA: CostResource.MANA, ResourceType.ENERGY: CostResource.ENERGY}
+
 class StatusType(str, Enum):
     AIRBORNE = "Airborne"
     BERSERK = "Berserk"

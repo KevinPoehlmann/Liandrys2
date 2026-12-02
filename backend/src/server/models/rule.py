@@ -313,6 +313,7 @@ class Dash(StrictModel):
 class Stage(StrictModel):
     recast_window: Formula = "0"  # seconds after the previous stage's cast to cast this one, else the ability starts over
     recast_delay: Formula = "0"  # earliest seconds after the previous stage's cast (Riven Q: 0.3125)
+    cast_time: Formula | None = None  # None: the ability's; recasts often differ (Akali E 0.1, Annie R none)
     icon: IconKey | None = None  # a key of Champion.icons (Sion's W recast: "sion_w2"); None shows the ability's image
     outcomes: list[str] = []
     dash: Dash | None = None

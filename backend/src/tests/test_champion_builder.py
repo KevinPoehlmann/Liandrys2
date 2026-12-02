@@ -5,12 +5,13 @@ from pathlib import Path
 import pytest
 
 from src.server.loader.champion_builder import (SLOTS, apply_loader_part, build_champion, champion_stats,
-                                                extra_spells, initial_structure, loaded_spells, missing_cooldowns,
-                                                spell_choices, spell_sources, wiki_mismatches)
+                                                default_cast_time, default_cost_resource, extra_spells,
+                                                initial_structure, loaded_spells, missing_cooldowns, spell_choices,
+                                                spell_sources, wiki_mismatches)
 from src.server.loader.champion_source import champion_strings, parse_champion_data, parse_wiki_templates
 from src.server.models.ability import ExtraAbility
 from src.server.models.champion import RawChampion, WikiTemplate
-from src.server.models.enums import AdaptiveType, RangeType, ResourceType
+from src.server.models.enums import AdaptiveType, CostResource, RangeType, ResourceType
 from src.server.models.json_validation import ChampionJson
 
 
@@ -147,6 +148,11 @@ class TestBuildChampion():
     def test_the_spell_shield_flag_comes_from_the_wiki(self, veigar):
         assert [veigar.q.blocked_by_spell_shield, veigar.r.blocked_by_spell_shield] == [True, True]
         assert not veigar.passive.blocked_by_spell_shield  # his passive's template has no `spellshield`
+
+
+    def test_new_abilities_cost_mana_and_take_the_wikis_cast_time(self, veigar):
+        assert [veigar.q.cost_resource, veigar.r.cost_resource] == [CostResource.MANA, CostResource.MANA]
+        assert [veigar.q.cast_time, veigar.r.cast_time] == ["0.25", "0.25"]
 
 
     def test_stats_and_values_come_from_cdragon(self, veigar):
@@ -301,6 +307,42 @@ class TestApplyLoaderPart():
         initial_structure(ability, {"maxAmmo": "2", "ammoRechargeTime": "by_rank(16, 14.5, 13, 11.5, 10)"})
 
         assert (ability.charges, ability.recharge) == ("maxAmmo", "ammoRechargeTime")
+
+
+class TestDefaults():
+
+    @staticmethod
+    def wiki(cast_time: str) -> WikiTemplate:
+        return WikiTemplate(title="Template:Data Test/Spell", revision_id=1,
+                            text=f"{{{{Ability data\n|cast time    = {cast_time}\n|costtype     = Mana\n}}}}")
+
+
+    @pytest.mark.parametrize("cast_time, expected", [
+        ("{{fd|0.25}}", "0.25"), ("1", "1"), ("none", "0"), ("None", "0"), ("false", "0"),
+        ("{{dv|{{tt|{{fd|0.25}}|Initial cast}}|{{tt|None|Recast}}}}", "0.25"),  # Annie R: the first cast's
+        ("{{dv|{{tt|None|Immediately starts charging}}|{{tt|{{fd|0.15}}|Recast time}}}}", "0"),  # Briar E
+        ("{{tt|None|Initial cast/recast}}", "0"),  # Irelia E
+    ])
+    def test_the_wikis_cast_time_wins(self, cast_time, expected):
+        assert default_cast_time({"mCastTime": 0.5217, "spellCastTime": 0.25}, self.wiki(cast_time)) == expected
+
+
+    @pytest.mark.parametrize("spell, expected", [
+        ({"mCastTime": 0.23440000414848328, "spellCastTime": 0.25}, "0.2344"), ({"spellCastTime": 0.375}, "0.375"),
+        ({"spellCastTime": -2.0}, "0"), ({}, "0"),
+    ])
+    def test_cdragon_fills_in_where_the_wiki_has_no_number(self, spell, expected):
+        assert default_cast_time(spell, self.wiki("{{pp|0.25 to 0.175 for 4|1;6;11;16|round=3}}")) == expected  # Akali Q
+        assert default_cast_time(spell, None) == expected
+
+
+    @pytest.mark.parametrize("resource_type, cost, expected", [
+        (ResourceType.MANA, "by_rank(55, 65, 75)", CostResource.MANA), (ResourceType.ENERGY, "30", CostResource.ENERGY),
+        (ResourceType.MANA, "0", CostResource.NONE), (ResourceType.FURY, "0", CostResource.NONE),
+        (ResourceType.NONE, "0", CostResource.NONE),
+    ])
+    def test_the_cost_is_paid_with_the_champions_casting_resource(self, resource_type, cost, expected):
+        assert default_cost_resource(resource_type, {"mana": cost}) == expected
 
 
 class TestChampionStats():

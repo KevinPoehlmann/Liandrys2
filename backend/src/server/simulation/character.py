@@ -8,13 +8,14 @@ from src.server.models.enums import (
     ActionType,
     AdaptiveType,
     Actor,
+    CASTING_RESOURCES,
+    CooldownStage,
     CostResource,
     DamageSubType,
     DamageType,
     EffectType,
     OriginKind,
     RangeType,
-    ResourceType,
     RuleActionType,
     Stat,
     StatMode,
@@ -55,8 +56,6 @@ COMPOUNDING_STATS = {Stat.DAMAGE_TAKEN_P}
 # Health, mana and energy regenerate every 0.5 s (16 engine loops), half of the per-second stat each time.
 REGEN_SECONDS = 0.5
 REGEN_TICKS = to_ticks(REGEN_SECONDS)
-CASTING_RESOURCES = {ResourceType.MANA: CostResource.MANA, ResourceType.ENERGY: CostResource.ENERGY}
-
 SUMMONER_SLOTS = (ActionType.S1, ActionType.S2)
 RUNE_SLOTS = tuple(ActionType(f"rune{n}") for n in range(1, 10))
 EXTRA_SLOTS = tuple(ActionType(f"x{n}") for n in range(1, 10))
@@ -1084,21 +1083,15 @@ class Character():
     def _cast_stage(self, action: Action, ability: Ability, tick: int, target: "Character | None") -> ActionEffect:
         slot = action.action_type
         context = self.formula_context(slot)
-        cast_ticks = to_ticks(evaluate_formula(ability.cast_time, context))
         index = self._stage_index(slot, tick)
-        if index == 0:
-            # Only the first cast starts the cooldown and pays; recasts live in their window (Riven Q, Wind Slash).
-            # A recast with a cost of its own pays it with a PayCost rule.
-            cooldown_ticks = self._cooldown_ticks(slot)
-            cooldown_start = tick if ability.cooldown_starts_on_cast else tick + cast_ticks
-            self.cooldowns[slot] = cooldown_start + cooldown_ticks
-            if ability.cooldown_starts_after:
-                self._defer_cooldown(ability.cooldown_starts_after, slot, cooldown_ticks, tick + cast_ticks)
+        stage = ability.stages[index]
+        cast_ticks = to_ticks(evaluate_formula(stage.cast_time or ability.cast_time, context))
         if index + 1 < len(ability.stages):
             self.recasts[slot] = (index + 1, tick)
         else:
             self.recasts.pop(slot, None)
-        stage = ability.stages[index]
+        if index == 0 or ability.cooldown_from != CooldownStage.FIRST:
+            self._start_cooldown(ability, slot, tick, cast_ticks)
         outcome = self._outcome(action, stage)
         params = self._cast_params(ability, action)
         events = [RuleEvent(rule=rule, slot=slot, owner=action.actor, target=action.target, values=params)
@@ -1109,6 +1102,18 @@ class Character():
         dash = self._start_dash(action, stage, cast_end, on_arrival, target) if stage.dash else None
         cost = self._cost_event(action) if index == 0 else []
         return ActionEffect(tick=cast_end, rule_events=cost + on_cast_end, dash=dash)
+
+    def _start_cooldown(self, ability: Ability, slot: ActionType, tick: int, cast_ticks: int) -> None:
+        # Only the first cast pays; a recast with a cost of its own pays it with a PayCost rule.
+        cooldown_ticks = self._cooldown_ticks(slot)
+        start = tick if ability.cooldown_starts_on_cast else tick + cast_ticks
+        recast = self._recast_window(slot)
+        if ability.cooldown_from == CooldownStage.LAST and recast is not None:
+            # A pending recast ignores the cooldown, so counting from the window's end is right if it runs out.
+            start = max(start, recast[1])
+        self.cooldowns[slot] = start + cooldown_ticks
+        if ability.cooldown_starts_after:
+            self._defer_cooldown(ability.cooldown_starts_after, slot, cooldown_ticks, tick + cast_ticks)
 
     def _start_dash(self, action: Action, stage: Stage, start: int, on_arrival: list[RuleEvent],
                     target: "Character | None") -> DashEnd:
