@@ -4,13 +4,14 @@ from datetime import datetime
 import pytest
 
 from src.server.loader.cdragon import field_hash
-from src.server.loader.champion_builder import SLOTS, champion_stats, loaded_spells, slot_containers
+from src.server.loader.champion_builder import SLOTS, champion_stats, loaded_spells, pet_records, slot_containers
 from src.server.loader.champion_patcher import (_calculation_names, _note_lines, keep_earlier_changes,
                                                 patch_champion, recorded_changes, spells_from_document, used_names)
 from src.server.models.ability import ExtraAbility
 from src.server.models.change import Change, patch_note
 from src.server.models.enums import ChangeSource
 from src.server.models.json_validation import ChampionJson
+from src.server.models.pet import PetRecord
 from src.server.models.rule import Buff
 from src.tests.test_champion_builder import VEIGAR_RANKS, fixture, raw_champion
 
@@ -358,6 +359,20 @@ class TestStats():
 
         assert result.champion.hp == veigar.hp + 20
         assert texts(result.champion) == [f"hp: {veigar.hp:g} ⇒ {veigar.hp + 20:g}"]
+        assert result.champion.validated
+
+
+    def test_pet_records_are_replaced_with_lines_only_for_known_ones(self, veigar, old_raw, new_raw):
+        tibbers = fixture("annietibbers.bin.json")
+        new_raw.pets = {"annietibbers": tibbers, "newpet": tibbers}
+        old_record = pet_records(new_raw)["annietibbers"].copy(update={"attackspeed": 1.6})
+        veigar.pet_records = {"annietibbers": old_record, "gonepet": old_record}
+
+        result = patch(veigar, old_raw, new_raw)
+
+        assert set(result.champion.pet_records) == {"annietibbers", "newpet"}
+        assert result.champion.pet_records["annietibbers"].attackspeed == pytest.approx(1.736)
+        assert texts(result.champion) == ["annietibbers attackspeed: 1.6 ⇒ 1.736"]
         assert result.champion.validated
 
 

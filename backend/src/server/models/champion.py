@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, validator
 from src.server.models.change import Change
 from src.server.models.ability import ChampionAbility, ExtraAbility, ShortChampionAbility
 from src.server.models.passive import ChampionPassive
+from src.server.models.pet import PetRecord
 from src.server.models.image import Image
 
 from .pydanticid import PydanticObjectId
@@ -55,6 +56,8 @@ class NewChampion(BaseModel):
     e: ChampionAbility
     r: ChampionAbility
     extra_abilities: list[ExtraAbility] = []
+    # Loader-owned, per CommunityDragon character a pet names (`Pet.character`); fetched only for pets already entered.
+    pet_records: dict[str, PetRecord] = {}
 
     validated: bool = False
     changes: list[Change] = []
@@ -72,7 +75,7 @@ class NewChampion(BaseModel):
         "ad_per_lvl", "mana", "mana_per_lvl", "movementspeed", "armor", "armor_per_lvl", "mr", "mr_per_lvl",
         "attackrange", "hp_regen", "hp_regen_per_lvl", "mana_regen", "mana_regen_per_lvl", "attackspeed",
         "attackspeed_ratio", "attackspeed_per_lvl", "crit_damage", "attack_windup", "windup_modifier", "missile_speed",
-        "validated", "changes", "image", "splash", "icons"})
+        "pet_records", "validated", "changes", "image", "splash", "icons"})
 
     @property
     def containers(self) -> list[ChampionAbility | ChampionPassive]:
@@ -103,6 +106,7 @@ class RawChampion(BaseModel):
     build: str  # CommunityDragon's content version, "16.23.8406595+branch.releases-16-23.content.release"
     fetched_at: datetime
     cdragon: dict  # the whole <champion>.bin.json; untyped on purpose, Riot adds fields every patch
+    pets: dict[str, dict] = {}  # the <character>.bin.json of every character the champion's pets name
     strings: dict[str, str] = {}  # this champion's entries from lol.stringtable.json (tooltips)
     wiki: dict[str, WikiTemplate] = {}  # per template title
     champion_data: dict = {}  # the champion's entry in the wiki's Module:ChampionData/data (cross-check, last change)

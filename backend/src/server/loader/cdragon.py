@@ -2,6 +2,7 @@
 import re
 from dataclasses import dataclass, field
 
+from src.server.models.enums import stat_growth
 from src.server.simulation.formula import COOLDOWN_MULTIPLIER, ELAPSED_PREFIX, MAX_LEVEL, STACKS_PREFIX, TARGET_PREFIX
 
 
@@ -463,9 +464,12 @@ def _clamp(part: dict) -> str:
 
 def _interpolation(part: dict) -> list[float]:
     start, end = _clean(part.get("mStartValue", 0)), _clean(part.get("mEndValue", 0))
-    step = (end - start) / (RIOT_MAX_LEVEL - 1)
     last_level = MAX_LEVEL if part.get("mScalePastDefaultMaxLevel", True) else RIOT_MAX_LEVEL
-    return [start + step * (min(level, last_level) - 1) for level in range(1, MAX_LEVEL + 1)]
+    # With the flag the values follow the champion stat curve instead of a straight line (Yorick's ghouls' health).
+    growth = stat_growth if part.get("mScaleByStatProgressionMultiplier") else lambda level: level - 1
+    share = lambda level: growth(min(level, last_level)) / growth(RIOT_MAX_LEVEL)
+    return [start + (end - start) * share(level) for level in range(1, MAX_LEVEL + 1)]
+
 
 
 def _breakpoints(part: dict) -> list[float]:

@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from src.server.loader.cdragon import (NAMED_BREAKPOINT, NAMED_BREAKPOINTS, NAMED_INTERPOLATION, NAMED_LINEAR,
                                        SpellValues, field_hash, name_hash, value_name)
-from src.server.loader.champion_builder import (SLOTS, LoadedSpell, apply_loader_part, champion_stats,
+from src.server.loader.champion_builder import (SLOTS, LoadedSpell, apply_loader_part, champion_stats, pet_records,
                                                 last_changed_patch, loaded_spells, own_name, slot_containers)
 from src.server.models.ability import Ability, ExtraAbility
 from src.server.models.change import Change, with_hotfix_lines
@@ -83,7 +83,7 @@ def patch_champion(old: NewChampion, old_spells: dict[str, LoadedSpell], raw: Ra
     owned = {own_name(container.name) for _, container in slot_containers(champion)}
     owned |= {own_name(spell.name) for spell in new_spells.values() if spell.name}
     unvalidated = {}
-    champion.changes = data_changes(_stat_lines(champion, champion_stats(raw.cdragon)))
+    champion.changes = data_changes(_stat_lines(champion, champion_stats(raw.cdragon)) + _pet_lines(champion, raw))
     for slot, container in slot_containers(champion):
         diff = diffs.get(slot, SpellDiff())
         lines = _note_lines(notes, container.name, owned)
@@ -322,15 +322,22 @@ def _set_max_rank(ability, max_rank: int, diff: SpellDiff) -> None:
         ability.maxrank = max_rank
 
 
-def _stat_lines(champion: NewChampion, stats: dict) -> list[str]:
+def _stat_lines(stats_owner: BaseModel, stats: dict) -> list[str]:
     """Sets the new stats. Only lines, never a validation: nothing hand-made depends on them."""
     lines = []
     for name, value in stats.items():
-        before = getattr(champion, name)
+        before = getattr(stats_owner, name)
         if before != value:
             lines.append(f"{name}: {_format(before)} ⇒ {_format(value)}")
-            setattr(champion, name, value)
+            setattr(stats_owner, name, value)
     return lines
+
+
+def _pet_lines(champion: NewChampion, raw: RawChampion) -> list[str]:
+    """Sets the new pet records; lines only for records the champion had before (a newly named pet gives none)."""
+    before, champion.pet_records = champion.pet_records, pet_records(raw)
+    return [f"{name} {line}" for name, record in champion.pet_records.items() if name in before
+            for line in _stat_lines(before[name].copy(), record.dict())]
 
 
 def _format(value) -> str:

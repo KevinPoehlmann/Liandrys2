@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from src.server.models.champion import Champion
 from src.server.models.enums import RuleActionType, Stat, Target, Trigger
 from src.server.models.item import Item
+from src.server.models.pet import PetRecord
 from src.server.models.rule import DamageAction, DamageProps, Rule, SlowedWhile, StatModifier
 from src.server.models.rune import Rune
 from src.server.models.summonerspell import Summonerspell
@@ -88,6 +89,17 @@ def test_a_cooldown_hasted_through_a_named_value_is_warned():
     champion.q.values = champion.q.values | {"HastedCD": "Base * 2", "Base": "10 * cooldown_multiplier"}
 
     assert [warning.split(":")[0] for warning in static_warnings(champion)] == ["W"]
+
+
+def test_a_pet_whose_record_is_not_loaded_yet_is_warned(load_champion):
+    annie = load_champion("annie")
+    tibbers = annie.r.pets[0]
+    annie.r.pets.append(tibbers.copy(update={"name": "loaded", "character": "loaded"}))
+    annie.pet_records = {"loaded": PetRecord(**dict.fromkeys(PetRecord.__fields__, 1))}
+    tibbers.character = "annietibbers"
+
+    assert static_warnings(annie) == ["Pet 'tibbers': no record of 'annietibbers' yet; the next loader run fetches it, "
+                                      "until then its stats without a formula are 0"]
 
 
 def test_buffs_nobody_defines_are_warned():

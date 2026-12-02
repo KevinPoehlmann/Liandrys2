@@ -14,6 +14,7 @@ from src.server.models.change import patch_note
 from src.server.models.champion import Champion, RawChampion
 from src.server.models.json_validation import ChampionJson
 from src.server.models.patch import NewPatch
+from src.server.models.pet import Pet
 from src.server.loader.champion_builder import champion_stats
 from src.tests.test_champion_builder import raw_champion
 from src.tests.test_summonerspell_builder import entry
@@ -457,6 +458,23 @@ class TestHotfixOneChampion():
                                              fixture("veigar.strings.json")["entries"], {})
 
         database.upsert_raw_champion.assert_not_called()
+
+
+    @pytest.mark.asyncio
+    async def test_fetches_the_characters_its_pets_name(self, session, patch, database, veigar, stored_raw, loggers):
+        session.responses["annietibbers/annietibbers.bin.json"] = fixture("annietibbers.bin.json")
+        pet = {"name": "tibbers", "duration": "45", "attack": {"amount": "10"}}
+        veigar.r.pets = [Pet.parse_obj(pet | {"character": "annietibbers"}),
+                         Pet.parse_obj(pet | {"name": "typo", "character": "annietibber"})]
+
+        await loader.hotfix_one_champion(veigar_entry(), veigar, {}, session, patch, datetime(2026, 11, 22), BUILD,
+                                         fixture("veigar.strings.json")["entries"], {})
+
+        champion = database.update_champion.call_args.args[0]
+        assert set(champion.pet_records) == {"annietibbers"}
+        assert set(database.upsert_raw_champion.call_args.args[0].pets) == {"annietibbers"}
+        loggers["patch"].warning.assert_any_call(
+            "[CHAMPION] [PET] [Veigar] No CommunityDragon character 'annietibber', its pet keeps no record")
 
 
     @pytest.mark.asyncio

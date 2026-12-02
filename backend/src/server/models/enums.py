@@ -13,6 +13,11 @@ TICKRATE = 1 / TICK_SECONDS  # about 30.3 ticks per second
 MAX_LEVEL = 20
 
 
+def stat_growth(level: int) -> float:
+    """Riot's champion stat curve: how many times the per-level value a stat has gained by `level` (17 at 18)."""
+    return (level - 1) * (0.7025 + 0.0175 * (level - 1))
+
+
 def to_ticks(seconds: float) -> int | float:
     """Whole ticks; an endless duration ("inf") stays math.inf."""
     if math.isinf(seconds):

@@ -6,13 +6,14 @@ import pytest
 
 from src.server.loader.champion_builder import (SLOTS, apply_loader_part, build_champion, champion_stats,
                                                 default_cast_time, default_cost_resource, extra_spells,
-                                                initial_structure, loaded_spells, missing_cooldowns, spell_choices,
-                                                spell_sources, wiki_mismatches)
+                                                initial_structure, loaded_spells, missing_cooldowns, pet_characters,
+                                                pet_records, spell_choices, spell_sources, wiki_mismatches)
 from src.server.loader.champion_source import champion_strings, parse_champion_data, parse_wiki_templates
 from src.server.models.ability import ExtraAbility
 from src.server.models.champion import RawChampion, WikiTemplate
 from src.server.models.enums import AdaptiveType, CostResource, RangeType, ResourceType
 from src.server.models.json_validation import ChampionJson
+from src.server.models.pet import Pet
 
 
 CDRAGON = Path(__file__).parent / "static" / "cdragon"
@@ -425,6 +426,27 @@ class TestChampionStats():
         # The old loader divided it by 100 (fixtures: 0.01 and 0.005).
         assert champion_stats(fixture("veigar.bin.json"))["windup_modifier"] == 1.0
         assert champion_stats(fixture("darius.bin.json"))["windup_modifier"] == 0.5
+
+
+class TestPetRecords():
+
+    def test_the_loader_fetches_only_the_characters_pets_name(self, load_champion):
+        annie = load_champion("annie")
+        annie.r.pets[0].character = "annietibbers"
+        annie.q.pets.append(Pet.parse_obj(annie.r.pets[0].dict() | {"name": "unnamed", "character": None}))
+
+        assert pet_characters(annie) == {"annietibbers"}
+
+    def test_a_pet_character_is_read_like_a_champion(self):
+        raw = raw_champion("Veigar")
+        raw.pets = {"annietibbers": fixture("annietibbers.bin.json")}
+
+        tibbers = pet_records(raw)["annietibbers"]
+
+        # The windup, range and movement speed are real (wiki); health and attack speed are placeholders.
+        assert tibbers.attack_windup == pytest.approx(0.4)
+        assert (tibbers.attackrange, tibbers.missile_speed, tibbers.movementspeed) == (150, 0, 350)
+        assert (tibbers.hp, tibbers.hp_per_lvl, tibbers.attackspeed) == (850, 150, pytest.approx(1.736))
 
 
 def test_raw_strings_are_filtered_like_the_loader_does():

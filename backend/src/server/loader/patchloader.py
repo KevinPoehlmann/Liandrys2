@@ -12,7 +12,7 @@ import aiohttp
 
 import src.server.database as db
 from src.server.loader.champion_builder import (SLOTS, LoadedSpell, build_champion, loaded_spells, missing_cooldowns,
-                                                wiki_mismatches)
+                                                pet_characters, wiki_mismatches)
 from src.server.loader.champion_patcher import (keep_earlier_changes, patch_champion, recorded_changes,
                                                 spells_from_document)
 from src.server.loader.champion_source import (CDRAGON, PBE, cdragon_folder, cdragon_version, fetch_build,
@@ -303,8 +303,10 @@ async def load_champion(entry: ChampionJson, session: SafeSession, patch: NewPat
 
 
 async def _stored_raw_champion(entry: ChampionJson, session: SafeSession, patch: NewPatch, build: str,
-                               strings: dict[str, str], champion_data: dict | None, wiki_name: str | None) -> RawChampion:
-    raw = await _downloaded_raw_champion(entry, session, patch, build, strings, champion_data, wiki_name)
+                               strings: dict[str, str], champion_data: dict | None, wiki_name: str | None,
+                               pet_characters: frozenset[str] = frozenset()) -> RawChampion:
+    raw = await _downloaded_raw_champion(entry, session, patch, build, strings, champion_data, wiki_name,
+                                         pet_characters)
     # Stored before building, so a champion the builder can't handle still has its raw data to look at.
     await db.upsert_raw_champion(raw)
     return raw
@@ -312,9 +314,12 @@ async def _stored_raw_champion(entry: ChampionJson, session: SafeSession, patch:
 
 async def _downloaded_raw_champion(entry: ChampionJson, session: SafeSession, patch: NewPatch, build: str,
                                    strings: dict[str, str], champion_data: dict | None,
-                                   wiki_name: str | None) -> RawChampion:
+                                   wiki_name: str | None, pet_characters: frozenset[str] = frozenset()) -> RawChampion:
     raw = await load_raw_champion(session, patch.patch, cdragon_folder(patch), entry.id_, wiki_name or entry.name,
-                                  build, strings, champion_data)
+                                  build, strings, champion_data, pet_characters)
+    for character in sorted(pet_characters - raw.pets.keys()):
+        patch_logger.warning(f"[CHAMPION] [PET] [{entry.name}] No CommunityDragon character '{character}', its pet "
+                             f"keeps no record")
     if not raw.wiki:
         patch_logger.warning(f"[CHAMPION] [WIKI] [{entry.name}] No wiki data templates found")
     if not raw.champion_data:
@@ -479,7 +484,8 @@ async def patch_one_champion(entry: ChampionJson, old_champion: Champion, notes:
                              strings: dict[str, str], champion_data: dict, wiki_name: str | None = None) -> None:
     if await db.exists_champion_by_name(entry.name, patch.patch):
         return
-    raw = await _stored_raw_champion(entry, session, patch, build, strings, champion_data, wiki_name)
+    raw = await _stored_raw_champion(entry, session, patch, build, strings, champion_data, wiki_name,
+                                     pet_characters(old_champion))
     result = patch_champion(old_champion, await _old_spells(old_champion, old_patch), raw, entry, notes)
     for name, reasons in result.unvalidated.items():
         patch_logger.info(f"[CHAMPION] [PATCH] [{entry.name}] {name} unvalidated: {'; '.join(reasons)}")
@@ -551,7 +557,8 @@ async def hotfix_one_champion(entry: ChampionJson, current: Champion, notes: dic
                               session: SafeSession, patch: Patch, hotfixed_at: datetime, build: str,
                               strings: dict[str, str], champion_data: dict, wiki_name: str | None = None) -> None:
     old_spells = await _old_spells(current, patch)
-    raw = await _downloaded_raw_champion(entry, session, patch, build, strings, champion_data, wiki_name)
+    raw = await _downloaded_raw_champion(entry, session, patch, build, strings, champion_data, wiki_name,
+                                         pet_characters(current))
     result = patch_champion(current, old_spells, raw, entry, _unrecorded_notes(notes, recorded_changes(current)))
     for name, reasons in result.unvalidated.items():
         patch_logger.info(f"[CHAMPION] [HOTFIX] [{entry.name}] {name} unvalidated: {'; '.join(reasons)}")

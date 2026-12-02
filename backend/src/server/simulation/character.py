@@ -18,6 +18,7 @@ from src.server.models.enums import (
     RangeType,
     RuleActionType,
     Stat,
+    stat_growth,
     StatMode,
     StatusType,
     Target,
@@ -623,7 +624,7 @@ class Character():
             return 0    
         scaling_attr = f"{stat_name}_per_lvl"
         scaling_value = getattr(self.champion, scaling_attr, 0)
-        return base_value + scaling_value * (self.level - 1) * (0.7025 + 0.0175 * (self.level - 1))
+        return base_value + scaling_value * stat_growth(self.level)
 
     def _get_bonus_stat(self, stat: Stat) -> float:
         values = [item.stats[stat] for item in self.items if stat in item.stats]
@@ -739,7 +740,7 @@ class Character():
 
     # Attack speed growth per level counts as bonus attack speed, unlike the growth of other stats.
     def _get_bonus_attackspeed(self) -> float:
-        growth = self.champion.attackspeed_per_lvl * (self.level - 1) * (0.7025 + 0.0175 * (self.level - 1))
+        growth = self.champion.attackspeed_per_lvl * stat_growth(self.level)
         return growth + self._get_bonus_stat(Stat.ATTACKSPEED_P)
 
     def _get_attackspeed(self) -> float:

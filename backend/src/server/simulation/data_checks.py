@@ -221,7 +221,16 @@ def static_warnings(document: BaseModel) -> list[str]:
         if unknown:
             warnings.append(f"{label}: formulas read buffs nobody here defines (0 then, a typo?): {', '.join(unknown)}")
         warnings += [f"{label}: {problem}" for problem in _dead_references(container, known_buffs, many_inputs)]
-    return warnings
+    return warnings + _pets_without_record(document)
+
+
+def _pets_without_record(document: BaseModel) -> list[str]:
+    # The loader fetches a pet's record only for pets already entered, so a new one waits for its next run.
+    if not isinstance(document, NewChampion):
+        return []
+    return [f"Pet '{pet.name}': no record of '{pet.character}' yet; the next loader run fetches it, until then its "
+            f"stats without a formula are 0" for container in document.containers if isinstance(container, Ability)
+            for pet in container.pets if pet.character and pet.character not in document.pet_records]
 
 
 def _labeled_containers(document: BaseModel) -> Iterator[tuple[str, Container, dict[str, str]]]:

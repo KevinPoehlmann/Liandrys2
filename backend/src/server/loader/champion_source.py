@@ -37,8 +37,23 @@ async def fetch_strings(session: SafeSession, version: str) -> dict[str, str]:
 
 
 async def fetch_champion_bin(session: SafeSession, version: str, champion_id: str) -> dict:
-    name = champion_id.lower()
-    return await _get_json(session, f"{CDRAGON}{version}/game/data/characters/{name}/{name}.bin.json", "champion", champion_id)
+    return await fetch_character_bin(session, version, champion_id.lower(), "champion")
+
+
+async def fetch_character_bin(session: SafeSession, version: str, name: str, what: str) -> dict:
+    return await _get_json(session, f"{CDRAGON}{version}/game/data/characters/{name}/{name}.bin.json", what, name)
+
+
+async def fetch_pet_bins(session: SafeSession, version: str, characters: frozenset[str]) -> dict[str, dict]:
+    """The characters the champion's pets name. One CommunityDragon doesn't know is left out (the loader warns),
+    so a typo in the editor doesn't stop the champion."""
+    bins = {}
+    for name in sorted(characters):
+        try:
+            bins[name] = await fetch_character_bin(session, version, name, "pet character")
+        except LoadError:
+            continue
+    return bins
 
 
 def champion_strings(strings: dict[str, str], cdragon: dict) -> dict[str, str]:
@@ -137,11 +152,13 @@ def parse_champion_data(text: str) -> dict[str, dict]:
 
 
 async def load_raw_champion(session: SafeSession, patch: str, folder: str, champion_id: str, champion_name: str,
-                            build: str, strings: dict[str, str], champion_data: dict | None = None) -> RawChampion:
+                            build: str, strings: dict[str, str], champion_data: dict | None = None,
+                            pet_characters: frozenset[str] = frozenset()) -> RawChampion:
     cdragon = await fetch_champion_bin(session, folder, champion_id)
     return RawChampion(
         champion_id=champion_id, patch=patch, build=build, fetched_at=datetime.now(),
-        cdragon=cdragon, strings=champion_strings(strings, cdragon),
+        cdragon=cdragon, pets=await fetch_pet_bins(session, folder, pet_characters),
+        strings=champion_strings(strings, cdragon),
         wiki=await fetch_wiki_templates(session, champion_name), champion_data=champion_data or {},
     )
 

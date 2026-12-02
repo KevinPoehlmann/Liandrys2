@@ -179,6 +179,18 @@ class TestCalculations():
         assert formula.endswith("17, 18, 18, 18)")
 
 
+    def test_level_interpolation_can_follow_the_champion_stat_curve(self):
+        # Yorick's ghouls' health (YorickPassiveGhoulHealth), checked in game: not a straight line.
+        part = {"__type": "ByCharLevelInterpolationCalculationPart", "mStartValue": 100, "mEndValue": 300,
+                "mScaleByStatProgressionMultiplier": True}
+
+        levels = translate_calculation({"__type": "GameCalculation", "mFormulaParts": [part]}).split(", ")
+
+        assert levels[0] == "by_level(100"
+        assert levels[8] == f"{100 + 200 * 8 * 0.8425 / 17:.12g}"  # level 9: 8 times the per-level value of 17
+        assert levels[17] == "300"
+
+
     def test_breakpoints_change_the_bonus_per_level(self):
         values = spell_values(load_spell("darius", "DariusHemoMarker"), max_rank=0).values
 

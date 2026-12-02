@@ -16,6 +16,7 @@ from src.server.models.enums import CASTING_RESOURCES, AdaptiveType, CostResourc
 from src.server.models.image import Image
 from src.server.models.json_validation import ChampionJson
 from src.server.models.passive import ChampionPassive, Passive
+from src.server.models.pet import PetRecord
 from src.server.models.raw_source import RawSource, SpellChoice
 
 
@@ -294,6 +295,21 @@ def champion_stats(cdragon: dict) -> dict:
         "range_type": _range_type(cdragon, record),
         "adaptive_type": AdaptiveType.MAGIC if record.get("mAdaptiveForceToAbilityPowerWeight") else AdaptiveType.PHYSICAL,
     }
+
+
+def pet_characters(champion: NewChampion) -> frozenset[str]:
+    """The CommunityDragon characters the champion's pets name; Riot's champion data never links them."""
+    return frozenset(pet.character for container in champion.containers if isinstance(container, Ability)
+                     for pet in container.pets if pet.character)
+
+
+def pet_records(raw: RawChampion) -> dict[str, PetRecord]:
+    # A pet's character has a CharacterRecord like a champion, so the champion stats read it.
+    records = {}
+    for name, cdragon in raw.pets.items():
+        stats = champion_stats(cdragon)
+        records[name] = PetRecord(**{field: stats[field] for field in PetRecord.__fields__})
+    return records
 
 
 def _attack_windup(attack: dict) -> float:

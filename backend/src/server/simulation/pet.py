@@ -3,7 +3,7 @@ import math
 
 from src.server.models.enums import ActionType, CostResource, DamageSubType, RuleActionType, Stat, Target
 from src.server.models.result import Origin
-from src.server.models.pet import Pet
+from src.server.models.pet import Pet, PetRecord
 from src.server.models.rule import DamageAction, DamageProps, Rule
 from src.server.simulation.character import MISSED_ATTACK, Character
 from src.server.simulation.exceptions import DataError
@@ -16,10 +16,13 @@ class PetCharacter(Character):
 
     @property
     def is_ranged(self) -> bool:
-        return self.definition.attack.missile_speed > 0
+        return self.attack_missile_speed() > 0
 
     def attack_missile_speed(self) -> float:
-        return self.definition.attack.missile_speed
+        speed = self.definition.attack.missile_speed
+        if speed is None:
+            speed = self.record.missile_speed if self.record else 0
+        return speed
 
     def __init__(self, definition: Pet, owner: Character, slot: ActionType) -> None:
         self.definition: Pet = definition
@@ -30,6 +33,7 @@ class PetCharacter(Character):
         self.expired: bool = False
         self.end: int | float = math.inf  # its expire tick; rules on it still run, new attacks don't start
         self.extra_slots: dict = {}
+        self.record: PetRecord | None = owner.champion.pet_records.get(definition.character or "")
         self._setup(owner.level, [], {}, {})
 
 
@@ -66,7 +70,13 @@ class PetCharacter(Character):
 
     def get_base_stat(self, stat: Stat) -> float:
         formula = self.definition.stats.get(stat)
-        return evaluate_formula(formula, self.formula_context(ActionType.PASSIVE)) if formula else 0
+        if formula:
+            return evaluate_formula(formula, self.formula_context(ActionType.PASSIVE))
+        if self.record is None:
+            return 0
+        # Decided linear in the owner's level; a stat that really grows has a formula from the summoning ability.
+        per_level = getattr(self.record, f"{stat.value}_per_lvl", 0)
+        return getattr(self.record, stat.value, 0) + per_level * (self.level - 1)
 
     def _get_bonus_attackspeed(self) -> float:
         return self._get_bonus_stat(Stat.ATTACKSPEED_P)  # no level growth: pets have no champion record
@@ -86,7 +96,10 @@ class PetCharacter(Character):
         return self.owner.resolve_damage_sub_type(sub_type)
 
     def windup_time(self, attack_time: float) -> float:
-        return attack_time * self.definition.attack.windup
+        windup = self.definition.attack.windup or (self.record and self.record.attack_windup)
+        if not windup:
+            raise DataError(f"Pet '{self.name}' needs a windup: enter one or a character whose record is loaded")
+        return attack_time * windup
 
     def _basic_attack_rule(self, blinded: bool) -> Rule:
         if blinded:

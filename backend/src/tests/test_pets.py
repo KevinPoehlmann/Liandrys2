@@ -4,7 +4,7 @@ from pydantic import ValidationError
 
 from src.server.models.champion import Champion
 from src.server.models.enums import ActionType, Actor, EffectType, RuleActionType, Stat, Target, to_ticks
-from src.server.models.pet import Pet
+from src.server.models.pet import Pet, PetRecord
 from src.server.models.request import Action, Rank
 from src.server.models.rule import Rule
 from src.server.routes.helpers import reject_reserved_inputs
@@ -58,8 +58,10 @@ def without_tibbers(champion: Champion) -> Champion:
 
 @pytest.fixture
 def annie_with_pet(load_champion):
-    def _build(pet: dict | None = None, e_rules: tuple[dict, ...] = (), scenario: dict | None = None) -> Character:
+    def _build(pet: dict | None = None, e_rules: tuple[dict, ...] = (), scenario: dict | None = None,
+               records: dict[str, PetRecord] | None = None) -> Character:
         champion = without_tibbers(load_champion("annie"))
+        champion.pet_records = records or {}
         champion.r.pets.append(Pet.parse_obj(pet or dummy_pet()))
         champion.r.stages[0].rules.append(Rule.parse_obj(rule(None, action("Summon", pet="dummy"))))
         champion.e.stages[0].rules.extend(Rule.parse_obj(r) for r in e_rules)
@@ -301,3 +303,52 @@ class TestPetContext():
 
         with pytest.raises(DataError, match="attackspeed"):
             sim.do_combo(combo(ActionType.R))
+
+
+# Tibbers' CommunityDragon record (annietibbers.bin.json).
+TIBBERS_RECORD = PetRecord(hp=850, hp_per_lvl=150, ad=0, ad_per_lvl=0, armor=0, armor_per_lvl=0, mr=0, mr_per_lvl=0,
+                           movementspeed=350, attackrange=150, attackspeed=1.736, attack_windup=0.4, missile_speed=0)
+
+
+class TestPetRecord():
+
+    @staticmethod
+    def record_pet(annie_with_pet, record: PetRecord = TIBBERS_RECORD, **attack) -> PetCharacter:
+        pet = dummy_pet() | {"character": "annietibbers", "stats": {"attackspeed": "1"}}
+        pet["attack"] = {"amount": "10"} | attack
+        annie = annie_with_pet(pet, records={"annietibbers": record})
+        definition, slot = annie.pet_definitions["dummy"]
+        return PetCharacter(definition, annie, slot)
+
+    def test_stats_without_a_formula_come_from_the_record(self, annie_with_pet):
+        pet = self.record_pet(annie_with_pet)
+
+        assert pet.get_base_stat(Stat.HP) == 850 + 150 * 5  # linear in the owner's level (6)
+        assert pet.get_base_stat(Stat.MOVESPEED) == 350
+        assert pet.get_base_stat(Stat.ATTACKSPEED_P) == 1  # the formula wins over the record's 1.736
+
+    def test_windup_and_missile_speed_come_from_the_record(self, annie_with_pet):
+        melee = self.record_pet(annie_with_pet)
+        ranged = self.record_pet(annie_with_pet, TIBBERS_RECORD.copy(update={"missile_speed": 1200}))
+
+        assert melee.windup_time(1.0) == pytest.approx(0.4)
+        assert (melee.is_ranged, ranged.is_ranged) == (False, True)
+        assert ranged.attack_missile_speed() == 1200
+
+    def test_the_entered_attack_wins_over_the_record(self, annie_with_pet):
+        pet = self.record_pet(annie_with_pet, windup=0.25, missile_speed=900)
+
+        assert pet.windup_time(1.0) == pytest.approx(0.25)
+        assert pet.attack_missile_speed() == 900
+
+    def test_pet_without_windup_or_record_is_a_data_error(self, annie_with_pet, darius):
+        pet = dummy_pet() | {"character": "annietibbers"}
+        pet["attack"] = {"amount": "10"}
+        sim = Simulation(annie_with_pet(pet), darius)
+
+        with pytest.raises(DataError, match="windup"):
+            sim.do_combo(combo(ActionType.R))
+
+    def test_character_must_be_a_cdragon_folder_name(self):
+        with pytest.raises(ValidationError, match="folder name"):
+            Pet.parse_obj(dummy_pet() | {"character": "AnnieTibbers"})
