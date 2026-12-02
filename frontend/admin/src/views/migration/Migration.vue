@@ -1,21 +1,31 @@
 <template>
   <div class="p-6 space-y-4">
     <h1 class="text-2xl font-bold">Database Migration</h1>
-    <div class="db-white p-4 rounded shadow">
-      <div>
-        <label><input type="checkbox" v-model="request.patch" /> Patch</label>
-        <label><input type="checkbox" v-model="request.champion" /> Champion</label>
-        <label><input type="checkbox" v-model="request.item" /> Item</label>
-        <label><input type="checkbox" v-model="request.rune" /> Rune</label>
-        <label><input type="checkbox" v-model="request.summonerspell" /> Summonerspell</label>
-      </div>
-      <button class="bg-red-700 text-white py-2 px-4 rounded" @click="confirmMigration">Migrate</button>
+    <div class="bg-white p-4 rounded shadow space-y-3">
+      <table v-if="status" class="text-sm">
+        <thead>
+          <tr class="text-left"><th class="pr-6">Type</th><th class="pr-6">Version</th><th>Outdated documents</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="(version, kind) in status.versions" :key="kind">
+            <td class="pr-6">{{ kind }}</td>
+            <td class="pr-6">{{ version }}</td>
+            <td :class="{ 'text-yellow-700 font-semibold': status.outdated[kind] }">{{ status.outdated[kind] }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-if="status && !outdatedTotal">Everything is up to date.</p>
+      <button class="bg-red-700 text-white py-2 px-4 rounded disabled:opacity-50" :disabled="!outdatedTotal || running"
+              @click="showConfirm = true">
+        {{ running ? "Migrating..." : "Migrate" }}
+      </button>
+      <p v-if="failure" class="text-red-700">{{ failure }}</p>
     </div>
 
     <div v-if="showConfirm" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
       <div class="bg-white p-4 rounded shadow-xl">
         <h3 class="font-bold mb-2">Migrate Database?</h3>
-        <p class="mb-4">This operation will modify existing data. Proceed?</p>
+        <p class="mb-4">This changes {{ outdatedTotal }} documents. Proceed?</p>
         <div class="flex justify-end space-x-2">
           <button class="bg-gray-200 px-4 py-1 rounded" @click="showConfirm = false">Cancel</button>
           <button class="bg-blue-600 text-white px-4 py-1 rounded" @click="runMigration">Confirm</button>
@@ -23,42 +33,60 @@
       </div>
     </div>
 
-    <div v-if="result">
-      <h3 class="font-semibold mt-4">Result</h3>
-      <pre>{{ result }}</pre>
+    <div v-if="result" class="bg-white p-4 rounded shadow space-y-2 text-sm">
+      <h3 class="font-semibold">Result</h3>
+      <p v-for="(count, step) in result.migrated" :key="step">{{ step }}: {{ count }} documents</p>
+      <p v-if="!Object.keys(result.migrated).length">Nothing to migrate.</p>
+      <p v-for="error in result.errors" :key="error" class="text-red-700">{{ error }}</p>
+      <details v-if="result.warnings.length">
+        <summary class="text-yellow-700">{{ result.warnings.length }} warnings</summary>
+        <p v-for="warning in result.warnings" :key="warning">{{ warning }}</p>
+      </details>
     </div>
   </div>
 </template>
 
-<script setup>
-import { ref, reactive } from 'vue';
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import axios from 'axios'
 
-const request = reactive({
-  patch: false,
-  champion: false,
-  item: false,
-  rune: false,
-  summonerspell: false
-});
+interface MigrationStatus {
+  versions: Record<string, number>
+  outdated: Record<string, number>
+}
 
-const result = ref(null);
-const showConfirm = ref(false);
+interface MigrationResult {
+  migrated: Record<string, number>
+  warnings: string[]
+  errors: string[]
+}
 
-function confirmMigration() {
-  if (Object.values(request).some(Boolean)) {
-    showConfirm.value = true;
-  } else {
-    alert("Please select at least one migration.");
-  }
+const status = ref<MigrationStatus | null>(null)
+const result = ref<MigrationResult | null>(null)
+const failure = ref("")
+const showConfirm = ref(false)
+const running = ref(false)
+
+const outdatedTotal = computed(() =>
+  Object.values(status.value?.outdated ?? {}).reduce((sum, count) => sum + count, 0))
+
+onMounted(fetchStatus)
+
+async function fetchStatus() {
+  status.value = (await axios.get<MigrationStatus>("/admin/migration/")).data
 }
 
 async function runMigration() {
-  showConfirm.value = false;
-  const res = await fetch("/admin/migration/", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(request)
-  });
-  result.value = await res.json();
+  showConfirm.value = false
+  running.value = true
+  failure.value = ""
+  try {
+    result.value = (await axios.post<MigrationResult>("/admin/migration/")).data
+  } catch (err) {
+    failure.value = axios.isAxiosError(err) ? err.response?.data?.detail ?? err.message : String(err)
+  } finally {
+    running.value = false
+    await fetchStatus()
+  }
 }
 </script>

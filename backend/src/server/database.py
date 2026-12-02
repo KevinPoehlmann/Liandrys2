@@ -5,6 +5,7 @@ import os
 from bson import ObjectId
 from motor.core import AgnosticCollection, AgnosticDatabase
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase, AsyncIOMotorCollection
+from pymongo import UpdateOne
 from pymongo.collation import Collation
 from pymongo.errors import DuplicateKeyError, InvalidURI
 from pymongo.results import UpdateResult
@@ -82,6 +83,61 @@ raw_item_collection: AgnosticCollection = database.raw_items
 raw_rune_collection: AgnosticCollection = database.raw_runes
 
 
+#------------------Schema versions----------------------------------------
+
+SCHEMA_VERSION = "schema_version"
+# What the loader writes today: one higher with every migration in `migrations.py` (a test checks it).
+SCHEMA_VERSIONS = {"patch": 1, "champion": 1, "item": 0, "rune": 0, "summonerspell": 0}
+
+
+def _collection(kind: str) -> AgnosticCollection:
+    return {"patch": patch_collection, "champion": champion_collection, "item": item_collection,
+            "rune": rune_collection, "summonerspell": summonerspell_collection}[kind]
+
+
+def _versioned(kind: str, document: dict) -> dict:
+    return document | {SCHEMA_VERSION: SCHEMA_VERSIONS[kind]}
+
+
+def _at_version(version: int) -> dict:
+    # Documents from before the versioning have no field; `None` matches a missing field too.
+    return {SCHEMA_VERSION: {"$in": [None, 0]}} if version == 0 else {SCHEMA_VERSION: version}
+
+
+def _older_than(version: int) -> dict:
+    return {"$or": [{SCHEMA_VERSION: None}, {SCHEMA_VERSION: {"$lt": version}}]}
+
+
+async def count_outdated_documents() -> dict[str, int]:
+    """Per type, the documents the migration hasn't brought to today's version yet."""
+    async def count(kind: str) -> int:
+        version = SCHEMA_VERSIONS[kind]
+        return await _collection(kind).count_documents(_older_than(version)) if version else 0
+    counts = await asyncio.gather(*(count(kind) for kind in SCHEMA_VERSIONS))
+    return dict(zip(SCHEMA_VERSIONS, counts))
+
+
+async def fetch_documents_at_version(kind: str, version: int) -> list[dict]:
+    return [document async for document in _collection(kind).find(_at_version(version))]
+
+
+async def migrate_all(kind: str, version: int, update: dict) -> int:
+    """One `update_many` over every document at `version`, which also moves them to the next."""
+    update = update | {"$set": update.get("$set", {}) | {SCHEMA_VERSION: version + 1}}
+    result = await _collection(kind).update_many(_at_version(version), update)
+    return result.modified_count
+
+
+async def migrate_each(kind: str, version: int, changes: dict[ObjectId, dict]) -> int:
+    """One `$set` per document (an empty one only moves it to the next version), sent as one bulk write."""
+    if not changes:
+        return 0
+    writes = [UpdateOne({"_id": id_} | _at_version(version), {"$set": fields | {SCHEMA_VERSION: version + 1}})
+              for id_, fields in changes.items()]
+    result = await _collection(kind).bulk_write(writes, ordered=False)
+    return result.modified_count
+
+
 
 
 
@@ -120,7 +176,7 @@ def patch_document(patch: NewPatch) -> dict:
     # MongoDB only takes string keys; reading the document turns the tree ids back into ints.
     document = patch.dict(exclude={"id"})
     document["rune_trees"] = {str(tree_id): tree for tree_id, tree in document["rune_trees"].items()}
-    return document
+    return _versioned("patch", document)
 
 
 async def add_patch(patch: NewPatch) -> str:
@@ -229,7 +285,7 @@ async def fetch_raw_champion(champion_id: str, patch: str) -> RawChampion | None
 
 
 async def add_champion(champion: NewChampion) -> str:
-    document = champion.dict()
+    document = _versioned("champion", champion.dict())
     result = await champion_collection.insert_one(document)
     return result.inserted_id
 
@@ -319,7 +375,7 @@ async def fetch_raw_item(item_id: str, patch: str) -> RawItem | None:
 
 
 async def add_item(item: NewItem) -> str:
-    document = item.dict()
+    document = _versioned("item", item.dict())
     result = await item_collection.insert_one(document)
     return result.inserted_id
 
@@ -373,7 +429,7 @@ async def update_item(item: Item):
 
 
 async def add_rune(rune: NewRune) -> str:
-    document = rune.dict()
+    document = _versioned("rune", rune.dict())
     result = await rune_collection.insert_one(document)
     return result.inserted_id
 
@@ -450,7 +506,7 @@ async def fetch_raw_summonerspell(key: str, patch: str) -> RawSummonerspell | No
 
 
 async def add_summonerspell(summonerspell: NewSummonerspell) -> str:
-    document = summonerspell.dict()
+    document = _versioned("summonerspell", summonerspell.dict())
     result = await summonerspell_collection.insert_one(document)
     return result.inserted_id
 

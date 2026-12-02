@@ -19,8 +19,6 @@ class NewPatch(BaseModel):
     masterwork_border: Image | None = None  # Ornn's frame, drawn over a legendary item's icon when upgraded
     rune_trees: dict[int, RuneTree] = {}  # by tree id (8000: Precision)
 
-    cached_documents: int = 0
-
     champion_count: int = 0
     item_count: int = 0
     rune_count: int = 0

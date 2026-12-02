@@ -19,6 +19,7 @@ backend/            FastAPI, one codebase, two apps
   src/admin.py      admin API  :5001  (also mounts the `admin` routers under /admin, /enum, /logs)
   src/server/
     database.py     Motor/MongoDB access, one collection per type, all queries
+    migrations.py   ordered migrations per type (`schema_version` per document, stamped by database.py); run from the admin page, the loader waits for it
     errors.py       error responses {detail, code, error_id}; tracebacks to alerts.log, failed simulations with their request to simulation.log
     loader/         patchloader.py (orchestration) + <type>_source.py / <type>_builder.py per type + cdragon.py
                     (translator) + champion_patcher.py (diff, validation) + patch_source.py (which patches to load)
@@ -70,5 +71,6 @@ cd frontend/admin && npm test && npm run typecheck   # Vitest (pure modules) + v
 ## Gotchas
 
 - Everything runs in dev mode with no auth or security on purpose. Credentials come from env vars, set in `docker-compose.yml`.
+- A change to the stored format needs a step in `migrations.MIGRATIONS` and a higher `database.SCHEMA_VERSIONS` (a test checks both).
 - Python 3.11 in the container. Pydantic v1 (the v2 migration is planned, but only after everything else is polished).
 - `requirements.txt` is a UTF-16 `pip freeze` with unused libs.

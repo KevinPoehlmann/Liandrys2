@@ -89,7 +89,8 @@ def images(monkeypatch) -> AsyncMock:
 def database(monkeypatch) -> Mock:
     mock = Mock(exists_champion_by_name=AsyncMock(return_value=False), upsert_raw_champion=AsyncMock(),
                 add_champion=AsyncMock(), fetch_patch_latest=AsyncMock(return_value=None), upsert_patch=AsyncMock(),
-                fetch_patch_before=AsyncMock(return_value=None), count_patch_documents=AsyncMock(return_value={}))
+                fetch_patch_before=AsyncMock(return_value=None), count_patch_documents=AsyncMock(return_value={}),
+                count_outdated_documents=AsyncMock(return_value={}))
     monkeypatch.setattr(loader, "db", mock)
     return mock
 
@@ -358,7 +359,7 @@ class TestLoadFreshDatabase():
 
     @pytest.mark.asyncio
     async def test_resumes_an_unfinished_load_of_the_same_patch(self, database, lists, champions):
-        unfinished = NewPatch(patch="16.23.1", champion_count=1, loaded_champion_count=0, cached_documents=3)
+        unfinished = NewPatch(patch="16.23.1", champion_count=1, loaded_champion_count=0)
         database.fetch_patch_latest.return_value = unfinished
         # A killed run stored the champion, but not the patch's counters: the documents count.
         database.count_patch_documents.return_value = {"loaded_champion_count": 1}
@@ -625,6 +626,18 @@ class TestLoadData():
         await loader.load_data()
 
         assert loggers["load"].error.call_args.args[0] == "[LOAD] PBE preview load failed!"
+
+
+    @pytest.mark.asyncio
+    async def test_outdated_documents_block_the_load(self, database, monkeypatch, preview, loggers):
+        database.count_outdated_documents.return_value = {"patch": 0, "champion": 3}
+        load_live = AsyncMock()
+        monkeypatch.setattr(loader, "load_live", load_live)
+
+        await loader.load_data()
+
+        load_live.assert_not_called()
+        assert "{'champion': 3}" in loggers["load"].error.call_args.args[0]
 
 
     @pytest.mark.asyncio

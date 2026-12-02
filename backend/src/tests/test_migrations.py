@@ -1,0 +1,117 @@
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+from bson import ObjectId
+
+import src.server.database as db
+import src.server.migrations as migrations
+from src.server.loader.champion_builder import loaded_spells
+from src.server.migrations import MIGRATIONS, Migration, SkippedDocument, loader_defaults, migrate
+from src.tests.test_champion_builder import VEIGAR_RANKS, raw_champion
+
+
+def test_every_migration_raises_the_written_version():
+    assert {kind: len(steps) for kind, steps in MIGRATIONS.items()} == db.SCHEMA_VERSIONS
+
+
+class TestLoaderDefaults():
+
+    def veigar(self) -> dict:
+        abilities = {slot: {"maxrank": rank, "cast_time": "0", "cost_resource": "none", "stages": [], "validated": False}
+                     for slot, rank in VEIGAR_RANKS.items()}
+        abilities["q"]["stages"] = [{"name": "cast"}]
+        abilities["w"]["validated"] = True
+        return {"champion_id": "Veigar", "patch": "16.23.1", "resource_type": "Mana", **abilities}
+
+    def test_only_abilities_not_entered_yet_get_them(self):
+        raw = raw_champion("Veigar", wiki=True)
+        spells = loaded_spells(raw, VEIGAR_RANKS)
+
+        changes = loader_defaults(self.veigar(), raw)
+
+        assert changes == {"e.cast_time": spells["e"].cast_time, "e.cost_resource": "mana",
+                           "r.cast_time": spells["r"].cast_time, "r.cost_resource": "mana"}
+
+
+class TestMigrate():
+
+    @pytest.fixture(autouse=True)
+    def database(self, monkeypatch) -> Mock:
+        mock = Mock(migrate_all=AsyncMock(return_value=2), migrate_each=AsyncMock(side_effect=lambda _, __, c: len(c)),
+                    fetch_documents_at_version=AsyncMock(return_value=[]))
+        monkeypatch.setattr(migrations, "db", mock)
+        return mock
+
+    @pytest.fixture
+    def steps(self, monkeypatch) -> dict:
+        steps = {kind: [] for kind in MIGRATIONS}
+        monkeypatch.setattr(migrations, "MIGRATIONS", steps)
+        return steps
+
+    @pytest.mark.asyncio
+    async def test_a_plain_update_runs_once_per_step(self, database, steps):
+        steps["patch"] = [Migration("v1", update={"$unset": {"a": ""}}), Migration("v2", update={"$unset": {"b": ""}})]
+
+        result = await migrate()
+
+        assert [call.args for call in database.migrate_all.call_args_list] == [
+            ("patch", 0, {"$unset": {"a": ""}}), ("patch", 1, {"$unset": {"b": ""}})]
+        assert result.migrated == {"patch v1": 2, "patch v2": 2}
+
+    @pytest.mark.asyncio
+    async def test_a_skipped_document_still_moves_to_the_next_version(self, database, steps):
+        found, missing = ObjectId(), ObjectId()
+        database.fetch_documents_at_version.return_value = [{"_id": found}, {"_id": missing}]
+
+        async def per_document(document: dict) -> dict:
+            if document["_id"] == missing:
+                raise SkippedDocument("no raw data")
+            return {"q.cast_time": "0.25"}
+        steps["champion"] = [Migration("v1", per_document=per_document)]
+
+        result = await migrate()
+
+        database.migrate_each.assert_awaited_once_with("champion", 0, {found: {"q.cast_time": "0.25"}, missing: {}})
+        assert result.warnings == ["champion v1: no raw data"]
+
+    @pytest.mark.asyncio
+    async def test_a_failed_step_stops_only_its_type(self, database, steps):
+        database.migrate_all.side_effect = [RuntimeError("boom"), 4]
+        steps["patch"] = [Migration("v1", update={}), Migration("v2", update={})]
+        steps["item"] = [Migration("v1", update={})]
+
+        result = await migrate()
+
+        assert database.migrate_all.await_count == 2
+        assert result.errors == ["patch v1: RuntimeError: boom"]
+        assert result.migrated == {"item v1": 4}
+
+
+class TestDatabase():
+
+    @pytest.fixture
+    def collection(self, monkeypatch) -> Mock:
+        mock = Mock(update_many=AsyncMock(return_value=Mock(modified_count=3)),
+                    bulk_write=AsyncMock(return_value=Mock(modified_count=1)))
+        monkeypatch.setattr(db, "champion_collection", mock)
+        return mock
+
+    @pytest.mark.asyncio
+    async def test_migrate_all_also_raises_the_version(self, collection):
+        assert await db.migrate_all("champion", 0, {"$set": {"a": 1}, "$unset": {"b": ""}}) == 3
+
+        collection.update_many.assert_awaited_once_with(
+            {"schema_version": {"$in": [None, 0]}}, {"$set": {"a": 1, "schema_version": 1}, "$unset": {"b": ""}})
+
+    @pytest.mark.asyncio
+    async def test_migrate_each_writes_only_documents_still_at_the_version(self, collection):
+        id_ = ObjectId()
+
+        await db.migrate_each("champion", 1, {id_: {"q.cast_time": "0.25"}})
+
+        write = collection.bulk_write.call_args.args[0][0]
+        assert write._filter == {"_id": id_, "schema_version": 1}
+        assert write._doc == {"$set": {"q.cast_time": "0.25", "schema_version": 2}}
+
+    def test_inserted_documents_carry_todays_version(self):
+        assert db._versioned("champion", {"name": "Veigar"})["schema_version"] == db.SCHEMA_VERSIONS["champion"]

@@ -16,6 +16,11 @@
         Patch structure is outdated. Run the migration tool.
       </div>
 
+      <div v-if="outdatedDocuments" class="rounded-md bg-yellow-100 p-4 text-yellow-800 border border-yellow-300">
+        {{ outdatedDocuments }} documents need the migration; the loader won't start before it.
+        <router-link to="/migration" class="underline">Database Migration</router-link>
+      </div>
+
       <div v-if="patchLoadStatus === 'unknown-error'" class="rounded-md bg-red-100 p-4 text-red-800 border border-red-300">
         Could not connect to the backend. Please check your setup.
       </div>
@@ -88,12 +93,19 @@ const log = ref("")
 const logBox = ref(null)
 const autoScroll = ref(true)
 const isLoading = ref(false)
+const outdatedDocuments = ref(0)
 let logInterval = null
 
 onMounted(() => {
   fetchCurrentPatch()
   fetchLog()
+  fetchMigrationStatus()
 })
+
+async function fetchMigrationStatus() {
+  const { data } = await axios.get("/admin/migration/")
+  outdatedDocuments.value = Object.values(data.outdated).reduce((sum, count) => sum + count, 0)
+}
 
 
 onUnmounted(() => {

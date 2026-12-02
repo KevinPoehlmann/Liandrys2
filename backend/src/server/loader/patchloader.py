@@ -108,6 +108,10 @@ async def load_data() -> None:
         load_logger.info("[LOAD] Patch data is already loading — skipping this call.")
         return
     async with patch_load_lock:
+        if outdated := {kind: count for kind, count in (await db.count_outdated_documents()).items() if count}:
+            # It would copy the old documents forward stamped as up to date, so the migration would skip them.
+            load_logger.error(f"[LOAD] Documents need the migration first: {outdated}")
+            return
         try:
             latest = await load_live()
         except Exception as e:
