@@ -76,6 +76,7 @@
 <script setup>
 import { computed, ref, onMounted } from 'vue'
 import NoItem from '@/assets/emptyicon.png'
+import { getJson } from '@/utils/fetch'
 
 const props = defineProps({
   availableItems: Array,
@@ -101,7 +102,7 @@ const DISPLAY_ORDER = [
 ]
 
 onMounted(async () => {
-  itemClasses.value = await fetch('/item/itemclass/').then(res => res.json())
+  itemClasses.value = await getJson('/item/itemclass/', 'load the item classes')
 
   const groups = {}
   for (const cls of itemClasses.value) {

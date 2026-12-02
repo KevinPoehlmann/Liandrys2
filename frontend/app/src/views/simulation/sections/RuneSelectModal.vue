@@ -106,7 +106,7 @@
 <script setup>
 import { computed, ref, onMounted, inject } from 'vue'
 import NoItem from '@/assets/emptyicon.png'
-import { buildUrl } from '@/utils/fetch'
+import { buildUrl, getJson } from '@/utils/fetch'
 
 const props = defineProps({
   availableRunes: Array,
@@ -118,8 +118,8 @@ const runeTrees = ref({})
 const patchContext = inject('patchContext')
 
 onMounted(async () => {
-  const res = await fetch(buildUrl('/rune/trees', patchContext.value.patch))
-  runeTrees.value = await res.json()
+  const { patch } = patchContext.value
+  runeTrees.value = await getJson(buildUrl('/rune/trees', patch), `load the rune trees for patch ${patch}`)
 })
 
 const emit = defineEmits(['select'])

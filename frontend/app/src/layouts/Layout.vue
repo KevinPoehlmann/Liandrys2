@@ -5,6 +5,7 @@
       <div class="flex max-w-7xl mx-auto">
         <aside class="w-16 lg:w-32 xl:w-48"></aside>
         <div class="flex-grow px-4">
+          <ErrorBar />
           <router-view />
         </div>
         <aside class="w-16 lg:w-32 xl:w-48"></aside>
@@ -16,6 +17,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import TopBar from './TopBar.vue'
+import ErrorBar from './ErrorBar.vue'
 
 const isDark = ref(false)
 

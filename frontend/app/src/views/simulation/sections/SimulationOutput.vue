@@ -1,6 +1,6 @@
 <template>
   <div class="p-4 border rounded bg-gray-100 dark:bg-gray-800 w-full">
-    <div v-if="error" class="text-red-600 mt-2">{{ error }}</div>
+    <ErrorMessage v-if="error" :error="error" :closable="false" class="mb-4" />
     <h2 class="text-lg font-semibold mb-2 text-gray-900 dark:text-gray-100">Combo</h2>
 
     <div class="flex gap-1 flex-wrap items-center mb-4 min-h-[2.5rem]">
@@ -96,6 +96,7 @@ import NoIcon from '@/assets/NoChampion.png'
 import autoAttack from '@/assets/autoattack.png'
 import Chart from './Chart.vue'
 import ToggleButtons from './ToggleButtons.vue'
+import ErrorMessage from '@/layouts/ErrorMessage.vue'
 
 const props = defineProps({
   blueConfig: Object,
@@ -107,7 +108,7 @@ const props = defineProps({
   lastActionTick: Number,
   deaths: Object,
   effectList: Array,
-  error: String
+  error: Object
 })
 
 const blueChartType = ref("Damage")

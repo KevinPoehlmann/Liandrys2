@@ -59,6 +59,7 @@ docker compose -f docker-compose.yml -f docker-compose.rpi.yml up -d   # Raspber
 cd backend && .venv/Scripts/python -m pytest -q        # all tests (Windows venv)
 cd backend && .venv/Scripts/python -m pytest -q src/tests/test_simulation.py
 cd frontend/admin && npm test && npm run typecheck   # Vitest (pure modules) + vue-tsc
+cd frontend/app && npm test && npm run typecheck     # same for the user UI
 ```
 
 - Do **not** add an `__init__.py` to `backend/`, or pytest breaks.

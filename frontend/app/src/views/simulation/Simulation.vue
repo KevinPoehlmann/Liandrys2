@@ -86,7 +86,8 @@
 import { ref, onMounted, computed, provide, reactive, watch } from 'vue'
 import ChampionConfig from './sections/ChampionConfig.vue'
 import SimulationOutput from './sections/SimulationOutput.vue'
-import { buildUrl } from '@/utils/fetch'
+import { buildUrl, getJson, postJson } from '@/utils/fetch'
+import { describeError } from '@/utils/errors'
 
 
 provide('patchContext', computed(() => (selectedPatchOption.value)))
@@ -172,15 +173,11 @@ const formatDateLabel = (timestamp) => {
 
 
 onMounted(async () => {
-  const [latestRes, allRes, enumRes] = await Promise.all([
-    fetch('/patch/'),
-    fetch('/patch/all'),
-    fetch('/item/map/')
+  const [latest, all, mapEnums] = await Promise.all([
+    getJson('/patch/', 'load the latest patch'),
+    getJson('/patch/all', 'load the patch list'),
+    getJson('/item/map/', 'load the maps')
   ])
-
-  const latest = await latestRes.json()
-  const all = await allRes.json()
-  const mapEnums = await enumRes.json()
   const options = all.map(patch => ({
     label: patch.preview ? `${patch.patch} (PBE preview)`
       : patch.updated_at ? `${patch.patch} (hotfix ${formatDateLabel(patch.updated_at)})` : patch.patch,
@@ -207,10 +204,10 @@ async function loadPatchData() {
   const map = selectedMapOption.value
 
   const [championList, itemList, runeList, summonerspellList] = await Promise.all([
-    fetch(buildUrl('/champion/all', patch)).then(res => res.json()),
-    fetch(buildUrl('/item/all', patch, { map })).then(res => res.json()),
-    fetch(buildUrl('/rune/all', patch)).then(res => res.json()),
-    fetch(buildUrl('/summonerspell/all', patch, { map })).then(res => res.json())
+    getJson(buildUrl('/champion/all', patch), `load the champions for patch ${patch}`),
+    getJson(buildUrl('/item/all', patch, { map }), `load the items for patch ${patch}`),
+    getJson(buildUrl('/rune/all', patch), `load the runes for patch ${patch}`),
+    getJson(buildUrl('/summonerspell/all', patch, { map }), `load the summoner spells for patch ${patch}`)
   ])
   champions.value = championList
   items.value = itemList
@@ -270,22 +267,8 @@ watch(
         combo: combo.value
       }
 
-      const res = await fetch('/simulation/v1', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      })
-
-      if (!res.ok) {
-        const err = await res.json()
-        error.value = err.detail || 'Simulation failed.'
-        return
-      }
-      else {
-        error.value = null
-      }
-
-      const result = await res.json()
+      const result = await postJson('/simulation/v1', payload, 'simulate the combo')
+      error.value = null
       damage.value = result.damage
       ticks.value = result.ticks
       tickRate.value = result.tick_rate
@@ -294,7 +277,9 @@ watch(
       effectList.value = result.effect_list
 
     } catch (e) {
-      error.value = 'An unexpected error occurred.'
+      // Shown next to the combo instead of the error bar: it is about what the user just picked.
+      console.error(e)
+      error.value = describeError(e, 'simulate the combo')
     }
   },
   { deep: true }
