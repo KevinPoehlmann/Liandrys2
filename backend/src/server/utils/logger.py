@@ -17,64 +17,9 @@ formatter.converter = time.localtime  # Use local time for log timestamps
 
 
 
-def attach_fallback_logfile():
-    fallback_file = LOG_DIR / "patch_loader.log"
-    current_file = LOG_DIR / "load_current.log"
-    patch_logger.handlers.clear()
-    load_logger.handlers.clear()
-    fallback_handler = logging.FileHandler(fallback_file, mode="a", encoding="utf-8")
-    fallback_handler.setFormatter(formatter)
-    current_handler = logging.FileHandler(current_file, mode="a", encoding="utf-8")
-    current_handler.setFormatter(formatter)
-    patch_logger.addHandler(fallback_handler)
-    load_logger.addHandler(current_handler)
-
-
-
-def _attach_patch_logfile(patch_name: str) -> None:
-    log_file = LOG_DIR / f"patch_{patch_name}.log"
-
-    patch_logger.handlers.clear()
-
-    file_handler = logging.FileHandler(log_file, mode="a", encoding="utf-8")
-    file_handler.setFormatter(formatter)
-    patch_logger.addHandler(file_handler)
-
-
-def _attach_load_logfile(patch_name: str) -> None: 
-    log_file = LOG_DIR / f"load_{patch_name}.log"
-
-    load_logger.handlers.clear()
-
-    file_handler = logging.FileHandler(log_file, mode="a", encoding="utf-8")
-    file_handler.setFormatter(formatter)
-    load_logger.addHandler(file_handler)
-
-
-
-def attach_logfile(patch: str) -> None:
-    name = patch.replace(".", "-")
-    _attach_patch_logfile(name)
-    _attach_load_logfile(name)
-
-
-
-def finalize_load_logfile(patch: str) -> None:
-    name = patch.replace(".", "-")
-
-    current_path = LOG_DIR / "load_current.log"
-    final_path = LOG_DIR / f"load_{name}.log"
-
-    try:
-        current_data = current_path.read_text()
-
-        with open(final_path, "a", encoding="utf-8") as f:
-            f.write(current_data)
-
-        current_path.write_text("")
-        patch_logger.info(f"[LOGGING] [COPY] [{final_path.name}] Load log saved")
-    except Exception as e:
-        patch_logger.error(f"[LOGGING] [COPY] [{final_path.name}] Failed to save load log: {e}")
+def clear_load_log() -> None:
+    """The admin page shows one run; earlier runs stay in liandrys_all.log, which the load logger propagates to."""
+    (LOG_DIR / "load_current.log").write_text("", encoding="utf-8")
 
 
 
@@ -158,6 +103,3 @@ load_logger = loggers["load"]
 alert_logger = loggers["alert"]
 sim_logger = loggers["sim"]
 debug_logger = loggers["debug"]
-
-
-attach_fallback_logfile()

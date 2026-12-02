@@ -9,7 +9,7 @@ from src.server.database import (
     clear_patch 
 )
 
-from src.server.loader.patchloader import check_updates, load_data, patch_load_lock
+from src.server.loader.patchloader import check_updates, load_data, load_progress, patch_load_lock
 from src.server.models.patch import NewPatch, Patch
 
 
@@ -51,7 +51,7 @@ async def get_status() -> dict:
 
 @admin.get("/load/status")
 async def get_load_status() -> dict:
-    return {"loading": patch_load_lock.locked()}
+    return {"loading": patch_load_lock.locked(), "progress": await load_progress()}
 
 
 @admin.delete("/")

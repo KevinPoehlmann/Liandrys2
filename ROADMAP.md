@@ -42,8 +42,7 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manua
   - Idea: also copy backward into older patches as long as the ability had no `changes` in between (first entry in 26.30 also fills 26.29, … until the patch after which a change appears)
 - [x] Migration: `schema_version` per document, ordered migrations per type, run by hand, the loader waits for it; first steps fill the loader defaults for cost and cast time (decisions "Migration")
 - [x] Translator leftovers: hashed buff names and Elise R's `ExternalNamedDataValue` (decisions "Translator leftovers")
-- [ ] Log view: probably fixed once the loader is async (Phase 3); also handle the polling race at start
-  - Idea: load progress ("Champions 87 / 173"). The loader stores the patch document with its totals at the start (like the PBE preview), and `/patch/load/status` counts the patch's documents on each poll (`database.count_patch_documents`, the same query the loader uses at the end), so there is no second counter. Today the counters only reach the DB when the load is done
+- [x] Log view: one log per run, load progress per type, the end-of-load race fixed (decisions "Log view")
 
 AI drafts as a pilot, in Claude Code sessions on the Pro subscription (no API key, no app integration yet; the rule editor stays for review and for the cases the AI gets wrong):
 - [ ] Workflow: Claude Code reads the raw data, writes the rules and sends them through the admin PUT, so the data checks apply like for manual entry

@@ -29,23 +29,34 @@
     <!-- Available Updates -->
     <div class="bg-white p-4 rounded shadow">
       <h2 class="font-semibold text-lg">Available Updates</h2>
-      <button @click="fetchAvailable" class="bg-blue-600 text-white py-2 px-4 rounded" :disabled="checking">
+      <button @click="fetchAvailable" class="bg-blue-600 text-white py-2 px-4 rounded" :disabled="checking || isLoading">
         {{ checking ? "Checking..." : "Check for Updates" }}
       </button>
       <div v-if="hasUpdates" class="mt-2">
         <ul class="list-disc ml-6">
-          <li v-if="available.hotfix"><strong>Hotfix for {{ currentPatch?.patch }}</strong> – {{ hotfixLabel(available.hotfix) }}</li>
-          <li v-for="patch in available.patches" :key="patch"><strong>{{ patch }}</strong></li>
+          <li v-if="available?.hotfix"><strong>Hotfix for {{ currentPatch?.patch }}</strong> – {{ hotfixLabel(available.hotfix) }}</li>
+          <li v-for="patch in available?.patches" :key="patch"><strong>{{ patch }}</strong></li>
         </ul>
       </div>
       <p v-else-if="available">No updates available.</p>
     </div>
 
-    <!-- Load Button -->
-    <div>
+    <!-- Load Button and Progress -->
+    <div class="space-y-2">
       <button @click="loadPatch" class="bg-green-600 text-white py-2 px-4 rounded" :disabled="isLoading || !hasUpdates">
         {{ isLoading ? "Loading Patch..." : "Load New Patch" }}
       </button>
+      <div v-if="isLoading" class="bg-white p-4 rounded shadow text-sm space-y-1">
+        <p class="font-semibold">{{ progressTitle }}</p>
+        <div v-for="(count, type) in progress?.counts" :key="type" class="flex items-center gap-2">
+          <span class="w-32 capitalize">{{ type }}</span>
+          <div class="flex-1 h-2 bg-gray-200 rounded">
+            <div class="h-2 bg-green-600 rounded" :style="{ width: percent(count) + '%' }"></div>
+          </div>
+          <span class="w-24 text-right tabular-nums">{{ count.loaded }} / {{ count.total }}</span>
+        </div>
+      </div>
+      <p v-if="pollError" class="text-sm text-red-700">{{ pollError }}</p>
     </div>
 
     <!-- Load Log -->
@@ -72,133 +83,177 @@
       <pre v-if="log"
         ref="logBox"
         class="bg-black text-green-400 p-2 rounded overflow-y-auto max-h-96 min-h-40"
-      >
-        {{ log }}
-      </pre>
+      >{{ log }}</pre>
       <p v-else class="italic text-gray-500">No log content available yet.</p>
     </div>
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import axios from 'axios'
 
-const currentPatch = ref(null)
+interface Patch {
+  patch: string
+  build: string | null
+  updated_at: string | null
+}
+
+interface Hotfix {
+  build: string
+  build_changed: boolean
+  wiki_dates: string[]
+}
+
+interface Available {
+  patches: string[]
+  hotfix: Hotfix | null
+}
+
+interface Count {
+  loaded: number
+  total: number
+}
+
+interface Progress {
+  patch: string
+  kind: 'load' | 'patch' | 'preview' | 'hotfix'
+  counts: Record<string, Count> | null
+}
+
+interface LoadStatus {
+  loading: boolean
+  progress: Progress | null
+}
+
+const POLL_MS = 2000
+const KIND_LABELS: Record<Progress['kind'], string> = {
+  load: 'Loading',
+  patch: 'Patching forward to',
+  preview: 'Loading the PBE preview',
+  hotfix: 'Hotfixing',
+}
+
+const currentPatch = ref<Patch | null>(null)
 const patchLoadStatus = ref("")
-const available = ref(null)
+const available = ref<Available | null>(null)
 const hasUpdates = computed(() => Boolean(available.value?.patches.length || available.value?.hotfix))
 const checking = ref(false)
 const log = ref("")
-const logBox = ref(null)
+const logBox = ref<HTMLElement | null>(null)
 const autoScroll = ref(true)
 const isLoading = ref(false)
+const progress = ref<Progress | null>(null)
+const pollError = ref("")
 const outdatedDocuments = ref(0)
-let logInterval = null
+let pollTimer: ReturnType<typeof setTimeout> | null = null
+
+const progressTitle = computed(() => {
+  if (!progress.value) return 'Starting...'
+  return `${KIND_LABELS[progress.value.kind]} ${progress.value.patch}`
+})
 
 onMounted(() => {
   fetchCurrentPatch()
-  fetchLog()
   fetchMigrationStatus()
+  poll()
 })
 
+onUnmounted(stopPolling)
+
 async function fetchMigrationStatus() {
-  const { data } = await axios.get("/admin/migration/")
+  const { data } = await axios.get<{ outdated: Record<string, number> }>("/admin/migration/")
   outdatedDocuments.value = Object.values(data.outdated).reduce((sum, count) => sum + count, 0)
 }
 
-
-onUnmounted(() => {
-  stopPollingLog()
-})
-
 async function fetchCurrentPatch() {
   try {
-    const { data } = await axios.get("/patch/");
-    currentPatch.value = data;
+    const { data } = await axios.get<Patch>("/patch/")
+    currentPatch.value = data
+    patchLoadStatus.value = ""
   } catch (err) {
-    const status = err.response?.status || 500;
-    if (status === 404) {
-      patchLoadStatus.value = "no-patch";
-    } else if (status === 422) {
-      patchLoadStatus.value = "schema-error";
-    } else {
-      patchLoadStatus.value = "unknown-error";
-    }
-
-    console.warn("Patch load failed:", status);
-    currentPatch.value = null;
+    const status = axios.isAxiosError(err) ? err.response?.status ?? 500 : 500
+    patchLoadStatus.value = status === 404 ? "no-patch" : status === 422 ? "schema-error" : "unknown-error"
+    currentPatch.value = null
   }
 }
 
 async function fetchAvailable() {
   checking.value = true
-  const { data } = await axios.get("/admin/patch/status")
-  available.value = data
-  checking.value = false
+  try {
+    const { data } = await axios.get<Available>("/admin/patch/status")
+    available.value = data
+  } finally {
+    checking.value = false
+  }
 }
 
-function hotfixLabel(hotfix) {
+function hotfixLabel(hotfix: Hotfix) {
   const parts = []
   if (hotfix.build_changed) parts.push(`new build ${hotfix.build}`)
   if (hotfix.wiki_dates.length) parts.push(`wiki: ${hotfix.wiki_dates.map(date => new Date(date).toLocaleDateString()).join(', ')}`)
   return parts.join(', ')
 }
 
+function percent(count: Count) {
+  return count.total ? Math.min(100, (count.loaded / count.total) * 100) : 0
+}
+
 async function loadPatch() {
   await axios.post("/admin/patch/")
-  await fetchCurrentPatch()
-  fetchLog()
+  // The load takes the lock before the backend answers the next request, so the first poll already sees it.
+  isLoading.value = true
+  poll()
 }
 
-async function pollLoadStatus() {
+// Status before log: once the status says "done", the log fetched after it is complete.
+async function poll() {
+  stopPolling()
+  const wasLoading = isLoading.value
   try {
-    const res = await axios.get("/admin/patch/load/status")
-    isLoading.value = res.data.loading
-
-    if (res.data.loading && logInterval === null) {
-      startPollingLog()
-    }
-
-    if (!res.data.loading && logInterval !== null) {
-      stopPollingLog()
-    }
-  } catch (err) {
-    log.value = "❌ Could not check patch load status."
-    stopPollingLog()
+    const { data } = await axios.get<LoadStatus>("/admin/patch/load/status")
+    isLoading.value = data.loading
+    progress.value = data.progress
+    pollError.value = ""
+  } catch {
+    pollError.value = "Could not check the load status; retrying."
+  }
+  await fetchLog()
+  if (wasLoading && !isLoading.value) {
+    await finishLoad()
+  }
+  if (isLoading.value) {
+    pollTimer = setTimeout(poll, POLL_MS)
   }
 }
 
-function startPollingLog() {
-  logInterval = setInterval(fetchLog, 3000)
+async function finishLoad() {
+  available.value = null
+  progress.value = null
+  await fetchCurrentPatch()
 }
 
-function stopPollingLog() {
-  if (logInterval !== null) {
-    clearInterval(logInterval)
-    logInterval = null
+function stopPolling() {
+  if (pollTimer !== null) {
+    clearTimeout(pollTimer)
+    pollTimer = null
   }
-  isLoading.value = false
 }
 
 async function fetchLog() {
   try {
-    const res = await axios.get("/logs/load_current.log")
-    log.value = res.data
-  } catch (err) {
-    log.value = "❌ Couldn't load log file."
+    const { data } = await axios.get<string>("/logs/load_current.log", { responseType: 'text' })
+    log.value = data
+  } catch {
+    pollError.value = "Could not load the log file."
   }
-  pollLoadStatus()
 }
 
 watch(log, () => {
-  // Wait for DOM update
   nextTick(() => {
     if (logBox.value && autoScroll.value) {
       logBox.value.scrollTop = logBox.value.scrollHeight
     }
   })
 })
-
 </script>
-

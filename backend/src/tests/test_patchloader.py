@@ -74,7 +74,7 @@ def loggers(monkeypatch) -> dict[str, Mock]:
     mocks = {"patch": Mock(), "load": Mock()}
     monkeypatch.setattr(loader, "patch_logger", mocks["patch"])
     monkeypatch.setattr(loader, "load_logger", mocks["load"])
-    monkeypatch.setattr(loader, "attach_fallback_logfile", Mock())
+    monkeypatch.setattr(loader, "clear_load_log", Mock())
     return mocks
 
 
@@ -650,6 +650,56 @@ class TestLoadData():
         preview.assert_not_called()
 
 
+    @pytest.mark.asyncio
+    async def test_each_run_starts_a_new_log_and_ends_without_progress(self, database, monkeypatch, preview):
+        async def load_live():
+            loader._set_progress(loader.Progress(NewPatch(patch="16.23.1"), "patch"))
+            raise RuntimeError("wiki down")
+        monkeypatch.setattr(loader, "load_live", load_live)
+
+        await loader.load_data()
+
+        loader.clear_load_log.assert_called_once()
+        assert loader.progress is None
+
+
+class TestLoadProgress():
+
+    @pytest.fixture(autouse=True)
+    def no_progress_left(self):
+        loader._set_progress(None)
+        yield
+        loader._set_progress(None)
+
+
+    @pytest.mark.asyncio
+    async def test_counts_the_stored_documents_against_the_totals(self, database):
+        database.count_patch_documents.return_value = {"loaded_champion_count": 87, "loaded_item_count": 0,
+                                                       "loaded_rune_count": 0, "loaded_summonerspell_count": 0}
+        loader._set_progress(loader.Progress(NewPatch(patch="16.23.1", champion_count=173, item_count=200), "load"))
+
+        progress = await loader.load_progress()
+
+        assert progress["patch"] == "16.23.1"
+        assert progress["counts"]["champion"] == {"loaded": 87, "total": 173}
+        assert progress["counts"]["item"] == {"loaded": 0, "total": 200}
+
+
+    @pytest.mark.asyncio
+    async def test_a_hotfix_has_nothing_to_count(self, database):
+        loader._set_progress(loader.Progress(NewPatch(patch="16.23.1"), "hotfix"))
+
+        progress = await loader.load_progress()
+
+        assert progress["counts"] is None
+        database.count_patch_documents.assert_not_called()
+
+
+    @pytest.mark.asyncio
+    async def test_no_load_no_progress(self):
+        assert await loader.load_progress() is None
+
+
 class TestLoadPatches():
 
     @pytest.mark.asyncio
@@ -658,7 +708,6 @@ class TestLoadPatches():
                                                           NewPatch(patch="16.24.1", preview=True)])
         clean_up = AsyncMock()
         monkeypatch.setattr(loader, "_clean_up", clean_up)
-        monkeypatch.setattr(loader, "finalize_load_logfile", Mock())
 
         async def load_patch(name: str, old_patch: NewPatch) -> NewPatch:
             # Its documents carry the same name, so they would count as already loaded.

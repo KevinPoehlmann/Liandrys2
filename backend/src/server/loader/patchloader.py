@@ -46,7 +46,7 @@ from src.server.models.json_validation import ChampionJson, ChampionsJson, ItemJ
 from src.server.models.patch import NewPatch, Patch
 from src.server.models.rune import NewRune, RawRune, Rune
 from src.server.models.summonerspell import NewSummonerspell, RawSummonerspell, Summonerspell
-from src.server.utils.logger import attach_fallback_logfile, finalize_load_logfile
+from src.server.utils.logger import clear_load_log
 
 
 patch_logger = logging.getLogger("liandrys.patch")
@@ -59,6 +59,16 @@ ITEM_CONCURRENCY = 10
 TIMEOUT = aiohttp.ClientTimeout(total=600)
 
 patch_load_lock = asyncio.Lock()
+TYPES = ("champion", "item", "rune", "summonerspell")
+
+
+@dataclass
+class Progress:
+    patch: NewPatch
+    kind: str  # "load", "patch", "preview" or "hotfix"
+
+
+progress: Progress | None = None
 
 
 @dataclass
@@ -108,23 +118,49 @@ async def load_data() -> None:
         load_logger.info("[LOAD] Patch data is already loading — skipping this call.")
         return
     async with patch_load_lock:
-        if outdated := {kind: count for kind, count in (await db.count_outdated_documents()).items() if count}:
-            # It would copy the old documents forward stamped as up to date, so the migration would skip them.
-            load_logger.error(f"[LOAD] Documents need the migration first: {outdated}")
-            return
+        clear_load_log()
         try:
-            latest = await load_live()
-        except Exception as e:
-            patch_logger.exception(f"[PATCH] [UNEXPECTED] ❌ {type(e).__name__}: {e}")
-            load_logger.error("[LOAD] Patch load failed!")
-            return
-        if latest is None:
-            return
-        try:
-            await update_preview(latest)
-        except Exception as e:
-            patch_logger.exception(f"[PATCH] [PREVIEW] ❌ {type(e).__name__}: {e}")
-            load_logger.error("[LOAD] PBE preview load failed!")
+            await _load_all()
+        finally:
+            _set_progress(None)
+
+
+async def _load_all() -> None:
+    if outdated := {kind: count for kind, count in (await db.count_outdated_documents()).items() if count}:
+        # It would copy the old documents forward stamped as up to date, so the migration would skip them.
+        load_logger.error(f"[LOAD] Documents need the migration first: {outdated}")
+        return
+    try:
+        latest = await load_live()
+    except Exception as e:
+        patch_logger.exception(f"[PATCH] [UNEXPECTED] ❌ {type(e).__name__}: {e}")
+        load_logger.error("[LOAD] Patch load failed!")
+        return
+    if latest is None:
+        return
+    try:
+        await update_preview(latest)
+    except Exception as e:
+        patch_logger.exception(f"[PATCH] [PREVIEW] ❌ {type(e).__name__}: {e}")
+        load_logger.error("[LOAD] PBE preview load failed!")
+
+
+def _set_progress(value: Progress | None) -> None:
+    global progress
+    progress = value
+
+
+async def load_progress() -> dict | None:
+    """What the running load is at, counted from the stored documents like the patch's own counters. A hotfix
+    overwrites documents in place, so it has nothing to count."""
+    if progress is None:
+        return None
+    current = {"patch": progress.patch.patch, "kind": progress.kind, "counts": None}
+    if progress.kind != "hotfix":
+        loaded = await db.count_patch_documents(progress.patch.patch)
+        current["counts"] = {type_: {"loaded": loaded[f"loaded_{type_}_count"],
+                                     "total": getattr(progress.patch, f"{type_}_count")} for type_ in TYPES}
+    return current
 
 
 async def load_live() -> NewPatch | None:
@@ -197,6 +233,7 @@ async def load_fresh_database(patch_name: str) -> NewPatch:
         patch = await _resumed_or_new_patch(patch_name, NewPatch(
             patch=patch_name, champion_count=len(champions), item_count=len(items),
             rune_count=len(rune_data.entries), summonerspell_count=len(summonerspells)))
+        _set_progress(Progress(patch, "load"))
 
         results = await asyncio.gather(
             load_all_champions(champions, session, patch, names["champions"]),
@@ -349,7 +386,6 @@ def _warn_missing_cooldowns(champion: NewChampion) -> None:
 async def load_patches(patches: list[str], latest: NewPatch) -> NewPatch:
     """Patches forward one patch at a time, each from the one before."""
     for patch_name in patches:
-        finalize_load_logfile(latest.patch)
         await _drop_previews(up_to=patch_name)
         try:
             latest = await load_patch(patch_name, latest)
@@ -396,6 +432,7 @@ def _next_patch(patch_name: str, old_patch: NewPatch, preview: bool = False) -> 
 async def _patch_forward(session: SafeSession, patch: NewPatch, old_patch: NewPatch, notes: dict) -> NewPatch:
     """Every type patched forward from the old patch. Data Dragon has no PBE, so a preview takes the old patch's lists."""
     start = time.monotonic()
+    _set_progress(Progress(patch, "preview" if patch.preview else "patch"))
     lists, folder = (old_patch.patch if patch.preview else patch.patch), cdragon_folder(patch)
     champions = await fetch_champion_list(session, lists)
     items = await fetch_item_list(session, lists)
@@ -501,6 +538,7 @@ async def load_hotfix(patch: Patch, hotfix: Hotfix) -> Patch:
     """Overwrites the patch: champions are compared with their own raw data, the other types get the wiki's lines."""
     _log_section(f"Hotfix for patch {patch.patch}: build {hotfix.build}, wiki hotfixes {hotfix.wiki_dates}")
     start, hotfixed_at = time.monotonic(), datetime.now()
+    _set_progress(Progress(patch, "hotfix"))
     async with aiohttp.ClientSession(timeout=TIMEOUT) as aio_session:
         session = SafeSession(aio_session)
         wikitext = await fetch_patch_page(session, riot_to_wiki_patch(patch.patch))
@@ -1103,7 +1141,6 @@ def _log_error(type_: str, name: str, error: Exception) -> None:
 
 
 def _log_section(message: str) -> None:
-    attach_fallback_logfile()
     for logger in (patch_logger, load_logger):
         logger.info("-" * 60)
         logger.info(message)
