@@ -38,10 +38,7 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manua
   - [x] Editor page layout: one `EditorPage` (tabs per container, texts and named values | form), readable tooltips, the wiki's texts from the raw route
   - [x] Damage classification and counters as a text next to the notes (see decisions "Rule editor")
 - [x] Pet snapshots: `Pet.snapshot` (stats fixed at the summon) and `Pet.snapshot_owner` (the owner's stats and level fixed for all formulas), see decisions "Pet snapshots"
-- [ ] **Validating across patches** (`changes` only holds the changes of its own patch, see Phase 3):
-  - Editing an ability whose previous patch is unvalidated shows a warning (not a block) with the `changes` of every patch since the last validated version, so they can be built in one go. A patch can be skipped (e.g. Riot reverts a change one patch later)
-  - No warning for abilities that were never validated: they are entered from the current data
-  - Validating copies the hand-made part (rules, buffs, stages, …) forward into every later patch that is still unvalidated; `values` stay per patch. A later patch that was already edited by hand is not overwritten silently (hint, you decide). The later patches stay unvalidated, they have their own `changes`
+- [x] Validating across patches: the history of `changes` since the last validated version, and every save copied forward into the later untouched, unvalidated patches, see decisions "Validating across patches"
   - Idea: also copy backward into older patches as long as the ability had no `changes` in between (first entry in 26.30 also fills 26.29, … until the patch after which a change appears)
 - [ ] Migration (needed from the fresh load on): `schema_version` per document, an ordered list of migrations, `update_many` instead of one-by-one updates, migrations for all types. First real case: the loader defaults for `cost_resource` and `cast_time` (decisions "Loader defaults for cost and cast time") for every ability that isn't entered yet (no `stages`, not validated)
 - [ ] Translator leftovers that need the editor or the extra abilities (all reported by the loader, see decisions "Translator: what stays reported"): 39 hashed buff names (two K'Sante buff counters, Elise R's `{e6fdcc5d}`), Elise R's `ExternalNamedDataValue` (her spider E)

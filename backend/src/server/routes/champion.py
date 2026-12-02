@@ -9,6 +9,7 @@ from src.server.database import (
     fetch_raw_champion,
     fetch_short_champions_by_patch,
     fetch_champion_by_id,
+    fetch_champion_versions,
     update_champion
 )
 from src.server.loader.champion_builder import apply_loader_part, extra_spells, spell_choices, spell_sources
@@ -17,8 +18,9 @@ from src.server.models.champion import ShortChampion, Champion
 from src.server.models.enums import RangeType, ResourceType
 from src.server.models.ownership import editor_schema
 from src.server.models.raw_source import RawSource, SpellChoice
-from src.server.models.saved import Saved
+from src.server.models.saved import Saved, SlotHistory
 from src.server.routes.helpers import get_required_champion, required_raw, save_hand_made
+from src.server.routes.patch_history import history_of
 
 debug_logger = logging.getLogger("liandrys.debug")
 
@@ -58,7 +60,11 @@ async def get_champion_by_id(id_: str) -> Champion:
 @admin.put("/")
 async def put_champion(champion: Champion) -> Saved[Champion]:
     return await save_hand_made(await get_required_champion(champion.id), champion, update_champion,
-                                load_extra_spells)
+                                champion_versions, load_extra_spells)
+
+
+async def champion_versions(champion: Champion) -> list[Champion]:
+    return await fetch_champion_versions(champion.champion_id)
 
 
 async def load_extra_spells(champion: Champion) -> None:
@@ -83,6 +89,11 @@ async def get_champion_raw(id_: str) -> dict[str, RawSource]:
     champion = await get_required_champion(id_)
     raw = required_raw(await fetch_raw_champion(champion.champion_id, champion.patch), champion)
     return with_texts(spell_sources(raw, champion.extra_abilities))
+
+
+@admin.get("/{id_}/history")
+async def get_champion_history(id_: str) -> list[SlotHistory]:
+    return await history_of(await get_required_champion(id_), champion_versions)
 
 
 @admin.get("/{id_}/spells")

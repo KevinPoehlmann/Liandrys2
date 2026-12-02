@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException
 from src.server.database import (
     fetch_raw_summonerspell,
     fetch_short_summonerspells_by_patch,
+    fetch_summonerspell_versions,
     update_summonerspell
 )
 from src.server.loader.summonerspell_builder import summonerspell_sources
@@ -14,8 +15,9 @@ from src.server.models.raw_source import RawSource
 from src.server.models.summonerspell import ShortSummonerspell, Summonerspell
 from src.server.models.enums import Map
 
-from src.server.models.saved import Saved
+from src.server.models.saved import Saved, SlotHistory
 from src.server.routes.helpers import get_required_summonerspell, required_raw, save_hand_made
+from src.server.routes.patch_history import history_of
 
 router = APIRouter()
 admin = APIRouter()
@@ -38,12 +40,21 @@ async def get_summonerspell(summoner_id: str) -> Summonerspell:
 @admin.put("/")
 async def put_summonerspell(summonerspell: Summonerspell) -> Saved[Summonerspell]:
     return await save_hand_made(await get_required_summonerspell(summonerspell.id), summonerspell,
-                                update_summonerspell)
+                                update_summonerspell, summonerspell_versions)
+
+
+async def summonerspell_versions(summonerspell: Summonerspell) -> list[Summonerspell]:
+    return await fetch_summonerspell_versions(summonerspell.key)
 
 
 @admin.get("/schema")
 async def get_summonerspell_schema() -> dict:
     return editor_schema(Summonerspell)
+
+
+@admin.get("/{id_}/history")
+async def get_summonerspell_history(id_: str) -> list[SlotHistory]:
+    return await history_of(await get_required_summonerspell(id_), summonerspell_versions)
 
 
 @admin.get("/{id_}/raw")

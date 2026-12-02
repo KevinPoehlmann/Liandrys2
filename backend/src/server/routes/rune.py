@@ -7,6 +7,7 @@ from src.server.database import (
     fetch_raw_rune,
     fetch_short_runes_by_patch,
     fetch_rune_by_id,
+    fetch_rune_versions,
     update_rune
 )
 from src.server.loader.rune_builder import rune_sources
@@ -16,8 +17,9 @@ from src.server.models.patch import RuneTree
 from src.server.models.raw_source import RawSource
 from src.server.models.rune import ShortRune, Rune
 
-from src.server.models.saved import Saved
+from src.server.models.saved import Saved, SlotHistory
 from src.server.routes.helpers import get_required_rune, required_raw, save_hand_made
+from src.server.routes.patch_history import history_of
 
 router = APIRouter()
 admin = APIRouter()
@@ -51,12 +53,21 @@ async def put_rune(rune: Rune) -> Saved[Rune]:
     if stored.is_shard:
         raise HTTPException(status_code=409, detail=f"{stored.name} is a stat shard and built by the loader; "
                                                     "add an unknown one to rune_builder.SHARD_STATS instead")
-    return await save_hand_made(stored, rune, update_rune)
+    return await save_hand_made(stored, rune, update_rune, rune_versions)
+
+
+async def rune_versions(rune: Rune) -> list[Rune]:
+    return await fetch_rune_versions(rune.rune_id, rune.row)
 
 
 @admin.get("/schema")
 async def get_rune_schema() -> dict:
     return editor_schema(Rune)
+
+
+@admin.get("/{id_}/history")
+async def get_rune_history(id_: str) -> list[SlotHistory]:
+    return await history_of(await get_required_rune(id_), rune_versions)
 
 
 @admin.get("/{id_}/raw")

@@ -19,6 +19,25 @@ def with_hand_made(stored: Model, sent: Model) -> Model:
     return stored.copy(update=updates)
 
 
+def hand_made_part(model: BaseModel) -> dict:
+    """What `with_hand_made` takes from a request, as plain data and without any `validated` flag: equal parts in two
+    patches mean the later one is still an untouched copy."""
+    part = model.dict(include=set(model.HAND_MADE))
+    part |= {name: hand_made_part(getattr(model, name)) for name in model.NESTED}
+    part |= {name: {getattr(entry, key): hand_made_part(entry) for entry in getattr(model, name)}
+             for name, key in getattr(model, "NESTED_BY_KEY", {}).items()}
+    return _without_validated(part)
+
+
+def _without_validated(value):
+    # Item.active and .passives are taken whole, so their flags sit deeper than the HAND_MADE sets show.
+    if isinstance(value, dict):
+        return {key: _without_validated(entry) for key, entry in value.items() if key != "validated"}
+    if isinstance(value, list):
+        return [_without_validated(entry) for entry in value]
+    return value
+
+
 def _merged_by_key(stored: list[Model], sent: list[Model], key: str) -> list[Model]:
     """The request's list: known entries merged like a nested model, new ones without the loader's data."""
     stored_by_key = {getattr(entry, key): entry for entry in stored}

@@ -31,6 +31,20 @@ CASES = [
 ]
 
 
+VERSION_FETCHES = {champion: "fetch_champion_versions", item: "fetch_item_versions", rune: "fetch_rune_versions",
+                   summonerspell: "fetch_summonerspell_versions"}
+
+
+@pytest.fixture(autouse=True)
+def no_other_patches(monkeypatch) -> dict:
+    """The PUT copies forward into later patches; here there are none unless a test sets them."""
+    fetches = {module: AsyncMock(return_value=[]) for module in VERSION_FETCHES}
+    for module, fetch in VERSION_FETCHES.items():
+        monkeypatch.setattr(module, fetch, fetches[module])
+    monkeypatch.setattr("src.server.routes.patch_history.fetch_live_patch_names", AsyncMock(return_value=[]))
+    return fetches
+
+
 def load(path: str) -> dict:
     with open(f"src/tests/static/{path}", encoding="utf-8") as file:
         return json.load(file)
@@ -403,6 +417,45 @@ class TestRuneTrees():
 RAW_FETCHES = {champion: "fetch_raw_champion", item: "fetch_raw_item", rune: "fetch_raw_rune",
                summonerspell: "fetch_raw_summonerspell"}
 FETCHED = {"patch": "16.23.1", "build": "16.23.1", "fetched_at": datetime(2026, 11, 29)}
+
+
+def later_patches(monkeypatch, no_other_patches: dict, stored: Champion) -> Champion:
+    later = stored.copy(update={"patch": "16.24.1", "id": "0123456789abcdef01234568"}, deep=True)
+    later.q.validated = False
+    no_other_patches[champion].return_value = [later, stored]  # unordered, as from the DB
+    monkeypatch.setattr("src.server.routes.patch_history.fetch_live_patch_names",
+                        AsyncMock(return_value=["16.23.1", "16.24.1"]))
+    return later
+
+
+def test_the_put_copies_forward_and_answers_where(monkeypatch, no_other_patches):
+    stored = Champion.parse_obj(load("test_group/champions/riven.json"))
+    later_patches(monkeypatch, no_other_patches, stored)
+    body = stored.copy(deep=True)
+    body.q.assumptions = ["edited"]
+
+    response, saved = send_champion(monkeypatch, stored, body)
+
+    assert response.json()["copied"] == [f"16.24.1: {stored.q.name}"]
+    assert [call.args[0].patch for call in saved.await_args_list] == ["16.23.1", "16.24.1"]
+
+
+def test_the_history_of_a_champion(monkeypatch, no_other_patches):
+    stored = Champion.parse_obj(load("test_group/champions/riven.json"))  # 16.23.1, Q validated
+    later = later_patches(monkeypatch, no_other_patches, stored)
+    latest = later.copy(update={"patch": "16.25.1"}, deep=True)
+    later.q.changes = [Change(source="data", text="BaseDamage: 10 ⇒ 20")]
+    no_other_patches[champion].return_value = [stored, later, latest]
+    monkeypatch.setattr("src.server.routes.patch_history.fetch_live_patch_names",
+                        AsyncMock(return_value=["16.23.1", "16.24.1", "16.25.1"]))
+    stored_lookup(monkeypatch, "fetch_champion_by_id", latest)
+
+    response = request(champion, "champion", "GET", f"/admin/champion/{latest.id}/history")
+
+    [history] = response.json()
+    assert history["slot"] == "q"
+    assert [(entry["patch"], len(entry["changes"])) for entry in history["patches"]] == [("16.24.1", 1),
+                                                                                         ("16.25.1", 0)]
 
 
 @pytest.mark.parametrize("module, prefix, path, model, fetch, _", CASES)

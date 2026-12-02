@@ -175,6 +175,12 @@ async def count_patch_documents(patch: str) -> dict[str, int]:
     return counts
 
 
+async def fetch_live_patch_names() -> list[str]:
+    """Oldest first; the order a document's versions are patched forward in."""
+    cursor = patch_collection.find(LIVE, {"patch": 1}, sort=[("patch", 1)], collation=PATCH_ORDER["collation"])
+    return [document["patch"] async for document in cursor]
+
+
 async def fetch_previews() -> list[Patch]:
     return [Patch(**document) async for document in patch_collection.find({"preview": True}, **PATCH_ORDER)]
 
@@ -288,6 +294,11 @@ async def fetch_champion_by_id(id_: str) -> Champion | None:
     return None
 
 
+async def fetch_champion_versions(champion_id: str) -> list[Champion]:
+    """The champion in every patch, unordered."""
+    return [Champion.parse_obj(document) async for document in champion_collection.find({"champion_id": champion_id})]
+
+
 async def update_champion(champion: Champion) -> UpdateResult:
     result = await champion_collection.update_one({"_id":ObjectId(champion.id)}, {"$set": champion.dict()})
     return result
@@ -347,6 +358,10 @@ async def fetch_item_by_id(id_: str) -> Item | None:
     if document:
         return Item.parse_obj(document)
     return None
+
+
+async def fetch_item_versions(item_id: str) -> list[Item]:
+    return [Item.parse_obj(document) async for document in item_collection.find({"item_id": item_id})]
 
 
 async def update_item(item: Item):
@@ -410,6 +425,12 @@ async def fetch_rune_by_id(id_: str) -> Rune | None:
     return None
 
 
+async def fetch_rune_versions(rune_id: int, row: int) -> list[Rune]:
+    # The row too: the stat shards share their rune_id, one document per row.
+    cursor = rune_collection.find({"rune_id": rune_id, "row": row})
+    return [Rune.parse_obj(document) async for document in cursor]
+
+
 async def update_rune(rune: Rune):
     result = await rune_collection.update_one({"_id":ObjectId(rune.id)}, {"$set": rune.dict()})
     return result
@@ -469,6 +490,10 @@ async def fetch_summonerspell_by_id(id_: str) -> Summonerspell | None:
         return Summonerspell.parse_obj(document)
     return None
     
+
+async def fetch_summonerspell_versions(key: str) -> list[Summonerspell]:
+    return [Summonerspell.parse_obj(document) async for document in summonerspell_collection.find({"key": key})]
+
 
 async def update_summonerspell(summonerspell: Summonerspell):
     result = await summonerspell_collection.update_one({"_id":ObjectId(summonerspell.id)}, {"$set": summonerspell.dict()})

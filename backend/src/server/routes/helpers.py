@@ -12,6 +12,7 @@ from src.server.models.ownership import Model, with_hand_made
 from src.server.models.rune import Rune
 from src.server.models.saved import Saved
 from src.server.models.summonerspell import Summonerspell
+from src.server.routes.patch_history import copy_forward, live_versions
 from src.server.simulation.data_checks import check, container_inputs
 from src.server.simulation.formula import is_reserved
 
@@ -42,8 +43,10 @@ def reject_reserved_inputs(document: Model) -> None:
 
 
 async def save_hand_made(stored: Model, sent: Model, update: Callable[[Model], Awaitable],
+                         versions: Callable[[Model], Awaitable[list[Model]]],
                          load_part: Callable[[Model], Awaitable[None]] | None = None) -> Saved[Model]:
     """Saves the request's hand-made part onto the stored document; the stored patch decides about the preview.
+    `versions` gives the document in every patch, for copying the save forward (`patch_history.copy_forward`).
     `load_part` fills loader data that depends on a hand-made choice (an extra ability's spell) at once."""
     reject_while_loading()
     await reject_preview(stored.patch)
@@ -57,7 +60,9 @@ async def save_hand_made(stored: Model, sent: Model, update: Callable[[Model], A
     merged.refresh_validated()
     if (await update(merged)).matched_count == 0:  # deleted since it was read
         raise HTTPException(status_code=404, detail=f"Not found anymore: {stored.id}")
-    return Saved(document=merged, warnings=found.warnings)
+    copied, not_copied = await copy_forward(stored, merged, await live_versions(await versions(stored)), update,
+                                            load_part)
+    return Saved(document=merged, warnings=found.warnings + not_copied, copied=copied)
 
 
 def required_raw(raw: Raw | None, document: Model) -> Raw:

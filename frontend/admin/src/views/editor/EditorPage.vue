@@ -24,7 +24,7 @@
         </div>
       </div>
       <div class="max-h-32 overflow-y-auto empty:hidden">
-        <SaveResult :error="error" :warnings="warnings" :saved="saved" />
+        <SaveResult :error="error" :warnings="warnings" :copied="copied" :saved="saved" />
       </div>
     </header>
 
@@ -59,7 +59,8 @@
             <NamedValues :from="active.slot" />
           </div>
         </div>
-        <SourcePanel :texts="active.texts" :from="active.slot" :raw="raw" :raw-keys="active.raw" :failure="rawFailure" />
+        <SourcePanel :texts="active.texts" :from="active.slot" :raw="raw" :raw-keys="active.raw" :failure="rawFailure"
+                     :history="historyFor(histories, active)" />
       </aside>
       <section class="min-h-0 overflow-y-auto pr-1">
         <FactList v-if="active.field === null" :document="current" :keys="config.facts" />
@@ -91,6 +92,8 @@ import { containersOf, EDITOR_TYPES, tabValue, withTabValue } from '@/utils/edit
 import { extrasOf, withoutExtra } from '@/utils/extraAbility'
 import type { SpellChoice } from '@/utils/extraAbility'
 import type { EditorTab, RawSource } from '@/utils/editorTypes'
+import { historyFor } from '@/utils/patchHistory'
+import type { SlotHistory } from '@/utils/patchHistory'
 import { useSave } from '@/utils/save'
 import type { Json, JsonObject } from '@/utils/schema'
 import { provideEditor } from './schema/context'
@@ -112,8 +115,9 @@ const original = ref<JsonObject | null>(null)
 const failure = ref<string | null>(null)
 const raw = ref<Record<string, RawSource> | null>(null)
 const rawFailure = ref<string | null>(null)
+const histories = ref<SlotHistory[]>([])
 const editor = provideEditor(props.type, current)
-const { save, saving, saved, error, warnings } = useSave(`/admin/${props.type}/`, current, original)
+const { save, saving, saved, error, warnings, copied } = useSave(`/admin/${props.type}/`, current, original)
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value))
 const describe = (problem: unknown) => problem instanceof Error ? problem.message : String(problem)
@@ -126,8 +130,16 @@ onMounted(async () => {
   } catch (problem) {
     failure.value = describe(problem)
   }
-  await Promise.all([loadRaw(), loadSpells()])
+  await Promise.all([loadRaw(), loadSpells(), loadHistory()])
 })
+
+async function loadHistory() {
+  try {
+    histories.value = (await axios.get<SlotHistory[]>(`/admin/${props.type}/${props.id}/history`)).data
+  } catch {
+    histories.value = []  // only a hint; editing works without it
+  }
+}
 
 async function loadSpells() {
   if (props.type !== 'champion') return
@@ -200,7 +212,7 @@ const confirming = ref(false)
 async function confirmSave() {
   confirming.value = false
   await save()
-  // A newly picked spell of an extra ability has raw data now.
-  if (saved.value) await loadRaw()
+  // A newly picked spell of an extra ability has raw data now, and a validated slot has no history left.
+  if (saved.value) await Promise.all([loadRaw(), loadHistory()])
 }
 </script>

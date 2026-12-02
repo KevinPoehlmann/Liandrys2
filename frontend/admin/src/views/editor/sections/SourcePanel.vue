@@ -5,17 +5,11 @@
       <TooltipText :text="tooltip" :from="from" class="bg-white border rounded p-2" />
     </section>
 
+    <PatchHistory v-if="history" :history="history" />
+
     <section v-if="changes.length">
       <h3 class="font-semibold mb-1">Changes this patch</h3>
-      <ul class="list-disc pl-5 bg-amber-50 border border-amber-300 rounded p-2 space-y-1">
-        <li v-for="(change, index) in changes" :key="index">
-          {{ change.text }}
-          <span class="text-xs text-gray-500">({{ change.source }}{{ change.hotfix ? ', hotfix' : '' }})</span>
-          <ul v-if="change.details?.length" class="list-[circle] pl-5">
-            <li v-for="detail in change.details" :key="detail">{{ detail }}</li>
-          </ul>
-        </li>
-      </ul>
+      <ChangeList :changes="changes" />
     </section>
 
     <p v-if="failure" class="text-red-600">Could not load the raw data: {{ failure }}</p>
@@ -52,18 +46,19 @@
 import { computed } from 'vue'
 
 import type { RawSource } from '@/utils/editorTypes'
+import type { PatchChange, SlotHistory } from '@/utils/patchHistory'
 import { isObject } from '@/utils/schema'
 import type { JsonObject } from '@/utils/schema'
 import TooltipText from '../schema/TooltipText.vue'
-
-interface Change { source: string, text: string, details?: string[], hotfix?: string | null }
+import ChangeList from './ChangeList.vue'
+import PatchHistory from './PatchHistory.vue'
 
 // `from` is the tab's container slot, whose values the tooltip's placeholders read first.
 const props = defineProps<{ texts: JsonObject | null, from: string | null, raw: Record<string, RawSource> | null,
-  rawKeys: string[], failure: string | null }>()
+  rawKeys: string[], failure: string | null, history?: SlotHistory }>()
 
 const tooltip = computed(() => typeof props.texts?.tooltip === 'string' ? props.texts.tooltip : '')
-const changes = computed(() => Array.isArray(props.texts?.changes) ? props.texts.changes as unknown as Change[] : [])
+const changes = computed(() => Array.isArray(props.texts?.changes) ? props.texts.changes as unknown as PatchChange[] : [])
 const hasEntries = (value: JsonObject | undefined) => isObject(value) && Object.keys(value).length > 0
 const pretty = (value: JsonObject) => JSON.stringify(value, null, 2)
 </script>

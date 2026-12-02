@@ -10,12 +10,16 @@
     </ul>
   </div>
   <p v-else-if="saved" class="text-sm text-green-700">Saved.</p>
+  <p v-if="!error && copied.length" class="text-sm text-green-700">
+    Also copied to the later unvalidated patches: {{ copied.join(' · ') }}
+  </p>
 </template>
 
 <script setup>
 defineProps({
   error: String,
   warnings: Array,
+  copied: Array,
   saved: Boolean
 })
 </script>
