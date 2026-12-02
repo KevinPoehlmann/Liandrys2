@@ -8,7 +8,7 @@
                      :read-only="readOnly" @update:model-value="set(field.name, $event)" />
       </template>
     </div>
-    <fieldset v-for="field in framed" :key="field.name" class="border rounded px-3 pb-2">
+    <fieldset v-for="field in framed" :key="field.name" :data-crumb="field.label" class="border rounded px-3 pb-2">
       <legend class="px-1 text-sm font-medium" :title="field.description">
         {{ field.label }}
         <ChangeMark v-if="tracked" :value="valueOf(field)" :original="originalOf(field)" :read-only="readOnly"
@@ -18,7 +18,7 @@
                    :read-only="readOnly" @update:model-value="set(field.name, $event)" />
     </fieldset>
     <details v-for="field in collapsible" :key="field.name" :open="hasContent(valueOf(field))"
-             class="border rounded">
+             :data-crumb="field.label" class="border rounded">
       <summary class="px-3 py-1 cursor-pointer text-sm font-medium" :title="field.description">
         {{ field.label }} <span class="text-gray-500 font-normal">{{ countOf(valueOf(field)) }}</span>
         <ChangeMark v-if="tracked" :value="valueOf(field)" :original="originalOf(field)" :read-only="readOnly"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { defaultFor, kindOf, labelFor, matchingOption, resolve, summaryOf } from './schema'
+import { crumbOf, defaultFor, kindOf, labelFor, matchingOption, resolve, summaryOf } from './schema'
 import type { RootSchema, SchemaNode } from './schema'
 
 // The shapes Pydantic 1 writes, as in `GET /admin/champion/schema`.
@@ -119,5 +119,12 @@ describe('labels', () => {
     const rule = { trigger: 'on_hit', conditions: [{}], actions: [{ type_: 'Damage' }, { type_: 'ApplyBuff' }] }
     expect(summaryOf(rule)).toBe('on_hit · 1 condition → Damage, ApplyBuff')
     expect(summaryOf({ trigger: null, outcome: 'hit', conditions: [], actions: [] })).toBe('stage [hit] → no actions')
+  })
+
+  it('names a list entry briefly for the breadcrumb', () => {
+    expect(crumbOf({ trigger: 'on_hit', conditions: [{}], actions: [{ type_: 'Damage' }] }, 1)).toBe('#2 on_hit')
+    expect(crumbOf({ trigger: null, actions: [] }, 0)).toBe('#1 stage')
+    expect(crumbOf({ type_: 'Damage', props: {} }, 0)).toBe('#1 Damage')
+    expect(crumbOf({ amount: '1' }, 2)).toBe('#3')
   })
 })

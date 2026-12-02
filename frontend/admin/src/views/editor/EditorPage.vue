@@ -62,7 +62,8 @@
         <SourcePanel :texts="active.texts" :from="active.slot" :raw="raw" :raw-keys="active.raw" :failure="rawFailure"
                      :history="historyFor(histories, active)" />
       </aside>
-      <section class="min-h-0 overflow-y-auto pr-1">
+      <section ref="formColumn" class="min-h-0 overflow-y-auto pr-1">
+        <FormBreadcrumb v-if="active.field !== null && !showJson" :scroller="formColumn" :root="active.label" />
         <FactList v-if="active.field === null" :document="current" :keys="config.facts" />
         <pre v-else-if="showJson" class="text-xs whitespace-pre-wrap break-words bg-white border rounded p-2">{{
           JSON.stringify(tabValue(current, active), null, 2) }}</pre>
@@ -97,6 +98,7 @@ import type { SlotHistory } from '@/utils/patchHistory'
 import { useSave } from '@/utils/save'
 import type { Json, JsonObject } from '@/utils/schema'
 import { provideEditor } from './schema/context'
+import FormBreadcrumb from './schema/FormBreadcrumb.vue'
 import NamedValues from './schema/NamedValues.vue'
 import SchemaForm from './schema/SchemaForm.vue'
 import ExtraAbilityAdd from './sections/ExtraAbilityAdd.vue'
@@ -167,6 +169,7 @@ const visited = ref(new Set<string>())
 watch(() => active.value?.id, id => { if (id) visited.value.add(id) }, { immediate: true })
 const visitedForms = computed(() => tabs.value.filter(tab => tab.field !== null && visited.value.has(tab.id)))
 const showJson = ref(false)
+const formColumn = ref<HTMLElement | null>(null)
 
 function select(tab: EditorTab) {
   activeId.value = tab.id

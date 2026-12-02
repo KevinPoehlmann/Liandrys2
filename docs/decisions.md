@@ -494,3 +494,9 @@ An xhigh review pass over the loader, models, database and simulation (2026-11-2
 - ✅ **Reactions per code** are a hint line under the title (e.g. `not_entered`: remove it from the combo or enter it in the editor). The backend's located message is shown as it is, without parsing it; a shorter user-facing message can come with the Phase 5 error-visibility decision
 - ✅ **No local catch for loading:** `app.config.errorHandler` also catches rejected async hooks and watchers, so `onMounted(async …)` just lets the `ApiError` through, and the `what` already says what failed. `unhandledrejection` catches promises outside Vue. Plain errors (UI bugs) show "Could not render the page (…)" and go to the console
 - ✅ The user UI got the admin's `tsconfig.json`, `npm test` (Vitest 0.34.6, same as the admin) and `npm run typecheck`. `Simulation.vue` and the other old components stay JavaScript until they are reworked
+
+### Editor breadcrumb
+
+- ✅ **Read from the DOM, not passed down the form:** the blocks (`SchemaObject`'s fieldsets and collapsible sections, `SchemaList`'s nested entries) carry `data-crumb`, and `FormBreadcrumb.vue` takes every marked block that spans the line under the bar, in document order (= outermost first). The recursive form needs no path prop or provide/inject per level, and hidden blocks (other tabs, closed sections) drop out on their own because their rect is empty
+- ✅ Recomputed on scroll (once per animation frame), on a section opening or closing (`toggle`, caught on the way down because it doesn't bubble) and on a tab switch. An edit that moves the layout without a scroll updates on the next scroll
+- ✅ List entries are named short (`#2 on_hit`, `#1 Damage`, `crumbOf` in `utils/schema.ts`); the full one-line rule summary stays in the entry's heading. The first crumb is the tab and jumps to the top

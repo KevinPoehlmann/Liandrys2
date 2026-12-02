@@ -47,7 +47,7 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manua
 Before the pilot, pulled forward from Phase 5, so the pilot's drafts can be tested in the user UI instead of only read in the editor (neither waits on a Phase 5 format decision):
 - [x] Pass runes, summoner spells, item passives/actives and distance from the route into the simulation (decisions "Build in the simulation request")
 - [x] Error display: show what doesn't work instead of a blank page. A `getJson(url, what)` wrapper in `utils/fetch.ts` for every fetch (today `onMounted`/`loadPatchData` check neither `res.ok` nor errors), an error bar naming the function ("could not load items for patch 25.1", error id), reactions per `code` (e.g. "Veigar Q isn't entered yet"), and `app.config.errorHandler` as the last net for render errors (decisions "Error display")
-- [ ] Editor breadcrumb: a sticky path at the top of the form column showing where the scroll position is (e.g. "Stages > #1 > Rules > #2 > Conditions"), clickable to jump back up. A known pain point, and it helps reviewing the drafts
+- [x] Editor breadcrumb: a sticky path at the top of the form column showing where the scroll position is (e.g. "Stages > #1 > Rules > #2 > Conditions"), clickable to jump back up. A known pain point, and it helps reviewing the drafts (decisions "Editor breadcrumb")
 
 AI drafts as a pilot, in Claude Code sessions on the Pro subscription (no API key, no app integration yet; the rule editor stays for review and for the cases the AI gets wrong):
 - [ ] Workflow: Claude Code reads the raw data, writes the rules and sends them through the admin PUT, so the data checks apply like for manual entry

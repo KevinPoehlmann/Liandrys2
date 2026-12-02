@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-1 pt-1">
     <div v-for="(item, index) in items" :key="index" class="flex items-start gap-2">
-      <details v-if="nested" open class="flex-1 min-w-0 border rounded bg-gray-50">
+      <details v-if="nested" open :data-crumb="crumbOf(item, index)" class="flex-1 min-w-0 border rounded bg-gray-50">
         <summary class="px-2 py-1 cursor-pointer text-sm">
           <span class="text-gray-500">#{{ index + 1 }}</span> {{ summaryOf(item) }}
           <ChangeMark v-if="tracked" :value="item" :original="originalAt(index)" :read-only="readOnly"
@@ -35,7 +35,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { defaultFor, kindOf, resolve, summaryOf } from '@/utils/schema'
+import { crumbOf, defaultFor, kindOf, resolve, summaryOf } from '@/utils/schema'
 import type { Json, SchemaNode } from '@/utils/schema'
 import ChangeMark from './ChangeMark.vue'
 import { useRoot } from './context'

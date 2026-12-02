@@ -141,6 +141,12 @@ export function summaryOf(value: Json): string {
   return typeof name === 'string' ? name : ''
 }
 
+// A list entry in the breadcrumb: kept short, so a rule shows only its trigger.
+export function crumbOf(value: Json, index: number): string {
+  const name = isObject(value) && Array.isArray(value.actions) ? value.trigger ?? 'stage' : summaryOf(value)
+  return name ? `#${index + 1} ${name}` : `#${index + 1}`
+}
+
 // `on_hit [crit] · 1 condition → Damage, ApplyBuff`; a rule without a trigger sits in a stage.
 function ruleSummary(rule: JsonObject): string {
   const conditions = Array.isArray(rule.conditions) ? rule.conditions.length : 0
