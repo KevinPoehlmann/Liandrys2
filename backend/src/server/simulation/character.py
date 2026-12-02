@@ -99,8 +99,8 @@ def soft_cap_movespeed(speed: float) -> float:
 class Character():
     is_champion: bool = True
     require_validated: bool = True
-    def __init__(self, champion: Champion, lvl: int, rank: Rank ,items: list[Item], scenario: dict[str, float] | None = None,
-                 summonerspells: list[Summonerspell] | None = None, runes: list[Rune] | None = None,
+    def __init__(self, champion: Champion, lvl: int, rank: Rank, items: list[Item | None], scenario: dict[str, float] | None = None,
+                 summonerspells: list[Summonerspell | None] | None = None, runes: list[Rune] | None = None,
                  require_validated: bool = True) -> None:
         self.champion: Champion = champion
         self.require_validated = require_validated  # False: the data checks cast drafts, before a human validates them
@@ -113,25 +113,26 @@ class Character():
         ability_dict |= {slot: (ability, self._learned_rank(ability, ability.rank_from)) for slot, ability in extras.items()}
         self.extra_slots: dict[str, ActionType] = {ability.key: slot for slot, ability in extras.items()}
         # Summoner spells run like abilities in the slots S1 and S2, always at rank 1.
-        spells = dict(zip(SUMMONER_SLOTS, summonerspells or []))
+        spells = {slot: spell for slot, spell in zip(SUMMONER_SLOTS, summonerspells or []) if spell}
         ability_dict |= {slot: (spell.ability, 1) for slot, spell in spells.items()}
         self.summoner_names: dict[ActionType, str] = {slot: spell.name for slot, spell in spells.items()}
         self._setup(lvl, items, ability_dict, scenario or {}, runes or [])
 
 
-    def _setup(self, level: int, items: list[Item], ability_dict: dict[ActionType, tuple[Ability, int]], scenario: dict[str, float],
+    def _setup(self, level: int, items: list[Item | None], ability_dict: dict[ActionType, tuple[Ability, int]], scenario: dict[str, float],
                runes: list[Rune] = ()) -> None:
         self.current_tick: int = 0
         self.distance: float = 0  # to the enemy, set by the simulation
         self.level: int = level
-        self.items: list[Item] = items
+        self.items: list[Item] = [item for item in items if item]
         self.shields: list[ShieldInstance] = []
         self.status_effects: dict[StatusType, list[tuple[int, float]]] = defaultdict(list)
 
         self.evaluating_stat: set = set()
         self.ignoring_conversions: bool = False
 
-        self.item_slots: dict[ActionType, Item] = dict(zip(ITEM_SLOTS, items))
+        # A list position is its slot, so an empty slot (None) keeps the later items in theirs.
+        self.item_slots: dict[ActionType, Item] = {slot: item for slot, item in zip(ITEM_SLOTS, items) if item}
         # Item actives run like abilities in their item's slot, always at rank 1 (like summoner spells).
         actives = {slot: (item.active, 1) for slot, item in self.item_slots.items() if item.active}
         self.ability_dict: dict[ActionType, tuple[Ability, int]] = ability_dict | actives

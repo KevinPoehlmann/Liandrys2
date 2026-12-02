@@ -1,4 +1,5 @@
 import asyncio
+import json
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -7,6 +8,8 @@ from httpx import ASGITransport, AsyncClient
 
 from src.server import errors
 from src.server.models.rule import Rule
+from src.server.models.rune import Rune
+from src.server.models.summonerspell import Summonerspell
 from src.server.routes import simulation
 
 
@@ -27,18 +30,30 @@ def loggers(monkeypatch) -> dict[str, Mock]:
     return mocks
 
 
+def load_group(folder: str, model):
+    def _load(name: str):
+        with open(f"src/tests/static/test_group/{folder}/{name}.json", encoding="utf-8") as f:
+            return model.parse_obj(json.load(f))
+    return _load
+
+
 @pytest.fixture
-def simulate(monkeypatch, load_champion):
-    def _simulate(combo: list[dict], attacker=None, level=6):
+def simulate(monkeypatch, load_champion, load_item):
+    """Posts a combo for Vayne against Darius; the ids of items, runes and summoner spells are their fixture file names."""
+    def _simulate(combo: list[dict], attacker=None, level=6, blue: dict | None = None, **request):
         champions = {"vayne": attacker or load_champion("vayne"), "darius": load_champion("darius")}
         monkeypatch.setattr(simulation, "get_required_champion", AsyncMock(side_effect=lambda id_: champions[id_]))
+        monkeypatch.setattr(simulation, "get_required_item", AsyncMock(side_effect=load_item))
+        monkeypatch.setattr(simulation, "get_required_rune", AsyncMock(side_effect=load_group("runes", Rune)))
+        monkeypatch.setattr(simulation, "get_required_summonerspell",
+                            AsyncMock(side_effect=load_group("summonerspells", Summonerspell)))
         app = FastAPI()
         errors.add_error_handlers(app)
         app.include_router(simulation.router, prefix="/simulation")
         rank = {"q": 1, "w": 1, "e": 1, "r": 1}
-        body = {"id_attacker": "vayne", "lvl_attacker": level, "ability_points_attacker": rank, "items_attacker": [],
-                "id_defender": "darius", "lvl_defender": 6, "ability_points_defender": rank, "items_defender": [],
-                "combo": combo}
+        body = {"blue": {"champion_id": "vayne", "level": level, "ability_points": rank} | (blue or {}),
+                "red": {"champion_id": "darius", "level": 6, "ability_points": rank},
+                "combo": combo} | request
         return send(app, "POST", "/simulation/v1", json=body)
     return _simulate
 
@@ -95,8 +110,54 @@ class TestSimulationRoute:
 
         message = loggers["sim"].error.call_args.args[0]
         assert body["error_id"] in message
-        assert '"action_type": "i1"' in message and '"id_attacker": "vayne"' in message
+        assert '"action_type": "i1"' in message and '"champion_id": "vayne"' in message
         assert loggers["sim"].error.call_args.kwargs["exc_info"] is not None
+
+
+def origins(response) -> set[str]:
+    return {result["origin"]["name"] for event in response.json()["effect_list"] for result in event["result"]}
+
+
+def first_effect_tick(response) -> int:
+    return min(event["tick"] for event in response.json()["effect_list"] if event["result"])
+
+
+class TestSimulationSetup:
+    def test_an_item_keeps_its_slot_behind_empty_ones(self, simulate, loggers):
+        response = simulate([action("i3")], blue={"items": [None, None, "hextech_gunblade"]})
+
+        assert response.status_code == 200
+        assert "Hextech Gunblade" in origins(response)
+
+    def test_a_summoner_spell_keeps_its_slot(self, simulate, loggers):
+        response = simulate([action("s2")], blue={"summonerspells": [None, "ignite"]})
+
+        assert response.status_code == 200
+        assert "Ignite" in origins(response)
+
+    def test_runes_reach_the_simulation(self, simulate, loggers):
+        without = simulate([action("ba")]).json()["damage"]
+        with_shards = simulate([action("ba")], blue={"runes": ["adaptive_force_offense", "adaptive_force_flex"]}).json()["damage"]
+
+        assert with_shards > without
+
+    def test_a_longer_distance_delays_the_projectile(self, simulate, loggers):
+        near = first_effect_tick(simulate([action("ba")], distance=100))
+        far = first_effect_tick(simulate([action("ba")], distance=550))
+
+        assert far > near
+
+    def test_drafts_run_only_when_allowed(self, simulate, loggers, load_champion):
+        vayne = load_champion("vayne")
+        vayne.q.validated = False
+
+        assert simulate([action("q")], attacker=vayne).json()["code"] == "not_entered"
+        assert simulate([action("q")], attacker=vayne, allow_drafts=True).status_code == 200
+
+    def test_more_than_six_items_are_rejected(self, simulate, loggers):
+        response = simulate([action("ba")], blue={"items": [None] * 7})
+
+        assert response.status_code == 422
 
 
 class TestUnexpectedErrors:

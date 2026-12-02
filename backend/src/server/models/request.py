@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, conint
-from src.server.models.enums import MAX_LEVEL, ActionType, Actor
+from src.server.models.enums import DEFAULT_DISTANCE, MAX_LEVEL, ActionType, Actor
 from src.server.models.result import TickEvent
 
 
@@ -24,15 +24,21 @@ class Action(BaseModel):
 
 
 
+class Setup(BaseModel):
+    """One side's champion and build. Item and summoner spell positions are their slots (i3, s2), so empty slots stay null."""
+    champion_id: str
+    level: Level
+    ability_points: Rank
+    items: list[str | None] = Field([], max_items=6)
+    summonerspells: list[str | None] = Field([], max_items=2)
+    runes: list[str] = []  # runes and stat shards
+
+
 class V1Request(BaseModel):
-    id_attacker: str
-    lvl_attacker: Level
-    ability_points_attacker: Rank
-    items_attacker: list[str]
-    id_defender: str
-    lvl_defender: Level
-    ability_points_defender: Rank
-    items_defender: list[str]
+    blue: Setup
+    red: Setup
+    distance: float = Field(DEFAULT_DISTANCE, ge=0)
+    allow_drafts: bool = False  # also simulate abilities that aren't validated yet (testing drafts)
     combo: list[Action]
 
 

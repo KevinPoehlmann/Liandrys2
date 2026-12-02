@@ -4,6 +4,7 @@ import math
 
 
 from src.server.models.enums import (
+    DEFAULT_DISTANCE,
     ActionType,
     Actor,
     Comparison,
@@ -43,8 +44,6 @@ from src.server.simulation.pet import PetCharacter
 
 QueueEntry = RuleEvent | BuffEnd | BuffTick | DashEnd | PetAttackDue | PetExpire
 
-# Close enough for any melee attack; projectiles still need travel time (Vladimir's E lands after a Hemoplague cast at its release).
-DEFAULT_DISTANCE = 100
 # Statuses that are crowd control; Grievous Wounds and untargetability aren't.
 CROWD_CONTROL = set(StatusType) - {StatusType.GRIEVOUS_WOUNDS, StatusType.UNTARGETABLE, StatusType.REPLACE}
 # A spell shield blocks every instance of one cast that lands this soon after the first (the wiki's estimate).
@@ -83,9 +82,9 @@ MAX_RULE_EVENTS_PER_TICK = 1000
 
 
 class Simulation():
-    def __init__(self, blue: Character, red: Character, distance: int = DEFAULT_DISTANCE):
+    def __init__(self, blue: Character, red: Character, distance: float = DEFAULT_DISTANCE):
         self.tick: int = 0
-        self.distance: int = distance
+        self.distance: float = distance
         self.queue: dict[int, list[QueueEntry]] = defaultdict(list)
         self.effect_list: list[TickEvent] = []
         self.last_action_tick: int = 0

@@ -24,6 +24,13 @@
               {{ entry }}
             </option>
           </select> -->
+          <label class="text-sm font-semibold ml-4" for="distance">Distance:</label>
+          <input id="distance" v-model.number="distance" type="number" min="0" step="25"
+                 class="w-20 p-1 rounded bg-white dark:bg-gray-700" />
+          <label class="text-sm flex items-center gap-1 ml-4">
+            <input v-model="allowDrafts" type="checkbox" />
+            Use unvalidated drafts
+          </label>
         </div>
         <div class="flex flex-col lg:flex-row gap-6">
           <!-- Blue Side -->
@@ -147,6 +154,8 @@ const redConfig = reactive({
 })
 
 const combo = ref([])
+const distance = ref(100)
+const allowDrafts = ref(false)
 const damage = ref(0)
 const ticks = ref(0)
 const tickRate = ref(0)
@@ -235,22 +244,29 @@ watch([selectedPatchOption, selectedMapOption], async (_, [oldPatch]) => {
 })
 
 
+// Empty item and summoner spell slots stay null: the position is the slot an action names (i3, s2).
+const setupOf = (config) => ({
+  champion_id: config.champion._id,
+  level: config.level,
+  ability_points: config.ability_points,
+  items: config.items.map(item => item?._id ?? null),
+  summonerspells: config.summonerspells.map(spell => spell?._id ?? null),
+  runes: [...config.runes.primary.runes, ...config.runes.secondary.runes, ...config.runes.shards]
+    .filter(Boolean).map(rune => rune._id)
+})
+
 watch(
-  () => [blueConfig.champion, redConfig.champion, blueConfig.level, redConfig.level, blueConfig.ability_points, redConfig.ability_points, combo.value, blueConfig.items, redConfig.items],
+  () => [blueConfig, redConfig, combo.value, distance.value, allowDrafts.value],
   async () => {
     // Require both champions and a non-empty combo
     if (!blueConfig.champion || !redConfig.champion || combo.value.length === 0) return
 
     try {
       const payload = {
-        id_attacker: blueConfig.champion._id,
-        id_defender: redConfig.champion._id,
-        lvl_attacker: blueConfig.level,
-        lvl_defender: redConfig.level,
-        ability_points_attacker: blueConfig.ability_points,
-        ability_points_defender: redConfig.ability_points,
-        items_attacker: blueConfig.items.filter(Boolean).map(i => i._id),
-        items_defender: redConfig.items.filter(Boolean).map(i => i._id),
+        blue: setupOf(blueConfig),
+        red: setupOf(redConfig),
+        distance: Number(distance.value) || 0,
+        allow_drafts: allowDrafts.value,
         combo: combo.value
       }
 

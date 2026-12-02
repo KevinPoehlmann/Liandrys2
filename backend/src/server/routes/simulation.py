@@ -4,8 +4,9 @@ from src.server.database import fetch_item_by_id
 from src.server.simulation.simulation import Simulation
 from src.server.simulation.character import Character
 from src.server.errors import simulation_failed
-from src.server.models.request import ItemRequest, V1Request, V1Response
-from src.server.routes.helpers import get_required_champion, get_required_item
+from src.server.models.request import ItemRequest, Setup, V1Request, V1Response
+from src.server.routes.helpers import (get_required_champion, get_required_item, get_required_rune,
+                                       get_required_summonerspell)
 
 
 router = APIRouter()
@@ -15,16 +16,24 @@ router = APIRouter()
 
 @router.post("/v1")
 async def v1_simulation(v1_request: V1Request) -> V1Response:
-    attacker = await get_required_champion(v1_request.id_attacker)
-    defender = await get_required_champion(v1_request.id_defender)
-    items_attacker = [await get_required_item(item_id) for item_id in v1_request.items_attacker]
-    items_defender = [await get_required_item(item_id) for item_id in v1_request.items_defender]
+    blue, red = await _load_build(v1_request.blue), await _load_build(v1_request.red)
     try:
-        char_a = Character(attacker, v1_request.lvl_attacker, v1_request.ability_points_attacker, items_attacker)
-        char_d = Character(defender, v1_request.lvl_defender, v1_request.ability_points_defender, items_defender)
-        return Simulation(char_a, char_d).do_combo(v1_request.combo)
+        characters = [Character(**build, require_validated=not v1_request.allow_drafts) for build in (blue, red)]
+        return Simulation(*characters, distance=v1_request.distance).do_combo(v1_request.combo)
     except Exception as error:
         return simulation_failed(v1_request, error)
+
+
+async def _load_build(setup: Setup) -> dict:
+    """Fetches the setup's documents before the simulation runs, so a missing one is a 404, not a failed simulation."""
+    return {
+        "champion": await get_required_champion(setup.champion_id),
+        "lvl": setup.level,
+        "rank": setup.ability_points,
+        "items": [await get_required_item(id_) if id_ else None for id_ in setup.items],
+        "summonerspells": [await get_required_summonerspell(id_) if id_ else None for id_ in setup.summonerspells],
+        "runes": [await get_required_rune(id_) for id_ in setup.runes],
+    }
 
 
 
