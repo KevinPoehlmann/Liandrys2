@@ -384,6 +384,14 @@ An xhigh review pass over the loader, models, database and simulation (2026-11-2
 - Decided: a record's own growth (`hp_per_lvl`, …) is linear in the owner's level. It rarely matters, since a stat that grows for real has a formula
 - Noticed: Tibbers' resistances disagree between the wiki (25 + 5 per level) and Annie R's `TibbersTotalResists` (30, + 5 per level from 7); the record has 0. Up to data entry (Phase 7)
 
+### Pet snapshots
+
+- ✅ **Two fields on `Pet`, both off by default (live, the old behaviour, so no migration):** the wiki and the game show three patterns. Yorick's ghouls update everything from Yorick except their max health (wiki), the Maiden updates everything (wiki), Tibbers keeps all his values from the summon (owner, in game 2026-12-02). One switch per pet couldn't describe the ghouls, one list of stats couldn't describe Tibbers' damage (it sits in `attack.amount` and the aura buff, not in `stats`)
+  - `snapshot: list[Stat]`: these stat formulas are evaluated once at the summon (ghouls: `["hp"]`), like `StatModifier.snapshot` on buffs. Rejected: `stats: {hp: {formula, snapshot}}`, which would have changed the existing format
+  - `snapshot_owner: bool`: every formula of the pet sees the owner's stats and level from the summon (`OwnerSnapshot` in `simulation/pet.py`), including the named values evaluated from the owner's view (`TibbersAADamage`'s AP). Buff stacks, ranks and cooldowns stay live: League snapshots stats, not state. The pet's own stats and buffs stay live too (Tibbers' enrage attack speed)
+- Damage amplifications (Riftmaker) still change a snapshot pet's damage, because they apply after the formula (owner, in game). Not built yet; when they are, they belong to the damage step, not to the formulas
+- The level part works through the formulas (`by_level` is evaluated at the summon). It only matters once a combo can level up; today the level is fixed for the whole combo
+
 ### Simulation review
 
 - ✅ **Reviewed at max/xhigh, one piece per 5-hour window:** `character.py` (max, 19 findings), `simulation.py` + `events.py` + `components.py` (xhigh, 15), `formula.py`, buffs, `pet.py`, `data_checks.py` (xhigh, 16). All findings are fixed (2026-12-01), each with a regression test

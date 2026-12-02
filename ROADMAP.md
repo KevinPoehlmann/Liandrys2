@@ -37,8 +37,7 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manua
     - Idea: the same marker for `SummonProps.pet` (the document's pets), `Rule.for_each` (its `many` inputs) and `Rule.outcome` (the stage's outcomes); `stacks_<buff>`/`elapsed_<buff>` as chips
   - [x] Editor page layout: one `EditorPage` (tabs per container, texts and named values | form), readable tooltips, the wiki's texts from the raw route
   - [x] Damage classification and counters as a text next to the notes (see decisions "Rule editor")
-- [ ] Pet snapshots: Tibbers keeps Annie's AP from the moment he spawns, but today every pet formula reads the owner's current stats. The pet instance should hold its owner-dependent values, evaluated once at the summon; the pet definition says which ones snapshot (other pets may scale live)
-  - The level too, per pet (owner, checked in game 2026-12-02): Tibbers and Yorick's ghouls keep the health of the owner's level at the summon, Yorick's Maiden gains health when Yorick levels up
+- [x] Pet snapshots: `Pet.snapshot` (stats fixed at the summon) and `Pet.snapshot_owner` (the owner's stats and level fixed for all formulas), see decisions "Pet snapshots"
 - [ ] **Validating across patches** (`changes` only holds the changes of its own patch, see Phase 3):
   - Editing an ability whose previous patch is unvalidated shows a warning (not a block) with the `changes` of every patch since the last validated version, so they can be built in one go. A patch can be skipped (e.g. Riot reverts a change one patch later)
   - No warning for abilities that were never validated: they are entered from the current data

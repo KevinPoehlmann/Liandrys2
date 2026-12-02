@@ -816,6 +816,8 @@
           "attackspeed": "[0.625, 0.739, 1.043, 1.307, 1.536, 1.736][stacks_tibbers_enrage]",
           "movementspeed": "350 + TibbersBonusMS"
         },
+        "snapshot": [],
+        "snapshot_owner": true,
         "attack": {
           "amount": "TibbersAADamage",
           "dmg_type": [

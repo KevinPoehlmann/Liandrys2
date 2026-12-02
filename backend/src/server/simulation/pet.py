@@ -10,6 +10,43 @@ from src.server.simulation.exceptions import DataError
 from src.server.simulation.formula import FormulaContext, evaluate_formula
 
 
+class OwnerSnapshot:
+    """The owner as a pet with `snapshot_owner` sees them: stats and level from the summon, the rest live.
+
+    Buff stacks, ranks and cooldowns stay live: League snapshots stats, not the owner's state.
+    """
+
+    def __init__(self, owner: Character) -> None:
+        self._owner = owner
+        self.level: int = owner.level
+        self.current_hp: float = owner.current_hp
+        self.is_champion: bool = owner.is_champion
+        self.is_ranged: bool = owner.is_ranged
+        self._stats = {stat: owner.get_stat(stat) for stat in Stat}
+        self._base_stats = {stat: owner.get_base_stat(stat) for stat in Stat}
+
+    def get_stat(self, stat: Stat) -> float:
+        return self._stats[stat]
+
+    def get_base_stat(self, stat: Stat) -> float:
+        return self._base_stats[stat]
+
+    def get_points(self, slot: ActionType) -> int:
+        return self._owner.get_points(slot)
+
+    def get_buff_stacks(self, buff: str) -> int:
+        return self._owner.get_buff_stacks(buff)
+
+    def get_buff_elapsed(self, buff: str) -> float:
+        return self._owner.get_buff_elapsed(buff)
+
+    def get_cooldown(self, slot: ActionType) -> float:
+        return self._owner.get_cooldown(slot)
+
+    def get_cooldown_multiplier(self, slot: ActionType) -> float:
+        return self._owner.get_cooldown_multiplier(slot)
+
+
 class PetCharacter(Character):
     """A summoned unit: stats come from formulas, it has a passive and a basic attack but no abilities."""
     is_champion: bool = False
@@ -34,7 +71,10 @@ class PetCharacter(Character):
         self.end: int | float = math.inf  # its expire tick; rules on it still run, new attacks don't start
         self.extra_slots: dict = {}
         self.record: PetRecord | None = owner.champion.pet_records.get(definition.character or "")
+        self.owner_view: Character | OwnerSnapshot = OwnerSnapshot(owner) if definition.snapshot_owner else owner
+        self.stat_snapshots: dict[Stat, float] = {}
         self._setup(owner.level, [], {}, {})
+        self.stat_snapshots = {stat: self.get_base_stat(stat) for stat in definition.snapshot}
 
 
     def _casting_resource(self) -> CostResource:
@@ -66,9 +106,11 @@ class PetCharacter(Character):
     def formula_context(self, slot: ActionType, target: Character | None = None, stacks: int = 0, elapsed: float = 0.0) -> FormulaContext:
         # Every pet formula uses the rank of the summoning ability (by_rank) and the owner's inputs.
         context = self.owner.formula_context(self.summon_slot, target, stacks, elapsed)
-        return replace(context, source=self, owner=self.owner)
+        return replace(context, source=self, owner=self.owner_view)
 
     def get_base_stat(self, stat: Stat) -> float:
+        if stat in self.stat_snapshots:
+            return self.stat_snapshots[stat]
         formula = self.definition.stats.get(stat)
         if formula:
             return evaluate_formula(formula, self.formula_context(ActionType.PASSIVE))

@@ -46,11 +46,16 @@ class Pet(StrictModel):
 
     Stat formulas use the rank of the summoning ability and read the owner with `owner_`, e.g. `owner_ap`. A stat
     without a formula comes from the record of `character`, which the loader fetches on its next run.
+
+    By default everything scales live. `snapshot` fixes single stats at the summon (Yorick's ghouls keep their max
+    health), `snapshot_owner` fixes the owner's stats and level for every formula of the pet (Tibbers' health and damage).
     """
     name: str
     character: str | None = None  # CommunityDragon's character folder, e.g. 'annietibbers'
     duration: Formula
     stats: dict[Stat, Formula] = {}
+    snapshot: list[Stat] = []
+    snapshot_owner: bool = False
     attack: PetAttack
     passive: Passive = Passive(name="")
 

@@ -12,6 +12,7 @@ from src.server.models.enums import (
 from src.server.simulation.components import ProcessedShieldProperties, QueueComponent
 from src.server.models.request import Action, Rank
 from src.server.simulation.character import Character, soft_cap_movespeed
+from src.server.simulation.formula import evaluate_formula
 from src.server.simulation.pet import PetCharacter
 from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation
 from src.tests.helpers import regenerated_health
@@ -194,6 +195,10 @@ def tibbers_hits(sim: Simulation, source: ActionType) -> list[tuple[int, float]]
     ]
 
 
+def tibbers_attack_amount(tibbers: PetCharacter) -> float:
+    return evaluate_formula(tibbers.definition.attack.amount, tibbers.formula_context(ActionType.BA))
+
+
 class TestTibbers():
 
     @pytest.mark.parametrize("level, hp, resistance", [(6, 1275, 30), (11, 1850, 55), (18, 4000, 90)])
@@ -214,6 +219,26 @@ class TestTibbers():
 
         # Pets have no champion record; reading it crashed.
         assert PetCharacter(definition, owner, slot).get_stat(Stat.BONUS_ATTACKSPEED_P) == 0
+
+
+    @pytest.mark.parametrize("snapshot_owner, snapshot, hp_gain, attack_gain", [
+        (True, [], 0, 0),  # Tibbers: Annie's stats from the summon
+        (False, [Stat.HP], 0, 0.1 * 100),  # ghouls: only the max health stays
+        (False, [], 0.5 * 100, 0.1 * 100),  # Maiden: everything live
+    ])
+    def test_snapshots_ignore_ap_gained_after_the_summon(self, load_champion, monkeypatch, snapshot_owner, snapshot,
+                                                         hp_gain, attack_gain):
+        owner = annie(load_champion, 11)
+        definition, slot = owner.pet_definitions["tibbers"]
+        definition = definition.copy(update={"snapshot_owner": snapshot_owner, "snapshot": snapshot})
+        tibbers = PetCharacter(definition, owner, slot)
+        hp, attack = tibbers.get_stat(Stat.HP), tibbers_attack_amount(tibbers)
+
+        live_stat = owner.get_stat
+        monkeypatch.setattr(owner, "get_stat", lambda stat: live_stat(stat) + (100 if stat == Stat.AP else 0))
+
+        assert tibbers.get_stat(Stat.HP) == pytest.approx(hp + hp_gain)
+        assert tibbers_attack_amount(tibbers) == pytest.approx(attack + attack_gain)
 
 
     def test_enraged_attacks_get_slower_with_each_attack(self, vs_darius: Simulation):
