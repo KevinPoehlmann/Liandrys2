@@ -1,5 +1,5 @@
 import { isObject, labelFor } from './schema'
-import type { Json } from './schema'
+import type { Json, SchemaNode } from './schema'
 
 export type Path = (string | number)[]
 // `undefined` on one side: the entry or key exists only on the other one (added or removed).
@@ -14,6 +14,11 @@ export function isEqual(a: Json | undefined, b: Json | undefined): boolean {
   }
   return false
 }
+
+// A field nobody filled in: it holds its schema default, or none where none is allowed. A required field without a
+// default always counts as filled (an action's `target`), even if it holds the first option.
+export const isUnset = (schema: SchemaNode, value: Json): boolean =>
+  schema.default !== undefined ? isEqual(value, schema.default) : Boolean(schema.nullable) && value === null
 
 // Plain JSON copy; also works on Vue's reactive proxies, which structuredClone refuses.
 export const clone = <T extends Json>(value: T): T => JSON.parse(JSON.stringify(value))

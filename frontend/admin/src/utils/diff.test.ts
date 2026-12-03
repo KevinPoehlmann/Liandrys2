@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest'
 
-import { changesBetween, clone, formatPath, formatValue, isEqual } from './diff'
+import { changesBetween, clone, formatPath, formatValue, isEqual, isUnset } from './diff'
+
+describe('isUnset', () => {
+  it('is unset at its default', () => {
+    expect(isUnset({ type: 'string', default: '0' }, '0')).toBe(true)
+    expect(isUnset({ type: 'array', default: [] }, [])).toBe(true)
+    expect(isUnset({ type: 'string', default: '0' }, 'delay')).toBe(false)
+  })
+
+  it('is unset at none only where none is allowed', () => {
+    expect(isUnset({ type: 'string', nullable: true }, null)).toBe(true)
+    expect(isUnset({ type: 'string', nullable: true }, 'on_hit')).toBe(false)
+  })
+
+  it('counts a required field without a default as filled', () => {
+    expect(isUnset({ enum: ['self', 'target'], type: 'string' }, 'self')).toBe(false)
+  })
+})
 
 const stored = {
   cooldown: '10',

@@ -29,19 +29,23 @@
                      :read-only="readOnly" @update:model-value="set(field.name, $event)" />
       </div>
     </details>
+    <button v-if="unsetCount" type="button" class="text-xs text-blue-600 hover:underline" @click="showUnset = !showUnset">
+      {{ showUnset ? 'hide fields at their default' : `+ ${unsetCount} field${unsetCount === 1 ? '' : 's'} at their default` }}
+    </button>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
+import { isEqual, isUnset } from '@/utils/diff'
 import { defaultFor, descriptionOf, isObject, kindOf, labelFor, resolve } from '@/utils/schema'
 import type { Json, SchemaNode } from '@/utils/schema'
 import ChangeMark from './ChangeMark.vue'
 import { useRoot } from './context'
 import SchemaField from './SchemaField.vue'
 
-interface Field { name: string, label: string, description?: string, node: SchemaNode, layout: Layout }
+interface Field { name: string, label: string, description?: string, node: SchemaNode, resolved: SchemaNode, layout: Layout }
 type Layout = 'hidden' | 'inline' | 'framed' | 'collapsible'
 
 const props = defineProps<{ schema: SchemaNode, modelValue: Json, original?: Json | undefined, readOnly: boolean }>()
@@ -52,11 +56,17 @@ const value = computed(() => isObject(props.modelValue) ? props.modelValue : {})
 const description = computed(() => descriptionOf(props.schema))
 const fields = computed<Field[]>(() => Object.entries(props.schema.properties ?? {}).map(([name, node]) => {
   const resolved = resolve(node, root)
-  return { name, node, label: labelFor(name), description: descriptionOf(resolved), layout: layoutOf(resolved) }
+  return { name, node, resolved, label: labelFor(name), description: descriptionOf(resolved), layout: layoutOf(resolved) }
 }))
-const inline = computed(() => fields.value.filter(field => field.layout === 'inline'))
-const framed = computed(() => fields.value.filter(field => field.layout === 'framed'))
-const collapsible = computed(() => fields.value.filter(field => field.layout === 'collapsible'))
+// Fields nobody filled in hide behind one click, unless they differ from the stored value (a reset to the default).
+const showUnset = ref(false)
+const unset = computed(() => new Set(fields.value.filter(field => field.layout !== 'hidden' && isUnset(field.resolved, valueOf(field))
+  && (!tracked.value || isEqual(originalOf(field) ?? valueOf(field), valueOf(field)))).map(field => field.name)))
+const unsetCount = computed(() => unset.value.size)
+const shown = computed(() => fields.value.filter(field => showUnset.value || !unset.value.has(field.name)))
+const inline = computed(() => shown.value.filter(field => field.layout === 'inline'))
+const framed = computed(() => shown.value.filter(field => field.layout === 'framed'))
+const collapsible = computed(() => shown.value.filter(field => field.layout === 'collapsible'))
 
 // The discriminator (`type_`) is shown by the union's select. A required object (an action's `props`) is always
 // there, so it gets a frame instead of a click; lists, dicts and optional objects collapse.
