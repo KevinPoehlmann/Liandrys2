@@ -50,11 +50,14 @@ Before the pilot, pulled forward from Phase 5, so the pilot's drafts can be test
 - [x] Editor breadcrumb: a sticky path at the top of the form column showing where the scroll position is (e.g. "Stages > #1 > Rules > #2 > Conditions"), clickable to jump back up. A known pain point, and it helps reviewing the drafts (decisions "Editor breadcrumb")
 
 AI drafts as a pilot, in Claude Code sessions on the Pro subscription (no API key, no app integration yet; the rule editor stays for review and for the cases the AI gets wrong):
-- [ ] Workflow: Claude Code reads the raw data, writes the rules and sends them through the admin PUT, so the data checks apply like for manual entry
-- [ ] The AI writes only the **structure** (trigger, conditions, actions) and references the scraped named values. It never writes numbers itself
-- [ ] Output is validated by the PUT: the rule models (`extra = forbid`), then the dry-run simulation of the data checks
-- [ ] A human reviews in the editor, and only a human sets `validated`
-- [ ] Pilot: draft a handful of champions, items, runes and summoner spells, so Phase 5 has finished objects to test the frontend with
+- [x] Workflow: the project skill `/draft <type> <name>` (`.claude/skills/draft/`), structure only, through the admin PUT, only a human validates (decisions "AI drafts pilot")
+- [ ] Pilot: draft these, one fresh chat each (`/draft …`, effort High), review in the editor, so Phase 5 has finished objects to test the frontend with. Collect the editor pain points under "Editor ergonomics" below and the AI's mistakes in the skill
+  - Champions: Garen, Ahri, Jinx, Lux, Aphelios (the decided but unentered pattern: `unranked`, five weapon extras), Sylas (does the AI leave Hijack out instead of bending it?)
+  - Items: Liandry's Torment, Lich Bane, Zhonya's Hourglass, Banshee's Veil
+  - Runes: Press the Attack, Dark Harvest, Arcane Comet, Bone Plating
+  - Summoner spells: Exhaust (smoke test, drafted), Heal, Barrier
+  - Format gaps found so far: a "damage dealt percent" stat (Exhaust's 35 % less damage, Liandry's Suffering)
+  - Cleanse (test group) still has literal numbers (`cooldown: "240"`, tenacity `"0.75"`) instead of named values
 
 - [ ] **Editor ergonomics** (after the pilot, because reviewing the drafts is the first real work in the editor and shows what actually slows it down): Phase 7 means hundreds of objects plus the rework every patch, so every saved click pays off many times. Collect the pain points during the pilot, then fix them; e.g. collapsible sections, jumping between champions, validation errors at the field, an overview of what is still unvalidated. Visual polish of the admin UI stays after V1
   - Dark mode for the admin UI (an exception to "polish after V1": the editor is where the long data-entry hours go). Colors as CSS variables on `:root` with a dark set, Tailwind mapped to them, instead of `dark:` on every one of the ~170 hard-coded color classes; follows the system setting with a toggle. After the ergonomics rework, so the components are touched only once

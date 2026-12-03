@@ -33,6 +33,7 @@ backend/            FastAPI, one codebase, two apps
 frontend/app/       user UI (Vue 3 + Vite + Tailwind + chart.js) :5173 -> proxies to :5000
 frontend/admin/     admin UI (Vue 3 + Vite + Tailwind, new code in TypeScript) :5174 -> proxies to :5001
                     views/editor/schema/ = the schema-driven form (logic in utils/schema.ts)
+.claude/skills/draft/  `/draft <type> <name>`: AI drafts through the admin API (SKILL.md rules, draft.py brief/format/show/put)
 ```
 
 **Data flow:** Riot Data Dragon (lists, base stats, images) + League wiki (scraped details) → loader → MongoDB → the admin editor completes abilities/passives by hand → the user picks a combo → simulation → `effect_list` → chart.
