@@ -157,6 +157,7 @@ const redConfig = reactive({
 const combo = ref([])
 const distance = ref(100)
 const allowDrafts = ref(false)
+provide('allowDrafts', allowDrafts)
 const damage = ref(0)
 const ticks = ref(0)
 const tickRate = ref(0)

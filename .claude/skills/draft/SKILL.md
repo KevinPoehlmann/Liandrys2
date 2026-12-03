@@ -57,3 +57,4 @@ $PY $D put champion Garen <file>   # merge the draft file in, PUT it, report err
 - **Percent values:** check the unit. A tooltip `@X*100@%` means X is a fraction; stat modifiers take fractions (`0.35`, not `35`).
 - **Damage tags** (`dmg_type`) decide life steal, on-hit and what items react to: copy them from the closest validated example and docs/league-mechanics.md "Damage tags".
 - **Buff names** are snake_case Python identifiers, unique in the document.
+- **Measured behaviour that differs from tooltip or wiki** (bugs too): enter what the game does, since users want in-game values, and mark it with an `assumptions` line `"Measured <patch> (differs from tooltip): <what>, <how measured>"`, so it is re-checked when the ability changes. If the format can't express it, it is a format gap like any other.

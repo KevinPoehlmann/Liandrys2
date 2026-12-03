@@ -16,8 +16,8 @@
         <button
           @click="addAction(slot)"
           class="action-tile relative"
-          :class="props.champion?.[slot]?.validated ? 'cursor-pointer hover:border border-gray-300' : ' cursor-not-allowed opacity-50'"
-          :disabled="!props.champion?.[slot]?.validated"
+          :class="usable(slot) ? 'cursor-pointer hover:border border-gray-300' : ' cursor-not-allowed opacity-50'"
+          :disabled="!usable(slot)"
         >
           <img :src="abilityIcons[slot]" class="tile-image" :alt="slot.toUpperCase()" />
           <span class="absolute top-0 left-0 text-[10px] bg-black bg-opacity-70 text-white px-1 rounded-br">
@@ -56,8 +56,11 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, inject, ref } from 'vue'
 import autoAttack from '@/assets/autoattack.png'
+
+const allowDrafts = inject('allowDrafts', ref(false))
+const usable = (slot) => allowDrafts.value || props.champion?.[slot]?.validated
 
 const props = defineProps({
   team: String,
