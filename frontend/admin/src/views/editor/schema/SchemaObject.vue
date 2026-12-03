@@ -59,8 +59,11 @@ const fields = computed<Field[]>(() => Object.entries(props.schema.properties ??
   return { name, node, resolved, label: labelFor(name), description: descriptionOf(resolved), layout: layoutOf(resolved) }
 }))
 // Fields nobody filled in hide behind one click, unless they differ from the stored value (a reset to the default).
+// `validated` is what a reviewer sets last, so it stays visible while it is still false.
+const ALWAYS_SHOWN = new Set(['validated'])
 const showUnset = ref(false)
-const unset = computed(() => new Set(fields.value.filter(field => field.layout !== 'hidden' && isUnset(field.resolved, valueOf(field))
+const unset = computed(() => new Set(fields.value.filter(field => field.layout !== 'hidden' && !ALWAYS_SHOWN.has(field.name)
+  && isUnset(field.resolved, valueOf(field))
   && (!tracked.value || isEqual(originalOf(field) ?? valueOf(field), valueOf(field)))).map(field => field.name)))
 const unsetCount = computed(() => unset.value.size)
 const shown = computed(() => fields.value.filter(field => showUnset.value || !unset.value.has(field.name)))
