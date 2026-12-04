@@ -1,6 +1,7 @@
 import pytest
 
-from src.server.models.enums import ActionType, Actor, EffectType, OriginKind, to_ticks
+from src.server.models.enums import ActionType, Actor, EffectType, OriginKind, RangeType, to_ticks
+from src.server.models.missile import Missile
 from src.server.models.request import Action, Rank
 from src.server.simulation.character import Character
 from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation
@@ -75,6 +76,19 @@ class TestAspectOfTheCougar():
         sim.do_combo([blue(ActionType.R)])
 
         assert (human_speed, caster.attack_missile_speed()) == (2500, 0)
+
+
+    @pytest.mark.parametrize("range_type, flight", [(None, to_ticks(0.5)), (RangeType.MELEE, 0)])
+    def test_a_buff_swaps_the_attack_missile_of_ranged_attacks(self, load_champion, darius, range_type, flight):
+        caster = nidalee(load_champion)
+        caster.champion.missiles["Rocket"] = Missile(movement="FixedTimeMovement", travel_time=0.5)
+        cougar = next(buff for buff in caster.champion.r.buffs if buff.name == "cougar")
+        cougar.range_type, cougar.attack_missile = range_type, "Rocket"
+        sim = Simulation(caster, darius)
+
+        sim.do_combo([blue(ActionType.R), blue(ActionType.BA)])
+
+        assert attack_ticks(sim) == [WINDUP_TICKS + flight]
 
 
     @pytest.mark.parametrize("rank", [1, 2])

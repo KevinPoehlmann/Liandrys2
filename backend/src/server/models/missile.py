@@ -22,11 +22,11 @@ class Missile(BaseModel):
 
 
 def missiles_named(value) -> set[str]:
-    """The missiles the rules fly, anywhere in a container (stages, buffs, pets)."""
+    """The missiles the rules and buffs fly, anywhere in a container (stages, buffs, pets)."""
     if isinstance(value, BaseModel):
         value = value.dict()
     if isinstance(value, dict):
-        own = {value["missile"]} if isinstance(value.get("missile"), str) else set()
+        own = {value[key] for key in ("missile", "attack_missile") if isinstance(value.get(key), str)}
         return own.union(*(missiles_named(item) for item in value.values()))
     if isinstance(value, list):
         return set().union(*(missiles_named(item) for item in value))

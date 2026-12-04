@@ -157,4 +157,4 @@ class PetCharacter(Character):
             dmg_type=attack.dmg_type,
             dmg_sub_type=attack.dmg_sub_type
         ))
-        return Rule(actions=[damage], speed=str(self.attack_missile_speed()))
+        return self.attack_rule([damage])

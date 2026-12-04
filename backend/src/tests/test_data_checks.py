@@ -228,3 +228,11 @@ def test_a_missile_the_champion_lacks_is_warned(load_champion):
         "Q: no missile 'VeigarQMissile' in this patch (only champions have missiles; the simulation stops on it)",
         "Q: missile 'VeigarQMissile' replaces the rule's speed formulas, which are ignored",
         "R: missile 'VeigarR' replaces the rule's speed formulas, which are ignored"]
+
+
+def test_an_attack_missile_the_champion_lacks_is_warned(load_champion):
+    nidalee = load_champion("nidalee")
+    next(buff for buff in nidalee.r.buffs if buff.name == "cougar").attack_missile = "NidaleeRocket"
+
+    assert ("R: no missile 'NidaleeRocket' in this patch (only champions have missiles; the simulation stops on it)"
+            in static_warnings(nidalee))

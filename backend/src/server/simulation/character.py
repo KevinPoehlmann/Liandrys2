@@ -188,6 +188,14 @@ class Character():
         # Melee attacks hit at the end of the windup; the cougar form makes Nidalee melee.
         return self.champion.missile_speed if self.is_ranged else 0
 
+    def attack_rule(self, actions: list, delay: str = "0") -> Rule:
+        """The rule that carries an attack's hit: a buff's missile (Fishbones' rockets), else the attack's speed."""
+        overrides = [instance.definition.attack_missile for instance in self.active_buffs.values()
+                     if instance.definition.attack_missile]
+        if overrides and self.is_ranged:
+            return Rule(actions=actions, delay=delay, missile=overrides[-1])
+        return Rule(actions=actions, delay=delay, speed=str(self.attack_missile_speed()))
+
     def resolve_slot(self, slot: ActionType) -> ActionType:
         """The slot a key press uses now: an own buff can put an extra ability on it (Q is Takedown in cougar form)."""
         for instance in self.active_buffs.values():
@@ -1080,7 +1088,7 @@ class Character():
             dmg_sub_type=DamageSubType.PHYSIC,
             can_crit=True
         ))
-        return Rule(actions=[damage], speed=str(self.attack_missile_speed()))
+        return self.attack_rule([damage])
     
 
     def _do_ability(self, action: Action, tick: int, target: "Character | None") -> ActionEffect:

@@ -281,6 +281,7 @@ class Buff(StrictModel):
     blocks: list[ActionType] = []  # slots its bearer can't use while it is active; they wait (no attacks during Purge)
     replaces: dict[ActionType, str] = {}  # slot -> key of an extra ability its bearer uses instead (cougar form)
     range_type: RangeType | None = None  # overrides melee/ranged while active (cougar form is melee)
+    attack_missile: MissileName | None = None  # ranged attacks fly this missile while active (Jinx' rockets, Aphelios' guns)
     spell_shield: bool = False  # blocks the next hostile ability, then ends (Sivir E, Banshee's Veil)
     stats: list[StatModifier] = []
     rules: list[Rule] = []
