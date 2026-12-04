@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from src.server.models.champion import Champion
 from src.server.models.enums import RuleActionType, Stat, Target, Trigger
 from src.server.models.item import Item
+from src.server.models.missile import Missile
 from src.server.models.pet import PetRecord
 from src.server.models.rule import DamageAction, DamageProps, Rule, SlowedWhile, StatModifier
 from src.server.models.rune import Rune
@@ -215,3 +216,15 @@ def test_the_cooldown_check_follows_the_passive():
     champion.passive.values = champion.passive.values | {"Bonus": "2 * cooldown_multiplier"}
 
     assert [warning.split(":")[0] for warning in static_warnings(champion)] == ["W"]
+
+
+def test_a_missile_the_champion_lacks_is_warned(load_champion):
+    veigar = load_champion("veigar")
+    veigar.missiles = {"VeigarR": Missile(movement="FixedSpeedMovement", speed=500)}
+    veigar.q.stages[0].rules[0].missile = "VeigarQMissile"
+    veigar.r.stages[0].rules[0].missile = "VeigarR"
+
+    assert static_warnings(veigar) == [
+        "Q: no missile 'VeigarQMissile' in this patch (only champions have missiles; the simulation stops on it)",
+        "Q: missile 'VeigarQMissile' replaces the rule's speed formulas, which are ignored",
+        "R: missile 'VeigarR' replaces the rule's speed formulas, which are ignored"]

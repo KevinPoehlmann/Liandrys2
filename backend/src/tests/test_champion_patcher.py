@@ -4,7 +4,7 @@ from datetime import datetime
 import pytest
 
 from src.server.loader.cdragon import field_hash
-from src.server.loader.champion_builder import SLOTS, champion_stats, loaded_spells, pet_records, slot_containers
+from src.server.loader.champion_builder import SLOTS, champion_stats, loaded_spells, missiles, pet_records, slot_containers
 from src.server.loader.champion_patcher import (_calculation_names, _note_lines, keep_earlier_changes,
                                                 patch_champion, recorded_changes, spells_from_document, used_names)
 from src.server.models.ability import ExtraAbility
@@ -176,6 +176,29 @@ class TestValidation():
         assert not result.champion.w.validated
         assert "passive.DarkMatterCDRIncrement is gone" in result.unvalidated["Dark Matter"]
         assert "DarkMatterCDRIncrement: removed (was 0.1)" in texts(result.champion.passive)
+
+
+    def test_a_new_missile_speed_is_a_line_only(self, veigar, old_raw, new_raw):
+        veigar.missiles = missiles(old_raw.cdragon)
+        veigar.r.stages[0].rules[0].missile = "VeigarR"
+        spell(new_raw.cdragon, "VeigarR")["mMissileSpec"]["movementComponent"]["mMaxSpeed"] = 4500.0
+
+        result = patch(veigar, old_raw, new_raw)
+
+        assert result.champion.missiles["VeigarR"].max_speed == 4500
+        assert "VeigarR max_speed: 4000 ⇒ 4500" in texts(result.champion)
+        assert result.champion.r.validated
+
+
+    def test_a_flown_missile_that_is_gone_unvalidates(self, veigar, old_raw, new_raw):
+        veigar.missiles = missiles(old_raw.cdragon)
+        veigar.r.stages[0].rules[0].missile = "VeigarR"
+        del spell(new_raw.cdragon, "VeigarR")["mMissileSpec"]
+
+        result = patch(veigar, old_raw, new_raw)
+
+        assert not result.champion.r.validated
+        assert "missile VeigarR is gone" in result.unvalidated[veigar.r.name]
 
 
     def test_a_new_name_unvalidates(self, veigar, old_raw, new_raw):

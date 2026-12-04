@@ -17,6 +17,7 @@ from src.server.models.enums import CASTING_RESOURCES, AdaptiveType, CostResourc
 from src.server.models.image import Image
 from src.server.models.json_validation import ChampionJson
 from src.server.models.passive import ChampionPassive, Passive
+from src.server.models.missile import Missile
 from src.server.models.pet import PetRecord
 from src.server.models.raw_source import RawSource, SpellChoice
 
@@ -43,7 +44,7 @@ def build_champion(raw: RawChampion, entry: ChampionJson) -> NewChampion:
         resource_type=resource_type, image=entry.image,
         passive=ChampionPassive(name=spells["passive"].name or entry.passive.name, image=entry.passive.image,
                                 blocked_by_spell_shield=_blocked_by_spell_shields(spells["passive"])),
-        **abilities, **champion_stats(raw.cdragon),
+        **abilities, **champion_stats(raw.cdragon), missiles=missiles(raw.cdragon),
     )
     apply_loader_part(champion, spells)
     return champion
@@ -321,6 +322,33 @@ def pet_records(raw: RawChampion) -> dict[str, PetRecord]:
         stats = champion_stats(cdragon)
         records[name] = PetRecord(**{field: stats[field] for field in PetRecord.__fields__})
     return records
+
+
+def missiles(cdragon: dict) -> dict[str, Missile]:
+    """Every spell object with a missile, except copies of the basic attack's (BasicAttack2, CritAttack, ...),
+    which `missile_speed` covers. Special attacks stay: Jinx's rockets fly slower than her bullets."""
+    found = {}
+    for record in cdragon.values():
+        if isinstance(record, dict) and record.get("mSpell", {}).get("mMissileSpec", {}).get("movementComponent"):
+            found[record["mScriptName"]] = _missile(record["mSpell"])
+    attack = _attack_spell(cdragon, _character_record(cdragon)).get("mSpell")
+    if attack and attack.get("mMissileSpec", {}).get("movementComponent"):
+        basic = _missile(attack)
+        found = {name: missile for name, missile in found.items() if missile != basic}
+    return found
+
+
+def _missile(spell: dict) -> Missile:
+    movement = spell["mMissileSpec"]["movementComponent"]
+    numbers = {name: round(value, 3) for name, value in movement.items() if isinstance(value, float)}
+    missile = Missile(
+        movement=movement.get("__type", ""), speed=numbers.get("mSpeed", numbers.get("mInitialSpeed", 0.0)),
+        acceleration=numbers.get("mAcceleration", 0.0), min_speed=numbers.get("mMinSpeed", 0.0),
+        max_speed=numbers.get("mMaxSpeed", 0.0), travel_time=numbers.get("mTravelTime"),
+        range=round((spell.get("castRange") or [0.0])[0], 3), width=spell.get("mLineWidth", 0.0))
+    if missile.movement not in Missile.SIMULATED:
+        missile.other = numbers
+    return missile
 
 
 def _attack_windup(attack: dict) -> float:

@@ -250,6 +250,11 @@ class TestCharacter():
         (30, {StatusType.AIRBORNE: [(60, 0)], StatusType.STUN: [(75, 0)]}, ActionType.BA, 75),
         (30, {StatusType.STUN: [(60, 0)], StatusType.SILENCE: [(75, 0)]}, ActionType.Q, 75),
         (30, {StatusType.STUN: [(60, 0)], StatusType.DISARM: [(75, 0)]}, ActionType.Q, 60),
+        (30, {StatusType.CHARM: [(60, 0)]}, ActionType.BA, 60),
+        (30, {StatusType.FLEE: [(60, 0)]}, ActionType.Q, 60),
+        (30, {StatusType.POLYMORPH: [(60, 0)]}, ActionType.BA, 60),
+        (30, {StatusType.POLYMORPH: [(60, 0)]}, ActionType.Q, 60),
+        (30, {StatusType.TAUNT: [(60, 0)]}, ActionType.BA, 30),
     ])
     def test_check_action_delay(self, aatrox_with_items, cooldown, status_effects, action, delay):
         aatrox_with_items.status_effects = defaultdict(list, status_effects)

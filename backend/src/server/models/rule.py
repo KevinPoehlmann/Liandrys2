@@ -48,6 +48,11 @@ class BuffName(_MarkedString):
     FORMAT = "buff"
 
 
+class MissileName(_MarkedString):
+    """A key of the champion's `missiles` (its CDragon missile objects, kept by the loader)."""
+    FORMAT = "missile"
+
+
 class IconKey(_MarkedString):
     """A key of the champion's `icons` (its HUD folder's icons, kept by the loader)."""
     FORMAT = "icon"
@@ -233,8 +238,11 @@ class Rule(StrictModel):
     conditions: list[Condition] = []
     actions: list[RuleAction] = []
     delay: Formula = "0"
+    # The flight comes from the champion's missile; the formulas below are for the rest (items, runes, measurements).
+    missile: MissileName | None = None
     speed: Formula = "0"  # missile start speed, 0 without acceleration = instant
-    acceleration: Formula = "0"
+    acceleration: Formula = "0"  # negative: slows down to min_speed
+    min_speed: Formula = "0"
     max_speed: Formula = "0"  # 0 = no cap
     cooldown: Formula = "0"
     # Seconds before the same cast instance can trigger this rule again on the same target; "inf" = once (Electrocute).

@@ -119,11 +119,32 @@ def header(type_: str, document: dict) -> str:
                      f"adaptive {document['adaptive_type']} · attackrange {document['attackrange']} · "
                      f"missile_speed {document['missile_speed']}")
         facts.append(f"icons: {sorted(document.get('icons', {}))} · pet records: {sorted(document.get('pet_records', {}))}")
+        facts += missiles(document.get("missiles", {}))
     if type_ == "item":
         facts.append(f"stats (loader): {document.get('stats')} · limitations: {document.get('limitations') or '-'}")
     if type_ == "rune":
         facts.append(f"tree {document['tree']} row {document['row']}")
     return "\n".join(facts)
+
+
+def missiles(found: dict) -> list[str]:
+    """The champion's CDragon missiles for a rule's `missile`; unsimulated kinds show their raw numbers."""
+    if not found:
+        return ["missiles: none"]
+    lines = ["missiles (a rule's `missile`; range, width in units):"]
+    for name, missile in sorted(found.items()):
+        movement = missile["movement"]
+        if movement == "FixedTimeMovement":
+            flight = f"fixed {missile['travel_time']:g} s"
+        elif movement == "FixedSpeedMovement":
+            flight = f"{missile['speed']:g}/s"
+        elif movement == "AcceleratingMovement":
+            limit = missile["min_speed"] if missile["acceleration"] < 0 else missile["max_speed"]
+            flight = f"{missile['speed']:g} -> {limit:g}/s at {missile['acceleration']:g}/s²"
+        else:
+            flight = f"{movement}, not simulated {missile.get('other', {})}"
+        lines.append(f"  - {name}: {flight} · range {missile['range']:g} · width {missile['width']:g}")
+    return lines
 
 
 def item_level(document: dict, raw: dict | None) -> list[str]:

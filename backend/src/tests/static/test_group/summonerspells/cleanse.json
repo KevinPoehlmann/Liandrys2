@@ -35,6 +35,10 @@
                   "statuses": [
                     "Blind",
                     "Berserk",
+                    "Charm",
+                    "Flee",
+                    "Polymorph",
+                    "Root",
                     "Taunt",
                     "Cripple",
                     "Disarm",

@@ -28,6 +28,7 @@ from src.server.models.enums import (
 )
 from src.server.models.champion import Champion
 from src.server.models.item import Item
+from src.server.models.missile import Missile
 from src.server.models.passive import Passive
 from src.server.models.rune import Rune
 from src.server.models.pet import Pet
@@ -177,6 +178,11 @@ class Character():
     def is_ranged(self) -> bool:
         overrides = [instance.definition.range_type for instance in self.active_buffs.values() if instance.definition.range_type]
         return (overrides[-1] if overrides else self.champion.range_type) == RangeType.RANGED
+
+    def missile(self, name: str) -> Missile:
+        if name not in self.champion.missiles:
+            raise DataError(f"{self.champion.name} has no missile '{name}' in this patch")
+        return self.champion.missiles[name]
 
     def attack_missile_speed(self) -> float:
         # Melee attacks hit at the end of the windup; the cougar form makes Nidalee melee.
@@ -946,9 +952,9 @@ class Character():
 
 
     def _apply_status_effects(self, components: list[QueueComponent], tick: int) -> None:
-        tenacity_affected = {StatusType.BERSERK, StatusType.BLIND, StatusType.CRIPPLE, StatusType.DISARM,
-                             StatusType.GROUND, StatusType.ROOT, StatusType.SILENCE, StatusType.SLEEP,
-                             StatusType.SLOW, StatusType.STUN, StatusType.SUSPENSION, StatusType.TAUNT}
+        tenacity_affected = {StatusType.BERSERK, StatusType.BLIND, StatusType.CHARM, StatusType.CRIPPLE, StatusType.DISARM,
+                             StatusType.FLEE, StatusType.GROUND, StatusType.POLYMORPH, StatusType.ROOT, StatusType.SILENCE,
+                             StatusType.SLEEP, StatusType.SLOW, StatusType.STUN, StatusType.SUSPENSION, StatusType.TAUNT}
         for component in components:
             try:
                 assert isinstance(component.props, ProcessedStatusProperties), "Status component must have ProcessedStatusProperties"
@@ -1011,10 +1017,13 @@ class Character():
         # Dashes can't start while rooted or grounded (wiki, Dash); a dash already under way goes on.
         if self._next_stage_dashes(action_type, tick):
             tick = self._wait_out((StatusType.ROOT, StatusType.GROUND), tick)
+        # Taunt and berserk force attacks on the source, which in a 1v1 is the target anyway.
         if action_type == ActionType.BA:
-            tick = self._wait_out((StatusType.DISARM,), tick)
-        if action_type in SLOT_COOLDOWN_REDUCTION or action_type in EXTRA_SLOTS:  # summoner spells can be used while silenced
-            tick = self._wait_out((StatusType.BERSERK, StatusType.SILENCE, StatusType.TAUNT), tick)
+            tick = self._wait_out((StatusType.DISARM, StatusType.CHARM, StatusType.FLEE, StatusType.POLYMORPH), tick)
+        # Only the mobility summoner spells (Flash, Teleport, ...) are blocked, and none of them deal damage.
+        if action_type in SLOT_COOLDOWN_REDUCTION or action_type in EXTRA_SLOTS:
+            tick = self._wait_out((StatusType.BERSERK, StatusType.CHARM, StatusType.FLEE, StatusType.POLYMORPH,
+                                   StatusType.SILENCE, StatusType.TAUNT), tick)
         return tick
 
 

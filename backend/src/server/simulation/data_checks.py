@@ -12,6 +12,7 @@ from src.server.models.enums import (ActionType, Actor, AdaptiveType, DamageSubT
                                      RuleActionType, Target)
 from src.server.models.image import Image
 from src.server.models.item import NewItem
+from src.server.models.missile import missiles_named
 from src.server.models.passive import ChampionPassive, Passive
 from src.server.models.request import Action, Rank
 from src.server.models.rule import DamageAction, DamageProps, Rule, Stage
@@ -221,7 +222,18 @@ def static_warnings(document: BaseModel) -> list[str]:
         if unknown:
             warnings.append(f"{label}: formulas read buffs nobody here defines (0 then, a typo?): {', '.join(unknown)}")
         warnings += [f"{label}: {problem}" for problem in _dead_references(container, known_buffs, many_inputs)]
+        warnings += [f"{label}: {problem}" for problem in _missile_problems(container, document)]
     return warnings + _pets_without_record(document)
+
+
+def _missile_problems(container: Container, document: BaseModel) -> list[str]:
+    known = set(document.missiles) if isinstance(document, NewChampion) else set()
+    problems = [f"no missile '{name}' in this patch (only champions have missiles; the simulation stops on it)"
+                for name in sorted(missiles_named(container) - known)]
+    doubled = {rule.missile for rule, _ in _rules(container) if rule.missile
+               and (rule.speed, rule.acceleration, rule.min_speed, rule.max_speed) != ("0", "0", "0", "0")}
+    problems += [f"missile '{name}' replaces the rule's speed formulas, which are ignored" for name in sorted(doubled)]
+    return problems
 
 
 def _pets_without_record(document: BaseModel) -> list[str]:

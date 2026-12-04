@@ -19,6 +19,7 @@ from src.server.models.enums import (
     TICKRATE,
     to_ticks
 )
+from src.server.models.missile import Missile
 from src.server.models.request import V1Response, Action
 from src.server.models.result import EffectResult, Origin, TickEvent
 from src.server.models.rule import (
@@ -50,26 +51,37 @@ CROWD_CONTROL = set(StatusType) - {StatusType.GRIEVOUS_WOUNDS, StatusType.UNTARG
 SPELL_SHIELD_WINDOW = 0.1
 
 
-def travel_time(distance: float, speed: float, acceleration: float = 0, max_speed: float = 0) -> float:
-    """Seconds a missile needs; it speeds up until max_speed (Veigar R: 500 -> 4000 units/s)."""
-    if speed < 0 or max_speed < 0:
-        raise DataError(f"Missile speeds can't be negative (speed {speed}, max_speed {max_speed})")
-    if acceleration < 0:
-        # A decelerating missile slows down to a minimum speed, which the rule has no field for.
-        raise NotSupportedError(f"Decelerating missiles (acceleration {acceleration}) aren't supported yet")
+def travel_time(distance: float, speed: float, acceleration: float = 0, max_speed: float = 0, min_speed: float = 0) -> float:
+    """Seconds a missile needs; it speeds up until max_speed (Veigar R: 500 -> 4000 units/s) or slows down until
+    min_speed (Ahri Q: 2500 -> 400 units/s)."""
+    if min(speed, max_speed, min_speed) < 0:
+        raise DataError(f"Missile speeds can't be negative (speed {speed}, max_speed {max_speed}, min_speed {min_speed})")
     if math.isinf(speed) or math.isinf(acceleration):
         return 0
     if acceleration == 0:
         return distance / speed if speed > 0 else 0
-    if 0 < max_speed < speed:
+    if acceleration > 0 and 0 < max_speed < speed:
         raise DataError(f"max_speed {max_speed} is below the start speed {speed}")
-    if max_speed > 0:
-        speedup_time = (max_speed - speed) / acceleration
-        speedup_distance = speed * speedup_time + acceleration * speedup_time ** 2 / 2
-        if speedup_distance < distance:
-            return speedup_time + (distance - speedup_distance) / max_speed
-    # distance = speed * t + acceleration * t² / 2, solved for t
+    if acceleration < 0 and min_speed > speed:
+        raise DataError(f"min_speed {min_speed} is above the start speed {speed}")
+    limit = max_speed if acceleration > 0 else min_speed
+    if acceleration < 0 or limit > 0:
+        change_time = (limit - speed) / acceleration
+        change_distance = (speed + limit) / 2 * change_time
+        if change_distance < distance:
+            if limit == 0:
+                raise DataError(f"The missile stops after {change_distance:g} units, before the target at {distance:g}")
+            return change_time + (distance - change_distance) / limit
+    # distance = speed * t + acceleration * t² / 2, solved for t (the first time, when decelerating)
     return (-speed + math.sqrt(speed ** 2 + 2 * acceleration * distance)) / acceleration
+
+
+def missile_travel_time(distance: float, missile: Missile) -> float:
+    if missile.movement not in Missile.SIMULATED:
+        raise NotSupportedError(f"Missiles with {missile.movement} can't be simulated; use the rule's speed or delay")
+    if missile.travel_time is not None:
+        return missile.travel_time
+    return travel_time(distance, missile.speed, missile.acceleration, missile.max_speed, missile.min_speed)
 
 # Effects without an end (rank 5 Purge) would keep the simulation running forever.
 MAX_SECONDS_AFTER_LAST_ACTION = 60
@@ -370,7 +382,11 @@ class Simulation():
     def _delay_ticks(self, event: RuleEvent) -> int:
         context = self._context(event, event.target)
         rule = event.rule
-        seconds = travel_time(self.distance, *(evaluate_formula(f, context) for f in (rule.speed, rule.acceleration, rule.max_speed)))
+        if rule.missile is None:
+            formulas = (rule.speed, rule.acceleration, rule.max_speed, rule.min_speed)
+            seconds = travel_time(self.distance, *(evaluate_formula(f, context) for f in formulas))
+        else:
+            seconds = missile_travel_time(self.distance, self.actors[event.owner].missile(rule.missile))
         return to_ticks(evaluate_formula(rule.delay, context)) + to_ticks(seconds)
 
 

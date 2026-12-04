@@ -6,7 +6,7 @@ import pytest
 
 from src.server.loader.champion_builder import (SLOTS, add_missing_values, apply_loader_part, build_champion,
                                                 champion_stats, default_cast_time, default_cost_resource, extra_spells,
-                                                initial_structure, loaded_spells, missing_cooldowns, pet_characters,
+                                                initial_structure, loaded_spells, missiles, missing_cooldowns, pet_characters,
                                                 pet_records, spell_choices, spell_sources, wiki_mismatches)
 from src.server.loader.champion_source import champion_strings, parse_champion_data, parse_wiki_templates
 from src.server.models.ability import ExtraAbility
@@ -168,6 +168,45 @@ class TestExtraSpells():
         assert nidalee.extra_abilities[0].values["TotalADRatio"] == "0.75"
 
 
+class TestMissiles():
+
+    @staticmethod
+    def spell(name: str, movement: dict, **spell) -> dict:
+        return {"mScriptName": name, "mSpell": {"mMissileSpec": {"movementComponent": movement}, **spell}}
+
+    @pytest.fixture
+    def cdragon(self):
+        return {
+            "record": {"__type": "CharacterRecord", "mCharacterName": "Ahri"},
+            "a": self.spell("AhriBasicAttack", {"__type": "FixedSpeedMovement", "mSpeed": 1750.0}),
+            "b": self.spell("AhriCritAttack", {"__type": "FixedSpeedMovement", "mSpeed": 1750.0}),
+            "q": self.spell("AhriQMissile", {"__type": "AcceleratingMovement", "mInitialSpeed": 2500.0, "mAcceleration": -3200.0,
+                                             "mMinSpeed": 400.0, "mMaxSpeed": 2500.0}, castRange=[1000.0], mLineWidth=100.0),
+            "w": self.spell("AhriWMissile", {"__type": "CircleMovement", "mLinearVelocity": 900.0, "mLifetime": 5.0,
+                                             "mStartBoneName": "chest"}),
+            "e": self.spell("JinxEHit", {"__type": "FixedTimeMovement", "mTravelTime": 0.4000000059604645}),
+            "no missile": {"mScriptName": "AhriE", "mSpell": {}},
+        }
+
+
+    def test_copies_of_the_basic_attack_are_left_out(self, cdragon):
+        assert set(missiles(cdragon)) == {"AhriQMissile", "AhriWMissile", "JinxEHit"}
+
+
+    def test_decelerating_missile(self, cdragon):
+        q = missiles(cdragon)["AhriQMissile"]
+        assert (q.speed, q.acceleration, q.min_speed, q.max_speed, q.range, q.width) == (2500, -3200, 400, 2500, 1000, 100)
+        assert q.other == {}
+
+
+    def test_kinds_the_simulation_cant_fly_keep_their_numbers(self, cdragon):
+        assert missiles(cdragon)["AhriWMissile"].other == {"mLinearVelocity": 900, "mLifetime": 5}
+
+
+    def test_fixed_travel_time_loses_the_float_noise(self, cdragon):
+        assert missiles(cdragon)["JinxEHit"].travel_time == 0.4
+
+
 class TestBuildChampion():
 
     @pytest.fixture
@@ -191,6 +230,13 @@ class TestBuildChampion():
     def test_new_abilities_cost_mana_and_take_the_wikis_cast_time(self, veigar):
         assert [veigar.q.cost_resource, veigar.r.cost_resource] == [CostResource.MANA, CostResource.MANA]
         assert [veigar.q.cast_time, veigar.r.cast_time] == ["0.25", "0.25"]
+
+
+    def test_missiles_come_from_the_spell_objects_without_the_basic_attacks(self, veigar):
+        assert set(veigar.missiles) == {"VeigarBalefulStrikeMis", "VeigarR"}
+        r = veigar.missiles["VeigarR"]
+        assert (r.movement, r.speed, r.acceleration, r.max_speed, r.range) == ("AcceleratingMovement", 500, 4000, 4000, 650)
+        assert (veigar.missiles["VeigarBalefulStrikeMis"].speed, veigar.missiles["VeigarBalefulStrikeMis"].width) == (2200, 70)
 
 
     def test_stats_and_values_come_from_cdragon(self, veigar):

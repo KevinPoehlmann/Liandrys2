@@ -33,6 +33,15 @@ class TestLoaderDefaults():
                            "r.cast_time": spells["r"].cast_time, "r.cost_resource": "mana"}
 
 
+async def test_missiles_come_from_the_raw_data(monkeypatch):
+    monkeypatch.setattr(db, "fetch_raw_champion", AsyncMock(return_value=raw_champion("Veigar")))
+
+    changes = await MIGRATIONS["champion"][1].per_document({"champion_id": "Veigar", "patch": "16.23.1", "name": "Veigar"})
+
+    assert set(changes["missiles"]) == {"VeigarBalefulStrikeMis", "VeigarR"}
+    assert changes["missiles"]["VeigarR"]["max_speed"] == 4000
+
+
 class TestMigrate():
 
     @pytest.fixture(autouse=True)

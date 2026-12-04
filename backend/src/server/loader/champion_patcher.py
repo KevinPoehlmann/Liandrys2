@@ -12,12 +12,13 @@ from pydantic import BaseModel
 from src.server.loader.cdragon import (NAMED_BREAKPOINT, NAMED_BREAKPOINTS, NAMED_INTERPOLATION, NAMED_LINEAR,
                                        SpellValues, field_hash, name_hash, riot_name, value_name)
 from src.server.loader.champion_builder import (SLOTS, LoadedSpell, apply_loader_part, champion_stats, pet_records,
-                                                last_changed_patch, loaded_spells, own_name, slot_containers)
+                                                last_changed_patch, loaded_spells, missiles, own_name, slot_containers)
 from src.server.models.ability import Ability, ExtraAbility
 from src.server.models.change import Change, with_hotfix_lines
 from src.server.models.champion import NewChampion, RawChampion
 from src.server.models.enums import ChangeSource
 from src.server.models.json_validation import ChampionJson
+from src.server.models.missile import missiles_named
 from src.server.models.passive import Passive
 from src.server.simulation.formula import ELAPSED_PREFIX, OWNER_PREFIX, SLOT_PREFIXES, STACKS_PREFIX, TARGET_PREFIX
 
@@ -83,7 +84,8 @@ def patch_champion(old: NewChampion, old_spells: dict[str, LoadedSpell], raw: Ra
     owned = {own_name(container.name) for _, container in slot_containers(champion)}
     owned |= {own_name(spell.name) for spell in new_spells.values() if spell.name}
     unvalidated = {}
-    champion.changes = data_changes(_stat_lines(champion, champion_stats(raw.cdragon)) + _pet_lines(champion, raw))
+    champion.changes = data_changes(_stat_lines(champion, champion_stats(raw.cdragon)) + _pet_lines(champion, raw)
+                                    + _missile_lines(champion, raw))
     for slot, container in slot_containers(champion):
         diff = diffs.get(slot, SpellDiff())
         lines = _note_lines(notes, container.name, owned)
@@ -96,6 +98,7 @@ def patch_champion(old: NewChampion, old_spells: dict[str, LoadedSpell], raw: Ra
         if renames or buffs:
             rename_hand_made(container, slot, renames, buffs)
         reasons = unvalidating_reasons(slot, used_names(container, slot), diffs)
+        reasons += [f"missile {name} is gone" for name in sorted(missiles_named(container) - set(champion.missiles))]
         if isinstance(container, ExtraAbility) and container.spell and slot not in new_spells:
             reasons.append(f"spell {container.spell} is gone")
         if lines and not _data_lines_behind(container, diff, diffs):
@@ -338,6 +341,13 @@ def _pet_lines(champion: NewChampion, raw: RawChampion) -> list[str]:
     before, champion.pet_records = champion.pet_records, pet_records(raw)
     return [f"{name} {line}" for name, record in champion.pet_records.items() if name in before
             for line in _stat_lines(before[name].copy(), record.dict())]
+
+
+def _missile_lines(champion: NewChampion, raw: RawChampion) -> list[str]:
+    """Sets the new missiles. A new speed reaches the rules by itself, so it's only a line, never a validation."""
+    before, champion.missiles = champion.missiles, missiles(raw.cdragon)
+    return [f"{name} {line}" for name, missile in champion.missiles.items() if name in before
+            for line in _stat_lines(before[name].copy(), missile.dict())]
 
 
 def _format(value) -> str:

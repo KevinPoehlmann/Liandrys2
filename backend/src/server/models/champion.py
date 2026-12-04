@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, validator
 from src.server.models.change import Change
 from src.server.models.ability import ChampionAbility, ExtraAbility, ShortChampionAbility
 from src.server.models.passive import ChampionPassive
+from src.server.models.missile import Missile
 from src.server.models.pet import PetRecord
 from src.server.models.image import Image
 
@@ -58,6 +59,7 @@ class NewChampion(BaseModel):
     extra_abilities: list[ExtraAbility] = []
     # Loader-owned, per CommunityDragon character a pet names (`Pet.character`); fetched only for pets already entered.
     pet_records: dict[str, PetRecord] = {}
+    missiles: dict[str, Missile] = {}  # loader-owned, by CDragon spell name (AhriQMissile); rules name them in `missile`
 
     validated: bool = False
     changes: list[Change] = []
@@ -75,7 +77,7 @@ class NewChampion(BaseModel):
         "ad_per_lvl", "mana", "mana_per_lvl", "movementspeed", "armor", "armor_per_lvl", "mr", "mr_per_lvl",
         "attackrange", "hp_regen", "hp_regen_per_lvl", "mana_regen", "mana_regen_per_lvl", "attackspeed",
         "attackspeed_ratio", "attackspeed_per_lvl", "crit_damage", "attack_windup", "windup_modifier", "missile_speed",
-        "pet_records", "validated", "changes", "image", "splash", "icons"})
+        "pet_records", "missiles", "validated", "changes", "image", "splash", "icons"})
 
     @property
     def containers(self) -> list[ChampionAbility | ChampionPassive]:

@@ -20,6 +20,8 @@
               @update:model-value="emit('update:modelValue', $event)" />
   <SchemaSpell v-else-if="kind === 'spell'" :model-value="String(modelValue ?? '')"
                @update:model-value="emit('update:modelValue', $event)" />
+  <SchemaMissile v-else-if="kind === 'missile'" :model-value="String(modelValue ?? '')"
+                 @update:model-value="emit('update:modelValue', $event)" />
   <SchemaIcon v-else-if="kind === 'icon'" :model-value="String(modelValue ?? '')"
               @update:model-value="emit('update:modelValue', $event)" />
   <pre v-else class="text-xs bg-gray-100 rounded p-1">{{ JSON.stringify(modelValue) }}</pre>
@@ -33,6 +35,7 @@ import type { Json, SchemaNode } from '@/utils/schema'
 import SchemaBuff from './SchemaBuff.vue'
 import SchemaFormula from './SchemaFormula.vue'
 import SchemaIcon from './SchemaIcon.vue'
+import SchemaMissile from './SchemaMissile.vue'
 import SchemaSpell from './SchemaSpell.vue'
 
 const props = defineProps<{ schema: SchemaNode, modelValue: Json, original?: Json | undefined, readOnly: boolean }>()

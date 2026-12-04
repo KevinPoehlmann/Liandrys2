@@ -3,6 +3,7 @@ import math
 
 from src.server.models.enums import ActionType, CostResource, DamageSubType, RuleActionType, Stat, Target
 from src.server.models.result import Origin
+from src.server.models.missile import Missile
 from src.server.models.pet import Pet, PetRecord
 from src.server.models.rule import DamageAction, DamageProps, Rule
 from src.server.simulation.character import MISSED_ATTACK, Character
@@ -54,6 +55,9 @@ class PetCharacter(Character):
     @property
     def is_ranged(self) -> bool:
         return self.attack_missile_speed() > 0
+
+    def missile(self, name: str) -> Missile:
+        return self.owner.missile(name)  # a pet's rules fly the owner's missiles (the pet has no spell objects)
 
     def attack_missile_speed(self) -> float:
         speed = self.definition.attack.missile_speed

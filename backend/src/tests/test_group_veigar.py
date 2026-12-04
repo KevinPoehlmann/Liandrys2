@@ -6,7 +6,8 @@ from src.server.models.enums import ActionType, Actor, EffectType, StatusType, t
 from src.server.models.request import Action, Rank
 from src.server.simulation.character import Character
 from src.server.simulation.exceptions import DataError, NotSupportedError
-from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation, travel_time
+from src.server.models.missile import Missile
+from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation, missile_travel_time, travel_time
 from src.tests.helpers import regenerated_health
 
 
@@ -67,9 +68,13 @@ class TestTravelTime():
     def test_travel_time(self, speed, acceleration, max_speed, seconds):
         assert travel_time(100, speed, acceleration, max_speed) == pytest.approx(seconds, abs=1e-6)
 
-    def test_decelerating_missile_is_not_supported(self):
-        with pytest.raises(NotSupportedError):
-            travel_time(100, 1000, -1000, 0)
+    @pytest.mark.parametrize("distance, seconds", [
+        # Ahri Q (16.23): 2500 -> 400 units/s at -3200/s takes 0.65625 s and 951.5625 units, then 400 units/s
+        (500, 0.235492),
+        (1000, 0.65625 + 48.4375 / 400),
+    ])
+    def test_decelerating_missile(self, distance, seconds):
+        assert travel_time(distance, 2500, -3200, 2500, 400) == pytest.approx(seconds, abs=1e-6)
 
     @pytest.mark.parametrize("speed, acceleration, max_speed", [
         (-500, 0, 0),
@@ -79,6 +84,24 @@ class TestTravelTime():
     def test_impossible_speeds_are_data_errors(self, speed, acceleration, max_speed):
         with pytest.raises(DataError):
             travel_time(100, speed, acceleration, max_speed)
+
+    def test_a_missile_flies_by_its_movement(self):
+        assert missile_travel_time(500, Missile(movement="FixedSpeedMovement", speed=2500)) == 0.2
+        assert missile_travel_time(500, Missile(movement="FixedTimeMovement", travel_time=0.4)) == 0.4
+        decelerating = Missile(movement="AcceleratingMovement", speed=2500, acceleration=-3200, min_speed=400, max_speed=2500)
+        assert missile_travel_time(500, decelerating) == travel_time(500, 2500, -3200, 2500, 400)
+
+    def test_a_circling_missile_is_not_supported(self):
+        with pytest.raises(NotSupportedError):
+            missile_travel_time(500, Missile(movement="CircleMovement", other={"mLinearVelocity": 900}))
+
+    @pytest.mark.parametrize("speed, acceleration, min_speed", [
+        (1000, -1000, 0),  # stops after 500 units
+        (1000, -1000, 1200),  # floor above the start speed
+    ])
+    def test_impossible_deceleration_is_a_data_error(self, speed, acceleration, min_speed):
+        with pytest.raises(DataError):
+            travel_time(1000, speed, acceleration, 0, min_speed)
 
 
 class TestPhenomenalEvil():
@@ -170,6 +193,28 @@ class TestPrimordialBurst():
         sim.do_combo(combo(ActionType.R))
 
         assert [tick for tick, _ in hits(sim, ActionType.R)] == [CAST_TICKS + R_TRAVEL_TICKS]
+
+
+    def test_the_rule_can_fly_the_champions_missile(self, load_champion, darius):
+        caster = veigar(load_champion)
+        caster.champion.missiles["VeigarR"] = Missile(movement="AcceleratingMovement", speed=500, acceleration=4000,
+                                                      min_speed=500, max_speed=4000)
+        rule = caster.champion.r.stages[0].rules[0]
+        rule.missile, rule.speed, rule.acceleration, rule.max_speed = "VeigarR", "0", "0", "0"
+        sim = Simulation(caster, darius)
+
+        sim.do_combo(combo(ActionType.R))
+
+        assert [tick for tick, _ in hits(sim, ActionType.R)] == [CAST_TICKS + R_TRAVEL_TICKS]
+
+
+    def test_a_missile_the_patch_lacks_is_a_data_error(self, load_champion, darius):
+        caster = veigar(load_champion)
+        caster.champion.r.stages[0].rules[0].missile = "VeigarRMissile"
+        sim = Simulation(caster, darius)
+
+        with pytest.raises(DataError, match="no missile 'VeigarRMissile'"):
+            sim.do_combo(combo(ActionType.R))
 
 
     @pytest.mark.parametrize("missing", [0, 0.3, 0.8])

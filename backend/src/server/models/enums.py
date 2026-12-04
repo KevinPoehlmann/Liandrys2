@@ -270,12 +270,15 @@ class StatusType(str, Enum):
     AIRBORNE = "Airborne"
     BERSERK = "Berserk"
     BLIND = "Blind"
+    CHARM = "Charm"  # forced walk toward the source; blocks attacks and casts like a stun in the simulation
     CRIPPLE = "Cripple"
     DISARM = "Disarm"
     DROWSY = "Drowsy"
+    FLEE = "Flee"  # forced walk away from the source
     GROUND = "Ground"
     KINEMATICS = "Kinematics"
     NEARSIGHT = "Nearsight"
+    POLYMORPH = "Polymorph"  # free movement, no attacks or casts
     REPLACE = "Replace"
     ROOT = "Root"  # no movement and no dashes; attacks and other casts still work
     SILENCE = "Silence"

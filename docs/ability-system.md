@@ -54,8 +54,10 @@ Rule:
     conditions: list[Condition]
     actions: list[Action]
     delay: str = "0"            # the rule's actions land together after delay + travel time
+    missile: str | None         # a key of Champion.missiles (AhriQMissile): the flight comes from CDragon, the formulas below are ignored
     speed: str = "0"            # missile (start) speed, 0 without acceleration = instant
-    acceleration: str = "0"     # units/s², 0 = constant speed (Veigar R: 500 -> 4000)
+    acceleration: str = "0"     # units/s², 0 = constant speed (Veigar R: 500 -> 4000), negative = slows down (Ahri Q)
+    min_speed: str = "0"        # the floor of a decelerating missile
     max_speed: str = "0"        # 0 = no cap
     cooldown: str = "0"         # Sheen 1.5 s, Electrocute; replaces static_cooldown
     cast_cooldown: str | None   # per container, cast instance and target: "4" (Conqueror), "inf" = once (Electrocute)
@@ -71,6 +73,8 @@ Rules run in list order, one after the other. Buff changes (`ApplyBuff`, `Remove
 The outcome is chosen per action in the combo (`Action.outcome`), not in the scenario, because two Qs in one combo can land differently. It is a rule field and not a condition, because conditions compare numbers; this way a typo is caught when the stage is loaded. A miss is just an outcome no damage rule listens to; the cooldown still runs.
 
 `delay` and `speed` sit on the rule, not on each action: everything a missile carries (damage, stun, a stack) lands together. Components with different timings go into separate rules.
+
+A champion's missiles come from CommunityDragon: the loader keeps every spell object with a missile in `Champion.missiles` (by script name, e.g. `AhriQMissile`; copies of the basic attack left out), and a rule names one in `missile`. A new speed then reaches the rule without hand work (decisions "Missiles"). The simulation flies `FixedSpeedMovement`, `AcceleratingMovement` (up to `max_speed` or down to `min_speed`) and `FixedTimeMovement` (Jinx E: 0.4 s at any distance); circling, parametric and spline kinds raise `NotSupportedError` and keep their raw numbers in `other`. The speed formulas stay for items, runes and measured cases.
 
 ```python
 Trigger:

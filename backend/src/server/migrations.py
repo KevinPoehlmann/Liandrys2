@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 import src.server.database as db
-from src.server.loader.champion_builder import SLOTS, default_cost_resource, loaded_spells
+from src.server.loader.champion_builder import SLOTS, default_cost_resource, loaded_spells, missiles
 from src.server.models.champion import RawChampion
 from src.server.models.enums import ResourceType
 from src.server.models.migration import MigrationResult
@@ -22,11 +22,20 @@ class Migration:
     per_document: Callable[[dict], Awaitable[dict]] | None = None  # the `$set` for one document, when it needs code
 
 
-async def _champion_loader_defaults(document: dict) -> dict:
+async def _raw_champion(document: dict) -> RawChampion:
     raw = await db.fetch_raw_champion(document["champion_id"], document["patch"])
     if raw is None:
         raise SkippedDocument(f"{document['name']} ({document['patch']}): no raw data")
-    return loader_defaults(document, raw)
+    return raw
+
+
+async def _champion_loader_defaults(document: dict) -> dict:
+    return loader_defaults(document, await _raw_champion(document))
+
+
+async def _champion_missiles(document: dict) -> dict:
+    raw = await _raw_champion(document)
+    return {"missiles": {name: missile.dict() for name, missile in missiles(raw.cdragon).items()}}
 
 
 def loader_defaults(document: dict, raw: RawChampion) -> dict:
@@ -50,6 +59,7 @@ MIGRATIONS: dict[str, list[Migration]] = {
     "champion": [
         Migration("Loader defaults for `cost_resource` and `cast_time` (decisions \"Loader defaults for cost and "
                   "cast time\")", per_document=_champion_loader_defaults),
+        Migration("`missiles` from the raw data (decisions \"Missiles\")", per_document=_champion_missiles),
     ],
     "item": [],
     "rune": [],
