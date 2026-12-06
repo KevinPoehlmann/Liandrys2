@@ -20,7 +20,7 @@ LOADER_FIELDS = {"values", "tooltip", "raw_stats", "changes", "image"}
 # Texts and the classification line already carry these.
 SKIPPED_WIKI_FIELDS = re.compile(r"^(description|leveling|notes|blurb|icon|champion|skill|disp_name|yvideo|targeting|"
                                  r"affects|damagetype|spellshield|spelleffects|projectile|grounded|knockdown|"
-                                 r"callforhelp|cast_time|cdstart)\d*$")
+                                 r"callforhelp|cast_time|cdstart|flavorsound)\d*$")
 RECORD_FIELDS = ("mSpellTags", "missileSpeed", "castRange", "castRadius", "mLineWidth", "mCantCancelWhileChanneling")
 INSTANT_CAST = 0x4  # as in champion_builder.cdragon_cast_time (decisions "CDragon timing fields")
 NOISY_WIKI_DATA = {"nickname", "modes", "menu", "recipe", "buy", "tier", "type", "id", "effects", "stats"}
@@ -217,10 +217,10 @@ def wiki_fields(templates: list[dict]) -> list[str]:
     lines = []
     for template in templates:
         fields = re.findall(r"^\|[ \t]*([\w ]+?)[ \t]*=[ \t]*(.*)$", template.get("text", ""), re.MULTILINE)
-        short = [f"{key}={value.strip()}" for key, value in fields
-                 if value.strip() and not SKIPPED_WIKI_FIELDS.match(key.replace(" ", "_")) and len(value) < 120]
-        if short:
-            lines.append(f"wiki fields ({template.get('title')}): " + " · ".join(short))
+        shown = [f"{key}={value.strip()}" for key, value in fields
+                 if value.strip() and not SKIPPED_WIKI_FIELDS.match(key.replace(" ", "_"))]
+        if shown:
+            lines.append(f"wiki fields ({template.get('title')}): " + " · ".join(shown))
     return lines
 
 

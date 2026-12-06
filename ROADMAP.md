@@ -30,17 +30,12 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manua
 
 ## Phase 4: Admin side complete
 
-Done so far, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-complete): rule editor, pet snapshots, validating across patches, migration, translator leftovers, log view, the build in the simulation request, error display, editor breadcrumb, missiles and CC types, and the AI drafts pilot (17 objects; decisions "AI drafts pilot").
+Done so far, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-complete): rule editor, pet snapshots, validating across patches, migration, translator leftovers, log view, the build in the simulation request, error display, editor breadcrumb, missiles and CC types, the AI drafts pilot (17 objects; decisions "AI drafts pilot") and the wiki values the drafts never saw (decisions "Wiki values for the drafts").
 
-Order: the CDragon timing fields first (they change what the loader gives every ability, and the wiki values are only the next source in their chain), then the wiki values, then the format gaps one group per chat; the gaps the drafts need often go before Phase 6, so the AI learns the finished format.
+Order: the CDragon timing fields first, then the format gaps one group per chat; the gaps the drafts need often go before Phase 6, so the AI learns the finished format.
 
 - [ ] **CDragon timing fields**: done but for the migration (decisions "CDragon timing fields": the record's value is the cast bar and beats the wiki's number; InstantCast flag; animation graphs dropped; measuring protocol in docs/league-mechanics.md). Left:
   - Run migration champion v3 on the real DB (gives the Q/W/E/R not entered yet the new default), then close this item
-- [ ] **Wiki values the drafts never see** (champions only, `wiki_text.py` is used by the champion loader alone; after the pilot, before Phase 7, since every recast ability is affected; found with Sylas, whose drafted values had to be measured although the wiki has them):
-  - Recast templates: `_wiki_by_slot` stores only the template the slot page redirects to (`Data Sylas/E` → `Abscond`); `Template:Data Sylas/Abduct` (stun 0.5 s, dash speed 1800, cast time 0.25, `spellshield = True`) is fetched but never stored. Also store the templates named after the parts of Riot's name ("Abscond / Abduct"), like `_wiki_by_name` does for extras; check Lee Sin, Riven, Aatrox
-  - The text cleaner drops what sits in template arguments: `{{pp|…|formula=1% per 0.6% of Sylas' missing health}}` became "0% to 100%", and `{{tt|text|hover}}` loses its hover text. Keep both, e.g. "0% to 100% (1% per 0.6% of …)" and "text (hover)"
-  - The brief's `wiki_fields` hides fields longer than 120 characters, which are exactly the ones with `tt` explanations (Sylas Q's convergence ranges)
-  - Then count how many abilities gain texts or fields, and spot-check a few drafted ones
 - [ ] **Format gaps from the pilot.** What the pilot's drafts couldn't enter, sorted by building block. Each names the objects it affects: whoever closes a gap re-checks them, since some were validated with the gap noted in their `assumptions` (`Not entered: …`). Still unvalidated: Exhaust (its damage reduction is the important part) and Bone Plating (not entered at all)
   - Damage modifiers:
     - a "damage dealt percent" stat with a per-source switch for true damage (Exhaust, Liandry's Suffering, Press the Attack, which also needs "until 5 s out of combat"; league-mechanics "Damage and mitigation"; today's `damage taken percent` always skips true damage)

@@ -258,7 +258,7 @@ def _per_rank(positional: list[str], named: dict) -> str:
     return RANK_COUNT.sub(r"\1", positional[0]) if positional else ""
 
 
-def _per_level(positional: list[str], named: dict) -> str:
+def per_level(positional: list[str], named: dict) -> str:
     # {{pp|key=%|60 to 80 for 3|1 to 13}} ⇒ "60% to 80% (based on level)"
     values = re.sub(r" for \d+$", "", positional[0]) if positional else ""
     key = named.get("key", "")
@@ -295,7 +295,7 @@ def _nothing(positional: list[str], named: dict) -> str:
 
 
 TEMPLATE_RENDERERS = {
-    "ap": _per_rank, "pp": _per_level, "st": _stat_line, "rd": _melee_ranged, "ai": _display_name, "tip": _tip,
+    "ap": _per_rank, "pp": per_level, "st": _stat_line, "rd": _melee_ranged, "ai": _display_name, "tip": _tip,
     "iis": _possessive, "sis": _possessive, "ais": _possessive, "cais": _possessive, "uis": _possessive,
     "times": lambda positional, named: "×", "anchor": _nothing, "references": _nothing,
 }

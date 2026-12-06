@@ -79,6 +79,47 @@ class TestLoadedSpells():
         assert spells["q"].values.values
 
 
+def wiki_pages(*pages: tuple[str, str]) -> dict[str, WikiTemplate]:
+    return {f"Template:Data {name}": WikiTemplate(title=f"Template:Data {name}", revision_id=1, text=text)
+            for name, text in pages}
+
+
+def titles(source) -> list[str]:
+    return [template.title.split("/", 1)[1] for template in source.wiki]
+
+
+class TestWikiTemplates():
+
+    @pytest.mark.parametrize("redirect", [
+        "#REDIRECT [[Template:Data Veigar/Baleful Strike]]", "#redirect [[Template:Data Veigar/Baleful_Strike]]",
+        "#REDIRECT [[Template: Data Veigar/Baleful Strike]]\n[[Category:Ability Redirects]]"])
+    def test_the_slot_page_redirects_in_any_spelling(self, redirect):
+        raw = raw_champion("Veigar").copy(update={"wiki": wiki_pages(
+            ("Veigar/Q", redirect), ("Veigar/Baleful Strike", "|skill = Q"))})
+
+        assert titles(spell_sources(raw)["q"]) == ["Baleful Strike"]
+
+
+    def test_a_recast_follows_its_slots_own_template(self):
+        # Sylas' Abduct is fetched with the other "Data Sylas/…" pages; it names the template it follows.
+        raw = raw_champion("Veigar").copy(update={"wiki": wiki_pages(
+            ("Veigar/Q", "#REDIRECT [[Template:Data Veigar/Baleful Strike]]"),
+            ("Veigar/Baleful Strike", "|skill = Q"), ("Veigar/Second Strike", "|skill = Q\n|pre-blurb = Veigar/Baleful_Strike"),
+            ("Veigar/Old Strike", "|skill = Q"))})
+
+        assert titles(spell_sources(raw)["q"]) == ["Baleful Strike", "Second Strike"]
+
+
+    def test_a_later_part_of_riots_name_is_a_recast(self):
+        # Riot's "Abscond / Abduct"; Lee Sin's and Rek'Sai's recasts have no `pre-blurb`.
+        strings = raw_champion("Veigar").strings | {"spell_veigarbalefulstrike_name": "Baleful Strike / Abduct"}
+        raw = raw_champion("Veigar").copy(update={"strings": strings, "wiki": wiki_pages(
+            ("Veigar/Q", "#REDIRECT [[Template:Data Veigar/Baleful Strike]]"),
+            ("Veigar/Baleful Strike", "|skill = Q"), ("Veigar/Abduct", "|skill = Q"))})
+
+        assert titles(spell_sources(raw)["q"]) == ["Baleful Strike", "Abduct"]
+
+
 def nidalee_extras(load_champion, *spells: str | None) -> list[ExtraAbility]:
     extras = load_champion("nidalee").extra_abilities
     return [extra.copy(update={"spell": spell}) for extra, spell in zip(extras, spells)]
@@ -123,6 +164,18 @@ class TestExtraSpells():
 
         assert sources["takedown"].record["mScriptName"] == "Takedown"
         assert sources["takedown"].wiki == [template]
+
+
+    def test_a_later_name_part_held_by_an_extra_ability_stays_there(self, load_champion):
+        # Riot's "Javelin Toss / Takedown": Takedown is the cougar form's spell, not a recast of Javelin Toss.
+        raw = raw_champion("Nidalee").copy(update={"wiki": wiki_pages(
+            ("Nidalee/Q", "#REDIRECT [[Template:Data Nidalee/Javelin Toss]]"),
+            ("Nidalee/Javelin Toss", "|skill = Q"), ("Nidalee/Takedown", "|skill = Q"))})
+
+        sources = spell_sources(raw, nidalee_extras(load_champion, "Takedown"))
+
+        assert titles(sources["q"]) == ["Javelin Toss"]
+        assert titles(sources["takedown"]) == ["Takedown"]
 
 
     def test_spell_choices_are_the_named_spells_outside_the_slots(self):

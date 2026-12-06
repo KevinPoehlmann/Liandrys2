@@ -2,11 +2,11 @@
 (right for one patch note line) the lines and bullet points stay, because an ability's notes are a list."""
 import re
 
-from src.server.loader.patch_notes import HEADING, REF, render_wikitext
+from src.server.loader.patch_notes import HEADING, REF, per_level, render_wikitext
 from src.server.models.raw_source import RawSource, WikiText
 
 # A data template's parameter starts a line: "|description  = …" (Template:Data Veigar/…, Template:Rune data …).
-PARAM = re.compile(r"^\|[ \t]*([\w ]+?)[ \t]*=[ \t]*", re.M)
+PARAM = re.compile(r"^\|[ \t]*([\w -]+?)[ \t]*=[ \t]*", re.M)
 TEMPLATE_END = re.compile(r"^\}\}[ \t]*$", re.M)
 SHOWN_PARAM = re.compile(r"^(description|leveling|notes)(\d*)$")
 COMMENT = re.compile(r"<!--.*?-->", re.S)
@@ -21,11 +21,23 @@ SPELL_EFFECTS = {"spellaoe": "Area damage"}
 COUNTERS = {"spellshield": "Blocked by spell shields", "projectile": "Projectile", "grounded": "Disabled by grounding",
             "knockdown": "Interrupted by knockdown", "callforhelp": "Draws minion aggro"}
 BOOLEANS = {"true": "yes", "false": "no"}
-# A cast time lists its cases with their explanation, which the default rendering drops: "0.25 (Initial cast) / None (Recast)".
-CAST_TIME_RENDERERS = {
-    "tt": lambda positional, named: " ".join([positional[0], f"({positional[1]})"] if len(positional) > 1 else positional[:1]),
-    "dv": lambda positional, named: " / ".join(positional),
-}
+
+
+def with_hover_text(positional: list[str], named: dict) -> str:
+    # {{tt|950|Maximum range at center}}: the hover text explains the number, so it stays, in parentheses.
+    return " ".join([positional[0], f"({positional[1]})"] if len(positional) > 1 and positional[1] else positional[:1])
+
+
+def with_formula(positional: list[str], named: dict) -> str:
+    # {{pp|0 to 100 for 11|0 to 60|formula=1% per 0.6% of missing health}}: the range alone hides the growth.
+    basis = ": ".join(filter(None, [named.get("type", "level"), named.get("formula")]))
+    return per_level(positional, named | {"type": basis})
+
+
+# patch_notes' renderers keep a patch note line short; the descriptions keep the explanations.
+TEXT_RENDERERS = {"tt": with_hover_text, "pp": with_formula}
+# A cast time lists its cases: "0.25 (Initial cast) / None (Recast)".
+CAST_TIME_RENDERERS = {"dv": lambda positional, named: " / ".join(positional)}
 
 
 def with_texts(sources: dict[str, RawSource]) -> dict[str, RawSource]:
@@ -34,9 +46,15 @@ def with_texts(sources: dict[str, RawSource]) -> dict[str, RawSource]:
 
 def wiki_texts(source: RawSource) -> list[WikiText]:
     texts = data_texts(source.wiki_data)  # a summoner spell's effect is its description, so it comes first
+    data_templates = [template for template in source.wiki if template.title.startswith("Template:")]
     for template in source.wiki:
-        is_data = template.title.startswith("Template:")
-        texts += template_texts(template.text) if is_data else notes_texts(template.text)
+        if template not in data_templates:
+            texts += notes_texts(template.text)
+        elif template == data_templates[0]:
+            texts += template_texts(template.text)
+        else:  # a recast's or upgrade's template (champion_builder.spell_sources), labeled with its name
+            name = template.title.rsplit("/", 1)[-1]
+            texts += [text.copy(update={"label": f"{name}: {text.label}"}) for text in template_texts(template.text)]
     return texts
 
 
@@ -114,7 +132,7 @@ def data_texts(wiki_data: dict) -> list[WikiText]:
 def wikitext_to_lines(wikitext: str, renderers: dict | None = None) -> str:
     text = LIST_ENTRY.sub("\n* ", LINE_BREAK.sub("\n", REF.sub("", COMMENT.sub("", wikitext))))
     lines = []
-    for line in render_wikitext(HTML_TAG.sub("", text), renderers).splitlines():
+    for line in render_wikitext(HTML_TAG.sub("", text), TEXT_RENDERERS | (renderers or {})).splitlines():
         heading = HEADING.fullmatch(line.strip())  # a subsection inside the notes ("=== Bugs ===")
         line = heading.group(2) if heading else line
         marker = LIST_MARKER.match(line)

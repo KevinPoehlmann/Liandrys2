@@ -25,7 +25,9 @@ from src.server.models.raw_source import RawSource, SpellChoice
 SLOTS = ("q", "w", "e", "r")
 DEFAULT_COOLDOWN = "cooldownTime"
 WIKI_SLOTS = {"Q": "q", "W": "w", "E": "e", "R": "r", "I": "passive"}  # the wiki calls the passive "I" (innate)
-REDIRECT = re.compile(r"#REDIRECT \[\[(.+?)\]\]")
+REDIRECT = re.compile(r"#REDIRECT\s*\[\[(.+?)\]\]", re.I)
+DATA_TEMPLATE = "Template:Data "
+NAME_PARTS = re.compile(r"\s+[/|]\s+")  # "Abscond / Abduct", Yunara's "Arc of Judgment | Arc of Ruin"
 # A number, "{{fd|0.25}}" or "none"; with several the first is the first cast's: "{{dv|{{tt|{{fd|0.25}}|Initial cast}}|…".
 WIKI_CAST_TIME = re.compile(r"^(?:\{\{(?:dv|tt)\|)*(?:\{\{fd\|)?(?:(\d*\.?\d+)|none|false)\b", re.I)
 SKIN_VARIANT = re.compile(r"_skin\d+\.\w+$")  # apheliosp_skin01.dds, not Wukong's monkeykingstoneskin.dds
@@ -180,15 +182,17 @@ def extra_spells(raw: RawChampion, extras: Sequence[ExtraAbility]) -> dict[str, 
 
 def spell_sources(raw: RawChampion, extras: Sequence[ExtraAbility] = ()) -> dict[str, RawSource]:
     """The raw data of the passive, Q/W/E/R and the extra abilities (by their key, which survives a removal of
-    another one) for the editor, found like `loaded_spells`."""
-    templates = _wiki_by_slot(raw.wiki)
+    another one) for the editor, found like `loaded_spells`. The wiki list starts with the ability's own template,
+    followed by those of its recasts and upgrades."""
     strings = _lower_keys(raw.strings)
-    sources = {slot: RawSource(record=record, wiki=[templates[slot]] if slot in templates else [])
-               for slot, record in _spell_records(raw.cdragon).items()}
-    for extra, record in _extra_records(raw.cdragon, extras).values():
-        wiki = _wiki_by_name(raw.wiki, spell_name(record, strings))
-        sources[extra.key] = RawSource(record=record, wiki=[wiki] if wiki else [])
-    return sources
+    by_slot = _wiki_by_slot(raw.wiki)
+    own = {slot: (record, by_slot.get(slot)) for slot, record in _spell_records(raw.cdragon).items()}
+    own |= {extra.key: (record, _wiki_by_name(raw.wiki, spell_name(record, strings)))
+            for extra, record in _extra_records(raw.cdragon, extras).values()}
+    taken = {template.title for _, template in own.values() if template}
+    return {key: RawSource(record=record, wiki=[template, *_followers(raw.wiki, template, spell_name(record, strings), taken)]
+                           if template else [])
+            for key, (record, template) in own.items()}
 
 
 def spell_icons(raw: RawChampion) -> dict[str, str]:
@@ -273,13 +277,8 @@ def _lower_keys(strings: dict[str, str]) -> dict[str, str]:
 
 def _wiki_by_slot(templates: dict[str, WikiTemplate]) -> dict[str, WikiTemplate]:
     # "Template:Data Veigar/Q" redirects to "Template:Data Veigar/Baleful Strike".
-    by_slot = {}
-    for title, template in templates.items():
-        slot = WIKI_SLOTS.get(title.rsplit("/", 1)[-1])
-        target = REDIRECT.match(template.text)
-        if slot and target and target.group(1) in templates:
-            by_slot[slot] = templates[target.group(1)]
-    return by_slot
+    return {slot: page for title in templates
+            if (slot := WIKI_SLOTS.get(title.rsplit("/", 1)[-1])) and (page := _page(templates, title))}
 
 
 def _wiki_by_name(templates: dict[str, WikiTemplate], name: str) -> WikiTemplate | None:
@@ -287,13 +286,40 @@ def _wiki_by_name(templates: dict[str, WikiTemplate], name: str) -> WikiTemplate
     # Riot's "Takedown / Javelin Toss", "Data Elise/Spider Form / Human Form" with both parts.
     titles = {title.split("/", 1)[-1]: title for title in templates}
     title = titles.get(name) or titles.get(own_name(name))
-    target = REDIRECT.match(templates[title].text) if title else None
-    return templates.get(target.group(1)) if target else templates.get(title)
+    return _page(templates, title) if title else None
+
+
+def _followers(templates: dict[str, WikiTemplate], main: WikiTemplate, name: str, taken: set[str]) -> list[WikiTemplate]:
+    """The templates of an ability's recasts and upgrades: those that name `main` as the one they follow ("Data
+    Sylas/Abduct" has `pre-blurb = Sylas/Abscond`), and those named after a later part of Riot's name ("Abscond /
+    Abduct"). A later part can also be another form's spell (Nidalee's "Javelin Toss / Takedown"); once an extra
+    ability holds it, it is `taken`."""
+    page = main.title.removeprefix(DATA_TEMPLATE)
+    prefix = main.title.split("/", 1)[0]
+    by_name = [_page(templates, f"{prefix}/{part}") for part in NAME_PARTS.split(name)[1:]]
+    by_link = [template for template in templates.values() if _followed_page(template) == page]
+    found = {template.title: template for template in by_name + by_link if template}
+    return [template for title, template in found.items() if title not in taken]
+
+
+def _followed_page(template: WikiTemplate) -> str:
+    return _wiki_title(dict(template_params(template.text)).get("pre-blurb", ""))
+
+
+def _page(templates: dict[str, WikiTemplate], title: str) -> WikiTemplate | None:
+    template = templates.get(title)
+    target = REDIRECT.match(template.text) if template else None
+    return templates.get(_wiki_title(target.group(1))) if target else template
+
+
+def _wiki_title(title: str) -> str:
+    # The wiki accepts one title in several spellings: "Data Mel/Solar_Snare", "Template: Data LeBlanc/Mimic".
+    return re.sub(r"^Template:\s*", "Template:", title.replace("_", " ").strip())
 
 
 def own_name(name: str) -> str:
     """A form's own part of Riot's name: "Takedown" of "Takedown / Javelin Toss" (the other form's comes second)."""
-    return name.split(" / ", 1)[0].strip()
+    return NAME_PARTS.split(name, 1)[0].strip()
 
 
 def champion_stats(cdragon: dict) -> dict:
