@@ -19,7 +19,7 @@ Arguments: `$ARGUMENTS` (type, then name as the lists show it, e.g. `item "Liand
 3. **Only hand-made fields.** The PUT ignores loader-owned fields anyway (`values`, `tooltip`, item `stats`, base stats). Change a scalar like `cost`, `cooldown` or `cast_time` only when the loader's default is wrong for this object, and say why.
 4. **Mechanics from the live wiki texts** in the brief (the notes matter most), then the tooltip. General rules (mitigation, crits, shields, CC, DoTs, tags) are in `docs/league-mechanics.md`: read the section you need, not the whole file. Where the texts leave a mechanic open, take the simplest reading and write it into `assumptions`. Never invent game behaviour silently.
 5. **Don't bend the format.** If part of an object needs something the format lacks (a missing trigger, a `Custom` function that doesn't exist, a setup hook, 2v2, takedowns, positions, monsters/minions/structures), leave that part out and write an `assumptions` line `"Not entered: <what> (needs <what>)"`. An ability that can't be entered at all keeps no `stages`, so the simulation says "not entered" honestly instead of computing something wrong. Clauses that only matter against monsters, minions or structures are skipped without a line.
-6. **No code or doc changes in a draft session.** Format gaps go into the final report; fixing them is a separate step.
+6. **No code or doc changes in a draft session, except recording gaps in `ROADMAP.md`.** Format gaps go into the final report and may be written into the roadmap's open list of found gaps (today Phase 4 "Format gaps found so far"): one line per object, with the measurement if there is one, and a reference instead of a copy where the gap is already listed. Fixing them is a separate step.
 
 ## Workflow
 
@@ -43,17 +43,18 @@ $PY $D put champion Garen <file>   # merge the draft file in, PUT it, report err
    - per container: what was entered, in one line
    - every assumption, and what was left out and why
    - mechanics the user should check in game
-   - format gaps found (candidates for ROADMAP)
+   - format gaps found, and whether they were written into ROADMAP.md
    - the editor link `put` printed
 
 ## Patterns
 
 - **"Next attack" empowerment:** an `ApplyBuff` on cast; the buff has an `on_hit` rule with the bonus and a `RemoveBuff` of itself (Darius W, Sheen). An attack reset is `ResetAttack`.
-- **DoT:** a buff with `interval` and an `on_interval` rule hitting `bearer`, put on the target (Darius' bleed, Ignite).
+- **DoT:** a buff with `interval` and an `on_interval` rule hitting `bearer`, put on the target (Darius' bleed, Ignite). In game, intervals round up to whole buff updates of 0.264 s (0.5 → 0.528, 1 → 1.056; measured Liandry's, Ignite): write the rounded literal with an `assumptions` line. An ability's DoT damage keeps `Ability damage` next to `DOT damage`, since spell effects like Liandry's trigger on it (Cassiopeia Q, Rumble Q).
 - **Counters** ("every 3rd hit", "after 4 casts"): a buff with `max_stacks` and an `on_stack` rule with a condition (Vayne W, Annie passive).
 - **Recasts:** one `Stage` per cast with `recast_window` (Riven Q). **Forms/replaced abilities:** extra abilities plus a buff's `replaces` (Nidalee).
 - **Per-cast choices** the user makes (hit or miss, charge time): stage `outcomes` or an `Input` with `per_cast`; scenario facts (starting stacks, a wall): an `Input`.
 - **Tooltip totals can include the attack itself:** an empowered attack's named "total" may add the attack's own AD (CDragon ratio 1.5 = attack + 50 %). The wiki's leveling line says what the bonus is; the bonus rule then reads e.g. `BaseDamage + (tADRatio - 1) * ad`.
+- **Level curves continue past 18** at the same step: write `start + (end - start) * (level - 1) / 17`, never `min(level, 18)` (docs/league-mechanics.md "Levels 19 and 20"; measured on every checked case). A cap only where a measurement shows one. Validated Conqueror still has the cap, don't copy it.
 - **Percent values:** check the unit. A tooltip `@X*100@%` means X is a fraction; stat modifiers take fractions (`0.35`, not `35`).
 - **Damage tags** (`dmg_type`) decide life steal, on-hit and what items react to: copy them from the closest validated example and docs/league-mechanics.md "Damage tags".
 - **Buff names** are snake_case Python identifiers, unique in the document.

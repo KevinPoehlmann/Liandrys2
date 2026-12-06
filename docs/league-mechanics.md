@@ -241,8 +241,10 @@ Pages: Damage_over_time (no patch stated, edited 2026-10)
 - Tether DoTs end when the tether breaks; area DoTs when the target leaves the area (some linger briefly).
 - Buffs/debuffs are internally updated every 8 engine loops (0.264 s); health regen every 16 loops (0.528 s).
 - **Ignite** (checked in game by the user): 5 ticks of 14–105 true damage, every 1.056 s (= 32 engine loops). The first tick comes 0–0.264 s after the cast (at the next stat update), so the last one lands at about 4.2–4.5 s, well before the 5 s debuff ends. There is **no** tick at the end. The wiki's "last tick at 5.28 s" contradicts its own 5 ticks (5.28 s would be a 6th tick).
+- **Liandry's Torment** (measured 16.23): 6 ticks of 1 % max HP every 0.528 s (= 16 engine loops) instead of the tooltip's 0.5 s, the first ~0.2 s after the hit, the last ~2.7 s after it, no tick at the end. Refreshed every 0.267 s by Rumble Q, it keeps its rhythm and ends ~2.7 s after the last refresh. So intervals seem to round up to whole buff updates (0.264 s).
+- Ability DoTs trigger spell effects despite the Periodic tag: Cassiopeia Q and Rumble Q apply Liandry's burn (checked in game).
 - So DoTs differ in both ends: Darius' bleed has no tick on application but one at the end, Ignite the other way round.
-- Not on the page: final tick at expiry, snapshot vs. live stats, rhythm on refresh. Our rules (tick at expiry, keep the rhythm) come from the user's game knowledge.
+- Not on the page: final tick at expiry, snapshot vs. live stats, rhythm on refresh. Our rules (tick at expiry, keep the rhythm) come from the user's game knowledge; keeping the rhythm on refresh is measured for Liandry's.
 
 **Simulation:** DoTs are buffs with `interval` and `on_interval` rules. The rhythm comes from the first stack, a refresh keeps it, the buff ticks once more at its end, damage is computed live at each tick. `tick_on_apply` and `tick_on_end` choose the two ends per buff. Ignite's first tick comes 0–0.264 s after the cast in the game (next stat update); we tick right away, because the phase of that update rhythm depends on the game clock.
 
