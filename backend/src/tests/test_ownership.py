@@ -3,7 +3,7 @@ import pytest
 from src.server.models.ability import Ability, ChampionAbility, ExtraAbility
 from src.server.models.champion import Champion, NewChampion
 from src.server.models.item import Item, NewItem
-from src.server.models.ownership import editor_schema
+from src.server.models.ownership import editor_schema, hand_made_tag
 from src.server.models.passive import ChampionPassive, Passive
 from src.server.models.rule import ApplyBuffProps
 from src.server.models.rune import NewRune
@@ -64,3 +64,15 @@ def test_marked_strings_stay_plain_strings():
     props = ApplyBuffProps(buff="hunted", target="enemy", stacks="2")
 
     assert type(props.buff) is str and type(props.stacks) is str
+
+
+def test_the_tag_changes_with_the_hand_made_part_and_validation_only(load_champion):
+    stored = load_champion("riven")
+    hotfixed, edited, validated = (stored.copy(deep=True) for _ in range(3))
+    hotfixed.q.values, hotfixed.hp, hotfixed.patch = {"BaseDamage": "999"}, 1.0, "16.24.1"
+    edited.q.assumptions = ["edited by hand"]
+    validated.q.validated = not stored.q.validated
+
+    assert hand_made_tag(hotfixed) == hand_made_tag(stored)
+    assert hand_made_tag(edited) != hand_made_tag(stored)
+    assert hand_made_tag(validated) != hand_made_tag(stored)

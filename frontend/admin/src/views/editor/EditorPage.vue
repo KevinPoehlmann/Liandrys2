@@ -114,19 +114,21 @@ const config = EDITOR_TYPES[props.type]!
 
 const current = ref<JsonObject | null>(null)
 const original = ref<JsonObject | null>(null)
+const tag = ref<string | null>(null)
 const failure = ref<string | null>(null)
 const raw = ref<Record<string, RawSource> | null>(null)
 const rawFailure = ref<string | null>(null)
 const histories = ref<SlotHistory[]>([])
 const editor = provideEditor(props.type, current)
-const { save, saving, saved, error, warnings, copied } = useSave(`/admin/${props.type}/`, current, original)
+const { save, saving, saved, error, warnings, copied } = useSave(`/admin/${props.type}/`, current, original, tag)
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value))
 const describe = (problem: unknown) => problem instanceof Error ? problem.message : String(problem)
 
 onMounted(async () => {
   try {
-    const { data } = await axios.get<JsonObject>(`/${props.type}/${props.id}`)
+    const { data, headers } = await axios.get<JsonObject>(`/${props.type}/${props.id}`)
+    tag.value = headers.etag
     current.value = copy(data)
     original.value = copy(data)
   } catch (problem) {

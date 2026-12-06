@@ -1,8 +1,11 @@
+import json
 from copy import deepcopy
 from enum import Enum
+from hashlib import sha256
 from typing import TypeVar
 
 from pydantic import BaseModel
+from pydantic.json import pydantic_encoder
 from pydantic.schema import get_flat_models_from_model, get_model_name_map
 
 
@@ -22,11 +25,23 @@ def with_hand_made(stored: Model, sent: Model) -> Model:
 def hand_made_part(model: BaseModel) -> dict:
     """What `with_hand_made` takes from a request, as plain data and without any `validated` flag: equal parts in two
     patches mean the later one is still an untouched copy."""
+    return _without_validated(_hand_made(model))
+
+
+def hand_made_tag(model: BaseModel) -> str:
+    """The document's ETag: a hash of its hand-made part, validation included. The PUT compares it with the one the
+    editor loaded, so a save from a stale tab can't revert a newer save. Loader-only changes (a hotfix's numbers) keep
+    it, since the PUT keeps the stored loader part anyway."""
+    part = json.dumps(_hand_made(model), sort_keys=True, default=pydantic_encoder)
+    return f'"{sha256(part.encode()).hexdigest()[:16]}"'
+
+
+def _hand_made(model: BaseModel) -> dict:
     part = model.dict(include=set(model.HAND_MADE))
-    part |= {name: hand_made_part(getattr(model, name)) for name in model.NESTED}
-    part |= {name: {getattr(entry, key): hand_made_part(entry) for entry in getattr(model, name)}
+    part |= {name: _hand_made(getattr(model, name)) for name in model.NESTED}
+    part |= {name: {getattr(entry, key): _hand_made(entry) for entry in getattr(model, name)}
              for name, key in getattr(model, "NESTED_BY_KEY", {}).items()}
-    return _without_validated(part)
+    return part
 
 
 def _without_validated(value):

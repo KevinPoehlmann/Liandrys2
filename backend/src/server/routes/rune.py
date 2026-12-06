@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Response
 
 
 
@@ -18,7 +18,7 @@ from src.server.models.raw_source import RawSource
 from src.server.models.rune import ShortRune, Rune
 
 from src.server.models.saved import Saved, SlotHistory
-from src.server.routes.helpers import get_required_rune, required_raw, save_hand_made
+from src.server.routes.helpers import get_required_rune, required_raw, save_hand_made, with_tag
 from src.server.routes.patch_history import history_of
 
 router = APIRouter()
@@ -43,17 +43,17 @@ async def get_trees(patch: str) -> dict[int, RuneTree]:
 
 
 @router.get("/{rune_id}")
-async def get_rune(rune_id: str) -> Rune:
-    return await get_required_rune(rune_id)
+async def get_rune(rune_id: str, response: Response) -> Rune:
+    return with_tag(response, await get_required_rune(rune_id))
 
 
 @admin.put("/")
-async def put_rune(rune: Rune) -> Saved[Rune]:
+async def put_rune(rune: Rune, response: Response, if_match: str | None = Header(None)) -> Saved[Rune]:
     stored = await get_required_rune(rune.id)
     if stored.is_shard:
         raise HTTPException(status_code=409, detail=f"{stored.name} is a stat shard and built by the loader; "
                                                     "add an unknown one to rune_builder.SHARD_STATS instead")
-    return await save_hand_made(stored, rune, update_rune, rune_versions)
+    return await save_hand_made(stored, rune, if_match, response, update_rune, rune_versions)
 
 
 async def rune_versions(rune: Rune) -> list[Rune]:

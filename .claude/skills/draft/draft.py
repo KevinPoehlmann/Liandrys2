@@ -36,12 +36,18 @@ class ApiError(Exception):
     pass
 
 
-def request(api: str, method: str, path: str, body=None):
+def request(api: str, method: str, path: str, body=None, headers: dict | None = None):
+    return tagged_request(api, method, path, body, headers)[0]
+
+
+def tagged_request(api: str, method: str, path: str, body=None, headers: dict | None = None) -> tuple:
+    """The answer and its ETag."""
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(api + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(api + path, data=data, method=method,
+                                 headers={"Content-Type": "application/json"} | (headers or {}))
     try:
         with urllib.request.urlopen(req) as res:
-            return json.load(res)
+            return json.load(res), res.headers.get("ETag")
     except urllib.error.HTTPError as error:
         raise ApiError(f"{method} {path}: {error.code} {readable_error(error.read())}") from None
     except urllib.error.URLError as error:
@@ -301,6 +307,8 @@ def type_name(prop: dict) -> str:
 def put(api: str, type_: str, document: dict, patch_file: str, force: bool) -> str:
     with open(patch_file, encoding="utf-8") as file:
         draft = json.load(file)
+    # Read right before the PUT: the merge starts from the newest save, and the tag proves it (else 412).
+    document, tag = tagged_request(api, "GET", f"/{type_}/{document['_id']}")
     unknown = [field for field in draft if field not in document]
     if unknown:
         raise ApiError(f"unknown fields {unknown}; a draft file maps top-level fields, e.g. {{\"q\": {{...}}}}")
@@ -308,7 +316,7 @@ def put(api: str, type_: str, document: dict, patch_file: str, force: bool) -> s
     if protected and not force:
         raise ApiError(f"refused: {protected} are validated by a human; pass --force only if asked to")
     merged = dict(document) | {field: merge(document[field], value) for field, value in draft.items()}
-    saved = request(api, "PUT", f"/admin/{type_}/", merged)
+    saved = request(api, "PUT", f"/admin/{type_}/", merged, headers={"If-Match": tag})
     return report(saved, literals(draft)) + f"\nreview: {EDITOR}/#/{type_}/{document['_id']}"
 
 

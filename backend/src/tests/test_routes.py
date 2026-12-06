@@ -12,6 +12,7 @@ from src.server.models.change import Change
 from src.server.models.champion import Champion, RawChampion
 from src.server.models.image import Image
 from src.server.models.item import Item, RawItem
+from src.server.models.ownership import hand_made_tag
 from src.server.models.patch import Patch, RuneTree
 from src.server.models.enums import Stat
 from src.server.models.rule import Input, StatModifier
@@ -83,6 +84,10 @@ def stored_lookup(monkeypatch, fetch: str, document) -> None:
     monkeypatch.setattr("src.server.routes.helpers." + fetch, AsyncMock(return_value=document))
 
 
+def json_headers(loaded) -> dict:
+    return {"Content-Type": "application/json", "If-Match": hand_made_tag(loaded)}
+
+
 def saving(monkeypatch, module, update: str, modified_count: int = 1) -> AsyncMock:
     saved = AsyncMock(return_value=SimpleNamespace(matched_count=1, modified_count=modified_count))
     monkeypatch.setattr(f"{module.__name__}.{update}", saved)
@@ -96,7 +101,8 @@ def test_put_parses_the_body_and_saves_it(monkeypatch, module, prefix, path, mod
     stored_lookup(monkeypatch, fetch, model.parse_obj(body))
     patch_lookup(monkeypatch, preview=False)
 
-    response = request(module, prefix, "PUT", f"/admin/{prefix}/", json=body)
+    response = request(module, prefix, "PUT", f"/admin/{prefix}/", json=body,
+                       headers={"If-Match": hand_made_tag(model.parse_obj(body))})
 
     assert response.status_code == 200
     assert saved.await_args.args[0] == model.parse_obj(body)
@@ -146,9 +152,10 @@ def edited(document, container, values_owner):
 @pytest.mark.parametrize("module, prefix, path, model, fetch, update, container, values_owner", HAND_MADE_CASES)
 class TestHandMadePut():
 
-    def put(self, module, prefix, body):
+    def put(self, module, prefix, body, loaded=None, tag=None):
+        """`loaded`: the document the editor loaded, `body` if not given."""
         return request(module, prefix, "PUT", f"/admin/{prefix}/", content=body.json(by_alias=True),
-                       headers={"Content-Type": "application/json"})
+                       headers=json_headers(loaded or body) if tag is None else {"If-Match": tag})
 
     def test_only_the_hand_made_part_is_saved(self, monkeypatch, module, prefix, path, model, fetch, update,
                                               container, values_owner):
@@ -157,7 +164,7 @@ class TestHandMadePut():
         stored_lookup(monkeypatch, fetch, stored)
         patch_lookup(monkeypatch, preview=False)
 
-        response = self.put(module, prefix, edited(stored, container, values_owner))
+        response = self.put(module, prefix, edited(stored, container, values_owner), stored)
 
         written = saved.await_args.args[0]
         assert container(written).assumptions == ["edited by hand"]
@@ -175,7 +182,7 @@ class TestHandMadePut():
         stored_lookup(monkeypatch, fetch, stored)
         patch_lookup(monkeypatch, preview=False)
 
-        self.put(module, prefix, body)
+        self.put(module, prefix, body, stored)
 
         assert not saved.await_args.args[0].validated
 
@@ -189,7 +196,7 @@ class TestHandMadePut():
         monkeypatch.setattr("src.server.routes.helpers.fetch_patch_by_name",
                             AsyncMock(side_effect=only_the_stored_patch_is_a_preview))
 
-        response = self.put(module, prefix, edited(stored, container, values_owner))
+        response = self.put(module, prefix, edited(stored, container, values_owner), stored)
 
         assert response.status_code == 409
         saved.assert_not_called()
@@ -223,7 +230,7 @@ class TestHandMadePut():
         stored_lookup(monkeypatch, fetch, stored)
         patch_lookup(monkeypatch, preview=False)
 
-        response = self.put(module, prefix, body)
+        response = self.put(module, prefix, body, stored)
 
         assert response.status_code == 422
         assert "bonus_ad" in response.json()["detail"] and "pyromania_start" not in response.json()["detail"]
@@ -238,7 +245,7 @@ class TestHandMadePut():
         stored_lookup(monkeypatch, fetch, stored)
         patch_lookup(monkeypatch, preview=False)
 
-        response = self.put(module, prefix, body)
+        response = self.put(module, prefix, body, stored)
 
         assert response.status_code == 422
         assert "NoSuchValue" in response.json()["detail"]
@@ -253,7 +260,7 @@ class TestHandMadePut():
         stored_lookup(monkeypatch, fetch, stored)
         patch_lookup(monkeypatch, preview=False)
 
-        response = self.put(module, prefix, body)
+        response = self.put(module, prefix, body, stored)
 
         assert response.status_code == 200
         assert "NoSuchValue" in response.json()["warnings"][0]
@@ -266,6 +273,35 @@ class TestHandMadePut():
         assert self.put(module, prefix, model.parse_obj(load(path))).status_code == 404
         saved.assert_not_called()
 
+    def test_the_get_answers_the_tag_the_put_needs(self, monkeypatch, module, prefix, path, model, fetch, update,
+                                                   container, values_owner):
+        stored = model.parse_obj(load(path))
+        saving(monkeypatch, module, update)
+        stored_lookup(monkeypatch, fetch, stored)
+        patch_lookup(monkeypatch, preview=False)
+
+        loaded = request(module, prefix, "GET", f"/{prefix}/{stored.id}")
+        body = edited(stored, container, values_owner)
+        response = self.put(module, prefix, body, tag=loaded.headers["ETag"])
+
+        assert response.status_code == 200
+        assert response.headers["ETag"] == hand_made_tag(model.parse_obj(response.json()["document"]))
+
+    @pytest.mark.parametrize("tag, status", [(None, 428), ('"loaded-before-a-later-save"', 412)])
+    def test_a_save_without_the_current_tag_is_rejected(self, monkeypatch, module, prefix, path, model, fetch, update,
+                                                        container, values_owner, tag, status):
+        stored = model.parse_obj(load(path))
+        saved = saving(monkeypatch, module, update)
+        stored_lookup(monkeypatch, fetch, stored)
+        patch_lookup(monkeypatch, preview=False)
+
+        response = request(module, prefix, "PUT", f"/admin/{prefix}/",
+                           content=edited(stored, container, values_owner).json(by_alias=True),
+                           headers={"Content-Type": "application/json"} | ({"If-Match": tag} if tag else {}))
+
+        assert response.status_code == status
+        saved.assert_not_called()
+
 
 def send_champion(monkeypatch, stored: Champion, body: Champion, raw: RawChampion | None = None):
     saved = saving(monkeypatch, champion, "update_champion")
@@ -273,7 +309,7 @@ def send_champion(monkeypatch, stored: Champion, body: Champion, raw: RawChampio
     patch_lookup(monkeypatch, preview=False)
     monkeypatch.setattr(champion, "fetch_raw_champion", AsyncMock(return_value=raw or raw_champion("Nidalee")))
     response = request(champion, "champion", "PUT", "/admin/champion/", content=body.json(by_alias=True),
-                       headers={"Content-Type": "application/json"})
+                       headers=json_headers(stored))
     return response, saved
 
 
@@ -387,8 +423,7 @@ def test_a_passive_can_be_removed_by_hand(monkeypatch):
     stored_lookup(monkeypatch, "fetch_item_by_id", stored)
     patch_lookup(monkeypatch, preview=False)
 
-    request(item, "item", "PUT", "/admin/item/", content=body.json(by_alias=True),
-            headers={"Content-Type": "application/json"})
+    request(item, "item", "PUT", "/admin/item/", content=body.json(by_alias=True), headers=json_headers(stored))
 
     written = saved.await_args.args[0]
     assert written.passives == [] and written.validated  # only stats left, nothing to enter by hand

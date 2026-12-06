@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Response
 
 
 
@@ -16,7 +16,7 @@ from src.server.models.enums import ItemClass, Map
 from src.server.models.ownership import editor_schema
 from src.server.models.raw_source import RawSource
 from src.server.models.saved import Saved, SlotHistory
-from src.server.routes.helpers import get_required_item, required_raw, save_hand_made
+from src.server.routes.helpers import get_required_item, required_raw, save_hand_made, with_tag
 from src.server.routes.patch_history import history_of
 
 
@@ -50,13 +50,14 @@ async def get_map() -> list[dict[str, str]]:
 
 
 @router.get("/{item_id}")
-async def get_item(item_id: str) -> Item:
-    return await get_required_item(item_id)
+async def get_item(item_id: str, response: Response) -> Item:
+    return with_tag(response, await get_required_item(item_id))
 
 
 @admin.put("/")
-async def put_item(item: Item) -> Saved[Item]:
-    return await save_hand_made(await get_required_item(item.id), item, update_item, item_versions)
+async def put_item(item: Item, response: Response, if_match: str | None = Header(None)) -> Saved[Item]:
+    return await save_hand_made(await get_required_item(item.id), item, if_match, response, update_item,
+                                item_versions)
 
 
 async def item_versions(item: Item) -> list[Item]:

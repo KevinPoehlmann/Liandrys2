@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Response
 
 
 
@@ -16,7 +16,7 @@ from src.server.models.summonerspell import ShortSummonerspell, Summonerspell
 from src.server.models.enums import Map
 
 from src.server.models.saved import Saved, SlotHistory
-from src.server.routes.helpers import get_required_summonerspell, required_raw, save_hand_made
+from src.server.routes.helpers import get_required_summonerspell, required_raw, save_hand_made, with_tag
 from src.server.routes.patch_history import history_of
 
 router = APIRouter()
@@ -33,14 +33,15 @@ async def get_summonerspells(patch: str, map: Map | None = None) -> list[ShortSu
 
 
 @router.get("/{summoner_id}")
-async def get_summonerspell(summoner_id: str) -> Summonerspell:
-    return await get_required_summonerspell(summoner_id)
+async def get_summonerspell(summoner_id: str, response: Response) -> Summonerspell:
+    return with_tag(response, await get_required_summonerspell(summoner_id))
 
 
 @admin.put("/")
-async def put_summonerspell(summonerspell: Summonerspell) -> Saved[Summonerspell]:
-    return await save_hand_made(await get_required_summonerspell(summonerspell.id), summonerspell,
-                                update_summonerspell, summonerspell_versions)
+async def put_summonerspell(summonerspell: Summonerspell, response: Response,
+                            if_match: str | None = Header(None)) -> Saved[Summonerspell]:
+    return await save_hand_made(await get_required_summonerspell(summonerspell.id), summonerspell, if_match,
+                                response, update_summonerspell, summonerspell_versions)
 
 
 async def summonerspell_versions(summonerspell: Summonerspell) -> list[Summonerspell]:

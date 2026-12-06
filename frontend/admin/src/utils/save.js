@@ -5,7 +5,8 @@ const copy = value => JSON.parse(JSON.stringify(value))
 
 // The PUT answers {document, warnings, copied}; `copied` names the later patches the save reached. The document is what was stored (loader-made parts and validated
 // recomputed by the server), so the editor continues from it instead of from what it sent.
-export function useSave(url, document, original) {
+// `tag` is the ETag of the loaded document: the PUT refuses it (412) once the document was saved elsewhere since.
+export function useSave(url, document, original, tag) {
   const saving = ref(false)
   const error = ref(null)
   const warnings = ref([])
@@ -19,7 +20,8 @@ export function useSave(url, document, original) {
     warnings.value = []
     copied.value = []
     try {
-      const { data } = await axios.put(url, document.value)
+      const { data, headers } = await axios.put(url, document.value, { headers: { 'If-Match': tag.value } })
+      tag.value = headers.etag
       document.value = copy(data.document)
       original.value = copy(data.document)
       warnings.value = data.warnings

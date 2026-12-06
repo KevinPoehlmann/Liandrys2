@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Response
 
 
 
@@ -20,7 +20,7 @@ from src.server.models.enums import RangeType, ResourceType
 from src.server.models.ownership import editor_schema
 from src.server.models.raw_source import RawSource, SpellChoice
 from src.server.models.saved import Saved, SlotHistory
-from src.server.routes.helpers import get_required_champion, required_raw, save_hand_made
+from src.server.routes.helpers import get_required_champion, required_raw, save_hand_made, with_tag
 from src.server.routes.patch_history import history_of
 
 debug_logger = logging.getLogger("liandrys.debug")
@@ -54,14 +54,15 @@ async def get_resourceType() -> list[str]:
 
 
 @router.get("/{id_}")
-async def get_champion_by_id(id_: str) -> Champion:
-    return await get_required_champion(id_)
+async def get_champion_by_id(id_: str, response: Response) -> Champion:
+    return with_tag(response, await get_required_champion(id_))
 
 
 @admin.put("/")
-async def put_champion(champion: Champion) -> Saved[Champion]:
-    return await save_hand_made(await get_required_champion(champion.id), champion, update_champion,
-                                champion_versions, load_extra_spells)
+async def put_champion(champion: Champion, response: Response,
+                       if_match: str | None = Header(None)) -> Saved[Champion]:
+    return await save_hand_made(await get_required_champion(champion.id), champion, if_match, response,
+                                update_champion, champion_versions, load_extra_spells)
 
 
 async def champion_versions(champion: Champion) -> list[Champion]:

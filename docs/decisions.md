@@ -404,6 +404,16 @@ An xhigh review pass over the loader, models, database and simulation (2026-11-2
 - Not atomic: the edited document is written first, then the later ones one by one. A failure halfway leaves the rest on the old state, and the next save of that slot sees them as different (a warning, nothing lost)
 - Open idea (ROADMAP): also copy backward into older patches while the slot had no `changes` in between
 
+### Stale saves
+
+Found in the pilot review: an editor tab opened before three later `put`s of Aphelios reverted them when the owner validated from it, because the PUT took the whole request without knowing what the editor had loaded.
+
+- ✅ **Optimistic locking with HTTP's own headers:** the GET of a document answers an `ETag`, the admin PUT needs it back as `If-Match` (428 without, 412 when the stored document changed since) and answers the saved document's new `ETag`. The editor keeps the tag from loading and from each save (`utils/save.js`); `draft.py put` reads the document right before its PUT and sends that tag
+- ✅ **Decided: the tag is a hash of the hand-made part, `validated` included** (`ownership.hand_made_tag`), not a revision counter: no stored field, so no format change or migration. A loader-only change (a hotfix's numbers) keeps the tag, since the PUT keeps the stored loader part anyway; a loader rename of hand-made formulas, a copy forward into this patch or a validation from another tab change it, so a stale tab can't undo them either. `validated` counts here (unlike `hand_made_part` for copying forward), so a stale tab can't silently unvalidate
+- ✅ **Decided: the tag is required**, not optional: an old client or script that forgets it would bring the data loss back unnoticed
+- ✅ **Decided: 412 Precondition Failed, not 409** as first sketched: it is the status HTTP defines for a failed `If-Match`. The editor shows the message (reload, then redo the changes); no merge or "overwrite anyway"
+- Not atomic: the check and the write are two DB calls, so two saves in the same few milliseconds can still race. Fine for one owner; a conditional `update_one` would close it
+
 ### Migration
 
 - ✅ **`schema_version` per document, one ordered list of migrations per type** (`server/migrations.py`, `MIGRATIONS`): a document's version is the number of migrations it has had, a missing field is 0. Per type, so a champion migration doesn't move every item. `database.SCHEMA_VERSIONS` is what the loader writes today (a test checks it equals the lists' lengths; a constant because `database.py` can't import `migrations.py`, which needs the database and the loader)
