@@ -46,7 +46,7 @@ from src.server.simulation.pet import PetCharacter
 QueueEntry = RuleEvent | BuffEnd | BuffTick | DashEnd | PetAttackDue | PetExpire
 
 # Statuses that are crowd control; Grievous Wounds and untargetability aren't.
-CROWD_CONTROL = set(StatusType) - {StatusType.GRIEVOUS_WOUNDS, StatusType.UNTARGETABLE, StatusType.REPLACE}
+CROWD_CONTROL = set(StatusType) - {StatusType.GRIEVOUS_WOUNDS, StatusType.UNTARGETABLE, StatusType.INVULNERABLE, StatusType.REPLACE}
 # A spell shield blocks every instance of one cast that lands this soon after the first (the wiki's estimate).
 SPELL_SHIELD_WINDOW = 0.1
 
@@ -308,12 +308,12 @@ class Simulation():
         self._fire(Trigger.ON_DEBUFF_DEALT, event.owner, target, event.slot, tick, values, event.cast)
 
 
-    @staticmethod
-    def _damage_values(result: EffectResult) -> dict[str, float]:
-        """`damage`, `health_damage`, the damage type and a 0/1 variable per tag (`tag_basic`, `tag_proc`, `tag_pet`, ...)."""
+    def _damage_values(self, result: EffectResult) -> dict[str, float]:
+        """`damage`, `health_damage`, `dealer_champion`, the damage type and a 0/1 variable per tag (`tag_basic`, `tag_pet`, ...)."""
         values = {
             "damage": result.raw - result.mitigated,
             "health_damage": result.value,
+            "dealer_champion": int(self.actors[result.actor].is_champion),
             "physical": int(result.damage_sub_type == DamageSubType.PHYSIC),
             "magic": int(result.damage_sub_type == DamageSubType.MAGIC),
             "true": int(result.damage_sub_type == DamageSubType.TRUE),
@@ -438,7 +438,9 @@ class Simulation():
                     return []  # a pet's buff while no pet is out
                 bearer = self._resolve_target(props.target, event)
                 stacks = int(evaluate_formula(props.stacks, self._context(event, event.target)))
-                instance = self.actors[bearer].apply_buff(props.buff, source, stacks, tick, event.cast, event.values)
+                # The event's counterpart is who a damage block works against (the champion who triggered Bone Plating).
+                against = event.target if event.target != bearer else None
+                instance = self.actors[bearer].apply_buff(props.buff, source, stacks, tick, event.cast, event.values, against)
                 if instance.end is not None:
                     self.queue.setdefault(instance.end, []).append(BuffEnd(bearer=bearer, buff=props.buff, end=instance.end))
                 self._schedule_interval(bearer, instance)
@@ -598,6 +600,17 @@ class Simulation():
         return 0
 
 
+    @staticmethod
+    def _dealt_factor(sub_type: DamageSubType, slot: ActionType, owner: Character) -> float:
+        # Damage dealt modifiers add up (wiki "Damage modifier", since V26.09). Ignite and Smite ignore them.
+        if slot in SUMMONER_SLOTS:
+            return 1
+        modifier = owner.get_stat(Stat.ALL_DAMAGE_DEALT_P)
+        if sub_type != DamageSubType.TRUE:
+            modifier += owner.get_stat(Stat.DAMAGE_DEALT_P)
+        return max(1 + modifier, 0)
+
+
     def _damage(self, props: DamageProps, event: RuleEvent) -> QueueComponent:
         target, context = self._target_and_context(props.target, event)
         sub_type = self.actors[event.owner].resolve_damage_sub_type(props.dmg_sub_type)
@@ -613,6 +626,7 @@ class Simulation():
             vamp=props.vamp,
             life_steal=self._life_steal(props, self.actors[event.owner]),
             omnivamp=0 if event.slot in SUMMONER_SLOTS else self.actors[event.owner].get_stat(Stat.OMNIVAMP_P),
+            dealt_factor=self._dealt_factor(sub_type, event.slot, self.actors[event.owner]),
             # A pet's damage is pet damage (wiki), whatever its own tags are.
             tags=list(props.dmg_type) + ([DamageType.PET] if not self.actors[event.owner].is_champion and DamageType.PET not in props.dmg_type else [])
         )

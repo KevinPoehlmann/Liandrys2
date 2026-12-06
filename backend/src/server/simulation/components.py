@@ -19,6 +19,7 @@ class ProcessedDamageProperties(EffectProperties):
     vamp: float = 0
     life_steal: float = 0
     omnivamp: float = 0
+    dealt_factor: float = 1  # the dealer's damage dealt modifiers, already filtered for the damage type
     tags: list[DamageType] = []
     execute: bool = False  # takes all remaining health, past shields (The Collector)
 

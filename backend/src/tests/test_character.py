@@ -191,7 +191,7 @@ class TestCharacter():
     ], indirect=["queue_damage_list"])
     def test_apply_damages(self, aatrox_with_items, initial_shields, queue_damage_list, damage_taken, damage_shielded, hp, expected_shields):
         aatrox_with_items.shields = initial_shields
-        queue_res, effect_res = aatrox_with_items._apply_damages(queue_damage_list)
+        queue_res, effect_res = aatrox_with_items._apply_damages(queue_damage_list, 30)
         assert aatrox_with_items.damage_taken == damage_taken
         assert aatrox_with_items.damage_shielded == damage_shielded
         assert aatrox_with_items.current_hp == hp
@@ -206,7 +206,7 @@ class TestCharacter():
                 value=value, flat_pen=0, percent_pen=0, dmg_type=DamageType.BASIC, dmg_sub_type=DamageSubType.TRUE))
             for value in [50, 50]
         ]
-        _, results = aatrox_with_items._apply_damages(queue_damage_list)
+        _, results = aatrox_with_items._apply_damages(queue_damage_list, 30)
         assert [(result.type_, result.value) for result in results] == [
             (EffectType.DAMAGE, 0), (EffectType.SHIELD, 50),
             (EffectType.DAMAGE, 30), (EffectType.SHIELD, 20),
@@ -214,7 +214,7 @@ class TestCharacter():
         assert aatrox_with_items.damage_taken == 30
 
     def test_apply_vamps(self, aatrox_with_items, q_processed_vamp, q_processed_vamp_heal, compare_objects):
-        queue_results, effect_results = aatrox_with_items._apply_damages([q_processed_vamp])
+        queue_results, effect_results = aatrox_with_items._apply_damages([q_processed_vamp], 30)
         assert compare_objects(queue_results[0], q_processed_vamp_heal)
 
     @pytest.mark.parametrize("initial_stati, queue_status_list, expected_stati", [
@@ -357,13 +357,13 @@ class TestHealth():
 
     def test_two_executes_take_the_remaining_health_once(self, aatrox_with_items):
         aatrox_with_items.current_hp = 100
-        _, results = aatrox_with_items._apply_damages([true_damage(30), true_damage(0, execute=True), true_damage(0, execute=True)])
+        _, results = aatrox_with_items._apply_damages([true_damage(30), true_damage(0, execute=True), true_damage(0, execute=True)], 30)
         assert [result.value for result in results] == [30, 70, 0]
         assert aatrox_with_items.current_hp == 0
 
     def test_negative_damage_and_heals_count_as_0(self, aatrox_with_items):
         aatrox_with_items.current_hp = 100
-        _, damage_results = aatrox_with_items._apply_damages([true_damage(-50)])
+        _, damage_results = aatrox_with_items._apply_damages([true_damage(-50)], 30)
         heal_results = aatrox_with_items._apply_heals([heal(-50)])
         assert [result.value for result in damage_results + heal_results] == [0, 0]
         assert aatrox_with_items.current_hp == 100

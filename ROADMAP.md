@@ -30,21 +30,15 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manua
 
 ## Phase 4: Admin side complete
 
-Done so far, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-complete): rule editor, pet snapshots, validating across patches, migration, translator leftovers, log view, the build in the simulation request, error display, editor breadcrumb, missiles and CC types, the AI drafts pilot (17 objects; decisions "AI drafts pilot") and the wiki values the drafts never saw (decisions "Wiki values for the drafts").
+Done so far, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-complete): rule editor, pet snapshots, validating across patches, migration, translator leftovers, log view, the build in the simulation request, error display, editor breadcrumb, missiles and CC types, the AI drafts pilot (17 objects; decisions "AI drafts pilot"), the CDragon timing fields, the wiki values the drafts never saw (decisions "Wiki values for the drafts") and the damage modifiers (decisions "Damage modifiers").
 
-Order: the CDragon timing fields first, then the format gaps one group per chat; the gaps the drafts need often go before Phase 6, so the AI learns the finished format.
+Order: the format gaps one group per chat; the gaps the drafts need often go before Phase 6, so the AI learns the finished format.
 
-- [ ] **CDragon timing fields**: done but for the migration (decisions "CDragon timing fields": the record's value is the cast bar and beats the wiki's number; InstantCast flag; animation graphs dropped; measuring protocol in docs/league-mechanics.md). Left:
-  - Run migration champion v3 on the real DB (gives the Q/W/E/R not entered yet the new default), then close this item
 - [ ] **Format gaps from the pilot.** What the pilot's drafts couldn't enter, sorted by building block. Each names the objects it affects: whoever closes a gap re-checks them, since some were validated with the gap noted in their `assumptions` (`Not entered: …`). Still unvalidated: Exhaust (its damage reduction is the important part) and Bone Plating (not entered at all)
-  - Damage modifiers:
-    - a "damage dealt percent" stat with a per-source switch for true damage (Exhaust, Liandry's Suffering, Press the Attack, which also needs "until 5 s out of combat"; league-mechanics "Damage and mitigation"; today's `damage taken percent` always skips true damage)
-    - a flat damage reduction per incoming damage instance, after resistances, that uses up one of `BlockCount` charges per reduced spell or attack, only from the champion who triggered it, once per cast instance, not on the triggering hit, true damage included (Bone Plating; league-mechanics "Damage modifiers" and "Damage and mitigation"). Its trigger needs the dealer filter below
-    - a status `Invulnerable`: every damage to the bearer is dropped, also from debuffs already on it, and no on-damage triggers fire (Zhonya's; today `Stasis` + `Untargetable`, so an Ignite or bleed on the bearer still deals damage; Kayle R and Taric R need it too). Read the wiki page "Invulnerability" first (still under "Still to read" in docs/league-mechanics.md), e.g. whether `Untargetable` stays needed next to it
+  - Re-check after the damage modifiers: Exhaust (`damage dealt percent`), Bone Plating (`damage_block`, trigger with `dealer_champion` and `health_damage`), Liandry's Suffering, Press the Attack (`all damage dealt percent`, "until 5 s out of combat" as a buff refreshed by `on_damage_dealt`/`on_damage_taken`), Zhonya's (`Stasis` alone suffices now), Banshee's Veil (`dealer_champion`)
   - Triggers:
     - `on_hit` can't tell an ability's `Attack` from a basic attack (its source is always `ba`; Aphelios' Duskwave volley and Calibrum marks work around it)
     - an attack-start trigger (`on_attack` fires at the end of the windup; Sylas' passive refreshes when an attack starts)
-    - an `on_damage_taken` filter for the dealer, champion or pet (Banshee's Veil: Annul's recharge restarts only on champion damage; Bone Plating)
     - `on_spell_shield_block` doesn't say which shield broke, so a shield buff's rule fires for any block (Banshee's Veil next to Sivir E)
     - the target's health before the whole hit, e.g. an event value `target_hp_before` (Dark Harvest; league-mechanics "Triggers"); today `target_current_hp + health_damage` adds back only one damage part, so attack + on-hit or two spells in the same tick trigger wrongly
     - `on_takedown` waits for 2v2 (docs/ability-system.md, "Deferred"): Lux R's refund, Ahri's passive and R extension, Jinx' passive, Dark Harvest's cooldown reset, Darius R's reset

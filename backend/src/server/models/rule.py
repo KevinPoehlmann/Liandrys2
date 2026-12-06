@@ -283,6 +283,8 @@ class Buff(StrictModel):
     range_type: RangeType | None = None  # overrides melee/ranged while active (cougar form is melee)
     attack_missile: MissileName | None = None  # ranged attacks fly this missile while active (Jinx' rockets, Aphelios' guns)
     spell_shield: bool = False  # blocks the next hostile ability, then ends (Sivir E, Banshee's Veil)
+    # Flat reduction after resistances, once per incoming cast instance, one stack each (Bone Plating).
+    damage_block: Formula | None = None
     stats: list[StatModifier] = []
     rules: list[Rule] = []
 

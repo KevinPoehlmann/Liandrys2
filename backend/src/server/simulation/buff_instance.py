@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from src.server.models.enums import ActionType
+from src.server.models.enums import ActionType, Actor
 from src.server.models.rule import Buff
 
 if TYPE_CHECKING:
@@ -24,3 +24,5 @@ class BuffInstance:
     snapshots: dict[int, float] = field(default_factory=dict)  # values of snapshot stat modifiers, by index
     cast: int | None = None  # the cast instance that applied it last; its interval ticks belong to that cast
     values: dict[str, float] = field(default_factory=dict)  # the applying cast's parameters (Tides of Blood's charge)
+    against: Actor | None = None  # a damage block works only against whoever triggered it (Bone Plating); None = anyone
+    blocked_casts: set[int] = field(default_factory=set)

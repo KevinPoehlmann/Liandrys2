@@ -70,6 +70,8 @@ class Stat(str, Enum):
     E_COOLDOWN_REDUCTION = "e cooldown reduction"
     R_COOLDOWN_REDUCTION = "r cooldown reduction"
     DAMAGE_TAKEN_P = "damage taken percent"
+    DAMAGE_DEALT_P = "damage dealt percent"  # physical and magic only (Exhaust, Liandry's Suffering)
+    ALL_DAMAGE_DEALT_P = "all damage dealt percent"  # true damage too, but not summoner spells (Press the Attack)
     BONUS_ATTACKSPEED_P = "bonus attackspeed"  # includes the attack speed growth per level
 
 
@@ -276,6 +278,7 @@ class StatusType(str, Enum):
     DROWSY = "Drowsy"
     FLEE = "Flee"  # forced walk away from the source
     GROUND = "Ground"
+    INVULNERABLE = "Invulnerable"  # every damage dropped, DoTs too; Stasis includes it
     KINEMATICS = "Kinematics"
     NEARSIGHT = "Nearsight"
     POLYMORPH = "Polymorph"  # free movement, no attacks or casts

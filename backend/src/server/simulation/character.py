@@ -393,7 +393,7 @@ class Character():
             yield f"buff '{definition.name}', ", definition.rules
 
     def apply_buff(self, name: str, source: "Character", stacks: int, tick: int, cast: int | None = None,
-                   values: dict[str, float] | None = None) -> BuffInstance:
+                   values: dict[str, float] | None = None, against: Actor | None = None) -> BuffInstance:
         definition, slot = source.buff_definition(name)
         # Duration and interval see the applying cast's parameters, e.g. how long Tides of Blood is charged.
         end = self._buff_end(definition, replace(source.formula_context(slot), event_values=values or {}), tick)
@@ -414,6 +414,7 @@ class Character():
             instance.cast = cast
         if values:
             instance.values = values
+        instance.against = against
         self._take_snapshots(instance)
         self.follow_max_hp()
         return instance
@@ -536,8 +537,12 @@ class Character():
             if set(instance.definition.tags) & set(buff_tags):
                 self.remove_buff(name, tick)
 
+    # Stasis (Zhonya's) is invulnerable and untargetable at once (wiki "Invulnerability").
     def is_untargetable(self, tick: int) -> bool:
-        return any(end > tick for end, _ in self.status_effects.get(StatusType.UNTARGETABLE, []))
+        return self._has_status(StatusType.UNTARGETABLE, tick) or self._has_status(StatusType.STASIS, tick)
+
+    def is_invulnerable(self, tick: int) -> bool:
+        return self._has_status(StatusType.INVULNERABLE, tick) or self._has_status(StatusType.STASIS, tick)
 
     def _casting_resource(self) -> CostResource:
         return CASTING_RESOURCES.get(self.champion.resource_type, CostResource.NONE)
@@ -820,7 +825,24 @@ class Character():
         if damage.dmg_sub_type != DamageSubType.TRUE:
             # True damage isn't amplified (wiki: Hemoplague, probably an old state of the ability).
             result *= 1 + self.get_stat(Stat.DAMAGE_TAKEN_P)
+        result *= damage.dealt_factor
         return result, value, value - result
+
+    def _damage_block(self, damage: float, component: QueueComponent, tick: int) -> float:
+        """The flat reduction of the first damage block that still blocks this cast; it uses up one stack."""
+        for name, instance in list(self.active_buffs.items()):
+            block = instance.definition.damage_block
+            if block is None or instance.against not in (None, component.actor):
+                continue
+            # Once per cast instance (wiki Bone Plating); damage without a cast counts as its own.
+            if component.cast is not None:
+                if component.cast in instance.blocked_casts:
+                    continue
+                instance.blocked_casts.add(component.cast)
+            amount = evaluate_formula(block, instance.source.formula_context(instance.slot, stacks=instance.stacks))
+            self.remove_stacks(name, 1, tick)
+            return min(max(amount, 0), damage)
+        return 0
     
 
     def _use_shields(self, damage: float, target: Actor) -> tuple[float, list[EffectResult]]:
@@ -885,8 +907,9 @@ class Character():
         self.shields.sort(key=lambda shield: (shield[0], shield[1]))
     
 
-    def _apply_damages(self, components: list[QueueComponent]) -> tuple[list[QueueComponent], list[EffectResult]]:
-        if not components:
+    def _apply_damages(self, components: list[QueueComponent], tick: int) -> tuple[list[QueueComponent], list[EffectResult]]:
+        # Invulnerable drops every damage, DoTs already on the bearer too, so nothing triggers from it or vamps.
+        if not components or self.is_invulnerable(tick):
             return [], []
         total_damage = 0
         vamps = []
@@ -899,6 +922,9 @@ class Character():
                     mitigated, shield_results = 0, []
                 else:
                     damage, raw_dmg, mitigated = self._calculate_damage(component.props)
+                    # After resistances and percent modifiers, before shields (wiki Bone Plating: post-mitigation damage).
+                    block = self._damage_block(damage, component, tick)
+                    damage, mitigated = damage - block, mitigated + block
                     health_damage, shield_results = self._use_shields(damage, component.target)
                 total_damage += health_damage
                 results.append(EffectResult(
@@ -1208,7 +1234,7 @@ class Character():
                 case _:
                     pass
         self._apply_shields(shields, tick)
-        vamps, results = self._apply_damages(damages)
+        vamps, results = self._apply_damages(damages, tick)
         results.extend(self._apply_heals(heals, tick))
         results.extend(self._apply_costs(costs))
         self._apply_status_effects(stati, tick)
