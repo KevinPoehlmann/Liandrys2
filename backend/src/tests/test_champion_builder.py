@@ -401,19 +401,35 @@ class TestDefaults():
                             text=f"{{{{Ability data\n|cast time    = {cast_time}\n|costtype     = Mana\n}}}}")
 
 
-    @pytest.mark.parametrize("cast_time, expected", [
-        ("{{fd|0.25}}", "0.25"), ("1", "1"), ("none", "0"), ("None", "0"), ("false", "0"),
-        ("{{dv|{{tt|{{fd|0.25}}|Initial cast}}|{{tt|None|Recast}}}}", "0.25"),  # Annie R: the first cast's
-        ("{{dv|{{tt|None|Immediately starts charging}}|{{tt|{{fd|0.15}}|Recast time}}}}", "0"),  # Briar E
-        ("{{tt|None|Initial cast/recast}}", "0"),  # Irelia E
+    @pytest.mark.parametrize("cast_time", [
+        "none", "None", "false",
+        "{{dv|{{tt|None|Immediately starts charging}}|{{tt|{{fd|0.15}}|Recast time}}}}",  # Briar E
+        "{{tt|None|Initial cast/recast}}",  # Irelia E
     ])
-    def test_the_wikis_cast_time_wins(self, cast_time, expected):
-        assert default_cast_time({"mCastTime": 0.5217, "spellCastTime": 0.25}, self.wiki(cast_time)) == expected
+    def test_the_wikis_none_wins(self, cast_time):
+        assert default_cast_time({"mCastTime": 0.25}, self.wiki(cast_time)) == "0"
+
+
+    def test_the_records_lock_beats_the_wikis_number(self):
+        assert default_cast_time({"mCastTime": 0.5}, self.wiki("{{fd|0.6}}")) == "0.5"  # Aphelios R, measured
+
+
+    @pytest.mark.parametrize("spell, cast_time, expected", [
+        ({"flags": 4194308, "spellCastTime": 1.375}, "1", "1"),  # Lux R: the lock is LuxRMis'
+        ({"spellCastTime": 0.0}, "{{tt|{{fd|0.2}}|Release}}", "0.2"),  # Pantheon Q
+        ({"flags": 4}, "{{dv|{{tt|{{fd|0.25}}|Initial cast}}|{{tt|None|Recast}}}}", "0.25"),  # Annie R: the first cast's
+    ])
+    def test_the_wikis_number_fills_in_where_the_record_has_no_lock(self, spell, cast_time, expected):
+        assert default_cast_time(spell, self.wiki(cast_time)) == expected
 
 
     @pytest.mark.parametrize("spell, expected", [
-        ({"mCastTime": 0.23440000414848328, "spellCastTime": 0.25}, "0.2344"), ({"spellCastTime": 0.375}, "0.375"),
-        ({"spellCastTime": -2.0}, "0"), ({}, "0"),
+        ({"mCastTime": 0.3499999940395355, "spellCastTime": 0.25}, "0.35"),  # Aphelios' Calibrum Q, measured
+        ({"spellCastTime": 0.3325}, "0.3325"),  # Poppy's PoppyQSpell
+        ({}, "0.5"),  # Cho'Gath Q: the default the bin file leaves out
+        ({"spellCastTime": -2.0}, "0"),  # Vladimir E
+        ({"flags": 36, "spellCastTime": 0.25}, "0"),  # Riven Q: InstantCast, hits on its first frame
+        ({"flags": 4, "mCastTime": 0.25, "spellCastTime": 0.25}, "0"),  # Jinx W: the lock is JinxWMissile's 0.6
     ])
     def test_cdragon_fills_in_where_the_wiki_has_no_number(self, spell, expected):
         assert default_cast_time(spell, self.wiki("{{pp|0.25 to 0.175 for 4|1;6;11;16|round=3}}")) == expected  # Akali Q

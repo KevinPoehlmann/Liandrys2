@@ -33,6 +33,16 @@ class TestLoaderDefaults():
                            "r.cast_time": spells["r"].cast_time, "r.cost_resource": "mana"}
 
 
+    async def test_the_cast_time_step_changes_nothing_else(self, monkeypatch):
+        raw = raw_champion("Veigar", wiki=True)
+        monkeypatch.setattr(db, "fetch_raw_champion", AsyncMock(return_value=raw))
+        spells = loaded_spells(raw, VEIGAR_RANKS)
+
+        changes = await MIGRATIONS["champion"][2].per_document(self.veigar() | {"name": "Veigar"})
+
+        assert changes == {"e.cast_time": spells["e"].cast_time, "r.cast_time": spells["r"].cast_time}
+
+
 async def test_missiles_come_from_the_raw_data(monkeypatch):
     monkeypatch.setattr(db, "fetch_raw_champion", AsyncMock(return_value=raw_champion("Veigar")))
 

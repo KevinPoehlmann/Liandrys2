@@ -38,18 +38,28 @@ async def _champion_missiles(document: dict) -> dict:
     return {"missiles": {name: missile.dict() for name, missile in missiles(raw.cdragon).items()}}
 
 
+async def _champion_cast_times(document: dict) -> dict:
+    return cast_time_defaults(document, await _raw_champion(document))
+
+
 def loader_defaults(document: dict, raw: RawChampion) -> dict:
-    """What `_new_ability` gives a new ability today, for the Q/W/E/R not entered yet (no stages, not validated)."""
+    """What `_new_ability` gives a new ability today, for the Q/W/E/R not entered yet."""
     spells = loaded_spells(raw, {slot: document[slot]["maxrank"] for slot in SLOTS})
     resource_type = ResourceType(document["resource_type"])
     changes = {}
-    for slot in SLOTS:
-        ability = document[slot]
-        if ability.get("stages") or ability.get("validated"):
-            continue
+    for slot in _not_entered(document):
         changes[f"{slot}.cast_time"] = spells[slot].cast_time
         changes[f"{slot}.cost_resource"] = default_cost_resource(resource_type, spells[slot].values.values).value
     return changes
+
+
+def cast_time_defaults(document: dict, raw: RawChampion) -> dict:
+    spells = loaded_spells(raw, {slot: document[slot]["maxrank"] for slot in SLOTS})
+    return {f"{slot}.cast_time": spells[slot].cast_time for slot in _not_entered(document)}
+
+
+def _not_entered(document: dict) -> list[str]:
+    return [slot for slot in SLOTS if not document[slot].get("stages") and not document[slot].get("validated")]
 
 
 MIGRATIONS: dict[str, list[Migration]] = {
@@ -60,6 +70,8 @@ MIGRATIONS: dict[str, list[Migration]] = {
         Migration("Loader defaults for `cost_resource` and `cast_time` (decisions \"Loader defaults for cost and "
                   "cast time\")", per_document=_champion_loader_defaults),
         Migration("`missiles` from the raw data (decisions \"Missiles\")", per_document=_champion_missiles),
+        Migration("`cast_time` defaults from the InstantCast flag (decisions \"CDragon timing fields\")",
+                  per_document=_champion_cast_times),
     ],
     "item": [],
     "rune": [],

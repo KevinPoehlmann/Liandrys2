@@ -21,8 +21,8 @@ LOADER_FIELDS = {"values", "tooltip", "raw_stats", "changes", "image"}
 SKIPPED_WIKI_FIELDS = re.compile(r"^(description|leveling|notes|blurb|icon|champion|skill|disp_name|yvideo|targeting|"
                                  r"affects|damagetype|spellshield|spelleffects|projectile|grounded|knockdown|"
                                  r"callforhelp|cast_time|cdstart)\d*$")
-RECORD_FIELDS = ("mSpellTags", "missileSpeed", "castRange", "castRadius", "mLineWidth", "mCastTime",
-                 "spellCastTime", "castFrame", "mCantCancelWhileWindingUp", "mCantCancelWhileChanneling")
+RECORD_FIELDS = ("mSpellTags", "missileSpeed", "castRange", "castRadius", "mLineWidth", "mCantCancelWhileChanneling")
+INSTANT_CAST = 0x4  # as in champion_builder.cdragon_cast_time (decisions "CDragon timing fields")
 NOISY_WIKI_DATA = {"nickname", "modes", "menu", "recipe", "buy", "tier", "type", "id", "effects", "stats"}
 EDITOR = "http://localhost:5174"
 # Unit factors (percent to fraction) never go stale with a patch.
@@ -234,7 +234,17 @@ def record_fields(record: dict) -> list[str]:
     picked = {key: spell[key] for key in RECORD_FIELDS if key in spell}
     if record.get("mScriptName"):
         picked = {"script": record["mScriptName"]} | picked
+    if spell:
+        picked["cast_time"] = cast_time_note(spell)
     return [f"cdragon: {json.dumps(picked)}"] if picked else []
+
+
+def cast_time_note(spell: dict) -> str:
+    if spell.get("flags", 0) & INSTANT_CAST:
+        return "instant: no lock of its own; a lock, if any, is a second spell the script casts (wiki or measure)"
+    if "mCastTime" in spell:
+        return f"{spell['mCastTime']:.4g} lock (mCastTime)"
+    return f"{max(spell.get('spellCastTime', 0.5), 0):.4g} lock (spellCastTime)"
 
 
 # ---- show ----

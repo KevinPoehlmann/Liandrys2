@@ -264,26 +264,34 @@ Pages: Cast_time, Channel (both marked partly outdated)
 - **It cannot be interrupted**, except by death. What happens after it happens regardless of the caster's state.
 - **Cooldown and cost start after the cast time** by default. Exceptions start at cast start (wiki list: Jinx W, K'Sante Q, Kayle R, Kindred R, Senna Q, Syndra R, Thresh Q, Veigar W, Viego, Yasuo Q, Yone Q/W, Yunara, Zeri Q). Darius R is not on that list, although its ability page says "starts on cast"; the ability page wins. The ability templates name it in `cdstart` (16.23.1: 134 `on-cast`, 116 `post-effect`, the rest free text): with recasts it starts on the first cast (Riven Q, Lee Sin), restarts on every recast (Aatrox Q, Udyr, Sylas R) or starts after the last recast or when the window runs out (Akali R, Yone E, Vex R); some restart on an effect (Shyvana Q, Skarner Q: each empowered attack).
 - The effect lands at the end of the cast time, except a list of abilities whose effect comes earlier (Akali Q at 3/4 of the cast, Jhin R shots at 0.2 s, Gwen Q/E, Xin Zhao R, …). Lux W too (measured): the first shield comes at the cast start and the mana is paid then, but the cooldown starts after the 0.25 s cast.
-- CDragon's `castFrame` is no cast time: Zhonya's (25), Exhaust and Heal (10) act instantly (checked in game; Exhaust's debuff icons appear in the frame the animation starts).
+- **The cast time in CommunityDragon's spell record** (decisions "CDragon timing fields"): a spell with the InstantCast flag (`flags` bit `0x4`) locks nothing itself; where its ability still locks, the server script casts a second spell that holds the lock (Lux R: `LuxRMis` 1.0, Jinx W: `JinxWMissile` 0.6), which only the wiki or a measurement can name. Otherwise `mCastTime` if set, else `spellCastTime` (default 0.5, left out of the files); this is the cast bar, i.e. the lock. The effect usually lands at its end, but a script can fire it earlier (Riven W at once, Maokai Q at 0.3 of 0.375). `castFrame` is an animation frame, not the lock: Zhonya's (25), Exhaust and Heal (10) act instantly (checked in game; Exhaust's debuff icons appear in the frame the animation starts), and all three are InstantCast.
 - Some cast times scale with attack speed or windup (Jinx W, Kai'Sa W, Yasuo/Yone Q, Zeri Q, Smolder Q, …); some can be done while moving (Kayle, Samira R, Swain R, …).
 - Channels are different: the caster is occupied, the channel can be interrupted by stun, airborne, silence, suppression and so on (or by the caster's own action, e.g. Katarina R), interruption usually doesn't refund the cooldown. Cooldown start for channels is not stated.
 
 **Animation locks:** the wiki's cast time is the lock for most abilities. Some abilities lock longer than their cast time unless the animation is canceled (Riven's Q with a move command), and the wiki has no numbers for that; CommunityDragon's `spellTotalTime` looks like a default value. Riven's Q uses an input `riven_q_cancel` (default: not canceled) with assumed lock times, listed in the ability's `assumptions` (measurements: decisions "Dashes").
 
-**Measured cast timings** (16.23, times from the cast start). No single CDragon field was right everywhere; which field means what is ROADMAP Phase 4 "CDragon timing fields".
+**Measuring protocol** (for every timing measurement): Practice Tool, recorded at 60 fps (or a replay in slow motion), stepped frame by frame. Note the frame the cast animation starts and the frame the effect shows (damage number, debuff icon, missile leaving the hand); the difference is the time. The cast bar (shown for many abilities) disappears at the end of the lock, which is what CommunityDragon's record holds; note it too, since the effect can come earlier. ±1 frame ≈ 0.017 s, finer than a server tick (0.033 s), and the game lands an effect on the first tick at or after its time, so 0.25 s shows as 0.264 s. A target dummy close by keeps travel time out unless travel is what is measured.
+
+**Measured cast timings** (16.23, times from the cast start). The `CDragon` column says which field held the measured value; InstantCast means the slot spell itself has no lock.
 
 | Ability | Measured | Wiki | CDragon |
 |---|---|---|---|
-| Lux R | damage after 1.0 s | 1.0 ✓ | `spellCastTime` 1.375 ✗ |
-| Lux W | shield at 0, cooldown after 0.25 | cast time note ✓ | |
-| Aphelios Calibrum Q | missile out after 0.367 s | 0.4 ✗ | `mCastTime` 0.35 ✓, `spellCastTime` 0.25 ✗ |
+| Lux R | damage after 1.0 s | 1.0 ✓ | InstantCast; `LuxRMis` `spellCastTime` 1.0 ✓ |
+| Lux W | shield at 0, cooldown after 0.25 | cast time note ✓ | `spellCastTime` 0.25 ✓ |
+| Aphelios Calibrum Q | missile out after 0.367 s | 0.4 ✗ | `mCastTime` 0.35 ✓ |
 | Aphelios Gravitum Q | root and damage after 0.267 s | 0.3 ✗ | `mCastTime` 0.25 ✓ |
-| Jinx W | 0.60 / 0.53 / 0.42 s at 0 / 106 / 256 % bonus AS | "0.6 to 0.4" ✓ | `mCastTime`, `spellCastTime` 0.25 ✗ |
-| Ahri W | flames leave after 0.55 s = `mCastTime` 0.25 + `InitialDelay`, no lock | no cast time ✓ | `mCastTime` is a delay, not a lock |
-| Sylas Q | chain hit after 0.4 s (end of the cast) | 0.4 ✓ | |
-| Sylas W | damage after 0.2 s at max range (dash ~2000/s); next attack starts 0.22 s after the damage | | |
-| Sylas E2 | chains fly after 0.25 s; pull ~0.033 s after the chain hit; knock-up 0.57 s after the hit at ~800 range (distance / 1800 gives at most 0.48 s) | 0.25 ✓ | |
-| Zhonya's, Exhaust, Heal | instant | | `castFrame` 25 / 10 ✗ |
+| Jinx W | 0.60 / 0.53 / 0.42 s at 0 / 106 / 256 % bonus AS | "0.6 to 0.4" ✓ | InstantCast; `JinxWMissile` `mCastTime` 0.6 ✓ (scaling scripted) |
+| Ahri W | flames leave after 0.55 s = `mCastTime` 0.25 + `InitialDelay`, no lock | no cast time ✓ | InstantCast ✓; its `mCastTime` 0.25 delays the effect |
+| Sylas Q | chain hit after 0.4 s (end of the cast) | 0.4 ✓ | `mCastTime` 0.4 ✓ |
+| Sylas W | damage after 0.2 s at max range (dash ~2000/s); next attack starts 0.22 s after the damage | | InstantCast ✓ (dash) |
+| Sylas E2 | chains fly after 0.25 s; pull ~0.033 s after the chain hit; knock-up 0.57 s after the hit at ~800 range (distance / 1800 gives at most 0.48 s) | 0.25 ✓ | `spellCastTime` 0.25 ✓ |
+| Aphelios R | cast bar gone 0.500, damage 0.517 at ~100 range | 0.6 ✗ | `mCastTime` 0.5 ✓ |
+| Ornn Q | cast bar gone 0.317, damage 0.367 (the fissure starts at the end of the bar) | 0.25 ✗ | `mCastTime` 0.3 ✓ |
+| Maokai Q | inner area (knock-back) hit after 0.300, cast bar gone 0.383, outer ring 0.500 | 0.3 ✓ (inner hit) | `spellCastTime` 0.375 ✓ (lock) |
+| Riven W | stun and damage in the first frame, cast bar gone 0.284 | 0.25 (lock) | `mCastTime` 0.2667 ✓ (lock) |
+| Jarvan IV Q | hit after 0.400 (the last tick of the cast), cast bar gone 0.416 | 0.4 ✓ | `spellCastTime` 0.25 ✗ |
+| Jinx E | thrown while running, chompers leave in the first frame, land 0.4 s later | none ✓ | InstantCast ✓ (`mCastTime` 0.25 is no delay) |
+| Zhonya's, Exhaust, Heal | instant | | InstantCast ✓ (`castFrame` 25 / 10 is animation) |
 
 **Simulation:** `cast_time` is a formula (so attack-speed scaling works) and locks the caster until the rules land. ✓ `cooldown_starts_on_cast` covers the exception list. ✓ `Stage.cast_time` for recasts, `cooldown_from` (first/each/last) for recast cooldowns. ✓ ⚠ A cooldown restart by an effect (Shyvana Q) has no action yet. ⚠ No effects before the end of the cast time (rule delays only go forward). ⚠ No channels (Katarina R, Karthus R): needs interrupt handling once the enemy acts in the combo.
 

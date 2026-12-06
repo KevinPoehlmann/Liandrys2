@@ -29,6 +29,8 @@ REDIRECT = re.compile(r"#REDIRECT \[\[(.+?)\]\]")
 # A number, "{{fd|0.25}}" or "none"; with several the first is the first cast's: "{{dv|{{tt|{{fd|0.25}}|Initial cast}}|…".
 WIKI_CAST_TIME = re.compile(r"^(?:\{\{(?:dv|tt)\|)*(?:\{\{fd\|)?(?:(\d*\.?\d+)|none|false)\b", re.I)
 SKIN_VARIANT = re.compile(r"_skin\d+\.\w+$")  # apheliosp_skin01.dds, not Wukong's monkeykingstoneskin.dds
+INSTANT_CAST = 0x4  # bit of the spell's `flags` (Riot's SpellDataFlags)
+DEFAULT_SPELL_CAST_TIME = 0.5  # `spellCastTime`'s default, which the bin files leave out
 
 
 def build_champion(raw: RawChampion, entry: ChampionJson) -> NewChampion:
@@ -119,13 +121,25 @@ def default_cost_resource(resource_type: ResourceType, values: dict[str, str]) -
 
 
 def default_cast_time(spell: dict, wiki: WikiTemplate | None) -> str:
-    """The wiki's cast time, which is the lockout measured in game. CDragon's fields only fill in where the wiki has
-    none: they are often animation lengths (Garen Q 0.52 s, wiki "none") or a default 0.25 (decisions "Cast times")."""
+    """The spell record's lock, which is the cast bar measured in game (decisions "CDragon timing fields"). The wiki's
+    `none` wins (dashes, channels, charges), its number fills in where the record has no lock (InstantCast, charge
+    releases)."""
     text = dict(template_params(wiki.text)).get("cast time", "") if wiki else ""
-    if match := WIKI_CAST_TIME.match(text):
-        return match.group(1) or "0"
-    cdragon = spell.get("mCastTime", spell.get("spellCastTime", 0.0))
-    return format_number(cdragon) if cdragon > 0 else "0"  # Vladimir E: -2.0
+    match = WIKI_CAST_TIME.match(text)
+    if match and not match.group(1):
+        return "0"
+    cdragon = cdragon_cast_time(spell)
+    return match.group(1) if match and cdragon == 0 else format_number(cdragon)
+
+
+def cdragon_cast_time(spell: dict) -> float:
+    """An InstantCast spell locks nothing itself; where its ability still locks, the server script casts a second
+    spell that holds the lock (Lux R: `LuxRMis` 1.0). Otherwise `mCastTime` overrides `spellCastTime`. `castFrame` is
+    a frame of the animation, not the lock. The effect usually lands at the end of the lock, but a script can fire it
+    earlier (Riven W at once, Maokai Q at 0.3 of 0.375)."""
+    if spell.get("flags", 0) & INSTANT_CAST:
+        return 0.0
+    return max(spell.get("mCastTime", spell.get("spellCastTime", DEFAULT_SPELL_CAST_TIME)), 0.0)  # Vladimir E: -2.0
 
 
 def _blocked_by_spell_shields(spell: "LoadedSpell") -> bool:
