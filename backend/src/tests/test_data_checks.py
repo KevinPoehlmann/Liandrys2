@@ -222,7 +222,8 @@ def test_a_missile_the_champion_lacks_is_warned(load_champion):
     veigar = load_champion("veigar")
     veigar.missiles = {"VeigarR": Missile(movement="FixedSpeedMovement", speed=500)}
     veigar.q.stages[0].rules[0].missile = "VeigarQMissile"
-    veigar.r.stages[0].rules[0].missile = "VeigarR"
+    veigar.q.stages[0].rules[0].speed = "2200"
+    veigar.r.stages[0].rules[0].speed = "500"
 
     assert static_warnings(veigar) == [
         "Q: no missile 'VeigarQMissile' in this patch (only champions have missiles; the simulation stops on it)",

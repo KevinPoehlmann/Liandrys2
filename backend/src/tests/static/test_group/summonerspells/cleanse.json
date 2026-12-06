@@ -6,7 +6,7 @@
   "ability": {
     "name": "Cleanse",
     "cost": "0",
-    "cooldown": "240",
+    "cooldown": "cooldownTime",
     "cast_time": "0",
     "recharge": "0",
     "raw_stats": {
@@ -78,7 +78,7 @@
     "buffs": [
       {
         "name": "cleanse_tenacity",
-        "duration": "3",
+        "duration": "TenacityDuration",
         "max_stacks": 1,
         "refresh": true,
         "interval": "0",
@@ -90,14 +90,20 @@
         "stats": [
           {
             "stat": "tenacity percent",
-            "formula": "0.75",
+            "formula": "TenacityValue",
             "mode": "flat",
             "conversion": false
           }
         ],
         "rules": []
       }
-    ]
+    ],
+    "values": {
+      "TenacityValue": "0.75",
+      "TenacityDuration": "3",
+      "cooldownTime": "240",
+      "mana": "0"
+    }
   },
   "validated": true,
   "maps": [

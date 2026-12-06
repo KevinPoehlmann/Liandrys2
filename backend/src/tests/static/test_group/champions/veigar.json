@@ -30,6 +30,26 @@
   "attack_windup": 0.19094,
   "windup_modifier": 1.0,
   "missile_speed": 1500,
+  "missiles": {
+    "VeigarBalefulStrikeMis": {
+      "movement": "FixedSpeedMovement",
+      "speed": 2200.0,
+      "acceleration": 0.0,
+      "min_speed": 0.0,
+      "max_speed": 0.0,
+      "range": 1050.0,
+      "width": 70.0
+    },
+    "VeigarR": {
+      "movement": "AcceleratingMovement",
+      "speed": 500.0,
+      "acceleration": 4000.0,
+      "min_speed": 500.0,
+      "max_speed": 4000.0,
+      "range": 650.0,
+      "width": 0.0
+    }
+  },
   "passive": {
     "name": "Phenomenal Evil Power",
     "values": {
@@ -181,7 +201,8 @@
               }
             ],
             "delay": "0",
-            "speed": "2200",
+            "missile": "VeigarBalefulStrikeMis",
+            "speed": "0",
             "acceleration": "0",
             "max_speed": "0",
             "cooldown": "0"
@@ -427,9 +448,10 @@
               }
             ],
             "delay": "0",
-            "speed": "500",
-            "acceleration": "4000",
-            "max_speed": "4000",
+            "missile": "VeigarR",
+            "speed": "0",
+            "acceleration": "0",
+            "max_speed": "0",
             "cooldown": "0"
           }
         ]

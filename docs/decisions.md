@@ -413,6 +413,7 @@ Found in the pilot review: an editor tab opened before three later `put`s of Aph
 - ✅ **Decided: the tag is required**, not optional: an old client or script that forgets it would bring the data loss back unnoticed
 - ✅ **Decided: 412 Precondition Failed, not 409** as first sketched: it is the status HTTP defines for a failed `If-Match`. The editor shows the message (reload, then redo the changes); no merge or "overwrite anyway"
 - Not atomic: the check and the write are two DB calls, so two saves in the same few milliseconds can still race. Fine for one owner; a conditional `update_one` would close it
+- ✅ Aphelios' reverted saves re-entered and validated (the Sentry's fitted attack speed with its measured `assumptions` line, Calibrum's and Gravitum's checked cast times)
 
 ### Migration
 
@@ -518,6 +519,7 @@ Found in the pilot review: an editor tab opened before three later `put`s of Aph
 - ✅ A new speed is a `changes` line only and keeps the ability validated, because it reaches the rules by itself. A missile a rule flies that is gone unvalidates the ability ("missile X is gone"). The data check warns about an unknown missile and about speed formulas next to a `missile` (ignored). A pet's rules fly the owner's missiles
 - ✅ Decelerating missiles: `Rule.min_speed` and `travel_time` slow down to it (a missile that stops before the target is a `DataError`); the formulas stay for items, runes and measurements. Tolerance agreed with the owner: under 0.1 s per missile, the user only estimates the distance anyway
 - ✅ Migration 2 (champion) fills `missiles` from the stored raw data; the next loader run would too
+- ✅ Veigar Q/R moved onto `VeigarBalefulStrikeMis`/`VeigarR`, Lux E onto `LuxLightStrikeKugel` (2026-12-06; the same flight as the old speed formulas; Lux E's recast window keeps `distance / 1200`, since formulas can't read a missile's speed). Cleanse's literals became its named values (`cooldownTime`, `TenacityDuration`, `TenacityValue`), in the DB and the test fixture
 - ✅ **`Buff.attack_missile`: a buff swaps the attack's missile** (found drafting Jinx: Fishbones' rockets fly at 2000/s, the bullets at 2750/s; Aphelios has `missile_speed` 0 and one attack missile per weapon). A missile name on the buff, next to `range_type`, so the loader keeps its speed current and the data check and the patcher see it (`missiles_named`). `Character.attack_rule` builds every attack's hit (basic attacks, pets, the `Attack` action). Rejected: a speed formula on the buff (goes stale like the literals the missiles replaced). An optional field with a default needs no migration: old documents read it as `None`
 - ✅ **CC types Charm, Flee, Polymorph** (wiki "Types of Crowd Control"): all three block attacks and casts and count for tenacity; the forced walk doesn't matter without positions. Silence, polymorph and the forced actions block only the mobility summoner spells (Flash, Teleport, Mark's dash, Hexflash), so every summoner stays usable. Cleanse's list (test group) gained them and Root
 
