@@ -91,6 +91,7 @@ Passing the build into the simulation and the error display moved before the Pha
 Builds on the Phase 4 pilot with what Phase 5 taught. Speeds up Phase 7.
 
 - [ ] Fold the format changes from Phase 5 into the prompt and schema
+- [ ] Remove the dead `Rule.cooldown` once it's certain nothing needs it (the simulation never reads it; internal cooldowns are a cooldown buff, decisions "Damage modifiers"). Needs a migration that drops the field from the stored rules
 - [ ] Measure accuracy: draft the hand-checked set (test group + pilot) again and compare with the stored rules (method tried in Phase 4: normalize both through the models before diffing, decisions "AI drafts pilot")
 - [ ] Claude API from the admin backend (API key, billed per token: a few dollars to tens of dollars for the initial load, cents per patch)
 - [ ] Admin editor: a "Draft with AI" button fills the form
