@@ -60,7 +60,9 @@ class TestCharacter():
         champion = aatrox_with_items.champion
         bonus = aatrox_with_items.get_stat(Stat.BONUS_ATTACKSPEED_P)
 
-        assert bonus > aatrox_with_items._get_bonus_stat(Stat.ATTACKSPEED_P)
+        from_items = sum(item.stats.get(Stat.ATTACKSPEED_P, 0) for item in aatrox_with_items.items)
+        assert bonus > from_items
+        assert aatrox_with_items.get_base_stat(Stat.ATTACKSPEED_P) == champion.attackspeed
         assert champion.attackspeed + champion.attackspeed_ratio * bonus == pytest.approx(0.916, abs=0.001)
 
     @pytest.mark.parametrize("dmg_sub_type, output", [

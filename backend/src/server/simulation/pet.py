@@ -128,8 +128,8 @@ class PetCharacter(Character):
         per_level = getattr(self.record, f"{stat.value}_per_lvl", 0)
         return getattr(self.record, stat.value, 0) + per_level * (self.level - 1)
 
-    def _get_bonus_attackspeed(self) -> float:
-        return self._get_bonus_stat(Stat.ATTACKSPEED_P)  # no level growth: pets have no champion record
+    def _bonus_growth(self, stat: Stat) -> float:
+        return 0  # pets have no champion record, so no attack speed growth
 
     def _get_attackspeed(self) -> float:
         # Pets have no attack speed ratio: bonus attack speed scales the base value.

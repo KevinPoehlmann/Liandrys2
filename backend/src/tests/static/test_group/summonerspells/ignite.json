@@ -62,7 +62,7 @@
         "duration": "DotDuration",
         "max_stacks": 1,
         "refresh": true,
-        "interval": "1.056",
+        "interval": "1",
         "tick_on_apply": true,
         "tick_on_end": false,
         "windup_cancel": [],
@@ -76,7 +76,14 @@
             "trigger": "on_interval",
             "filter": null,
             "outcome": null,
-            "conditions": [],
+            "conditions": [
+              {
+                "actor": "bearer",
+                "key": "elapsed",
+                "comparison": "Less than",
+                "value": "DotDuration"
+              }
+            ],
             "actions": [
               {
                 "type_": "Damage",

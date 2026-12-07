@@ -56,8 +56,8 @@
       {
         "name": "pyromania_start",
         "default": 4,
-        "min": 0,
-        "max": 4,
+        "min": "0",
+        "max": "4",
         "description": "Pyromania stacks at the start of the combo (4 = Energized)"
       }
     ],

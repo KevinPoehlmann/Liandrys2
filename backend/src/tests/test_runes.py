@@ -294,11 +294,11 @@ class TestElectrocute():
         assert len(strikes(sim)) == 1
 
 
-    @pytest.mark.parametrize("interval, strikes_", [("1.056", 1), ("0 * level", 0)])
+    @pytest.mark.parametrize("interval, strikes_", [("1", 1), ("0 * level", 0)])
     def test_only_a_ticking_buff_is_a_dot(self, load_champion, interval, strikes_):
         # Two Broken Wings hits and Ignite: a DoT is the third stack. An interval formula that evaluates to 0 never ticks.
         with open("src/tests/static/test_group/summonerspells/ignite.json", encoding="utf-8") as f:
-            ignite = Summonerspell.parse_raw(f.read().replace('"interval": "1.056"', f'"interval": "{interval}"'))
+            ignite = Summonerspell.parse_raw(f.read().replace('"interval": "1"', f'"interval": "{interval}"'))
         riven = Character(load_champion("riven"), 6, Rank(q=3, w=1, e=0, r=0), [], runes=[load_rune("electrocute")],
                           summonerspells=[ignite])
         sim = Simulation(riven, character(load_champion, "darius"))

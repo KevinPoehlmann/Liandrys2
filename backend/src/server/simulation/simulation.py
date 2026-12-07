@@ -684,7 +684,9 @@ class Simulation():
         processed = ProcessedShieldProperties(
             value=evaluate_formula(props.amount, context),
             duration=to_ticks(evaluate_formula(props.duration, context)),
-            dmg_sub_type=props.dmg_sub_type
+            dmg_sub_type=props.dmg_sub_type,
+            stack=props.stack,
+            cap=evaluate_formula(props.max, context) if props.max is not None else math.inf
         )
         return QueueComponent(source=event.slot, actor=event.owner, target=target, type_=EffectType.SHIELD, props=processed, origin=self._origin(event))
 
@@ -938,7 +940,9 @@ class Simulation():
         for expire in [entry for entry in endings if isinstance(entry, PetExpire)]:
             self._expire_pet(expire.pet, q_tick)
         for end in [entry for entry in endings if isinstance(entry, BuffEnd)]:
-            self.actors[end.bearer].expire_buff(end.buff, end.end)
+            next_end = self.actors[end.bearer].expire_buff(end.buff, end.end)
+            if next_end is not None:
+                self.queue.setdefault(next_end, []).append(BuffEnd(bearer=end.bearer, buff=end.buff, end=next_end))
             self._rescale_slowed_buffs(end.bearer, q_tick)
 
 

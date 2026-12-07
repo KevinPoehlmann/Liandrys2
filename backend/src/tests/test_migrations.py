@@ -52,6 +52,21 @@ async def test_missiles_come_from_the_raw_data(monkeypatch):
     assert changes["missiles"]["VeigarR"]["max_speed"] == 4000
 
 
+async def test_input_bounds_become_formulas_wherever_inputs_are():
+    document = {
+        "_id": ObjectId(), "name": "Jinx",
+        "passive": {"inputs": [{"name": "a", "min": 0.5, "max": 5.0}]},
+        "e": {"inputs": [{"name": "b", "min": "GrenadeArmTime", "max": None}]},
+        "extra_abilities": [{"pets": [{"passive": {"inputs": [{"name": "c", "min": 0, "max": 1234567.5}]}}]}],
+    }
+
+    changes = await MIGRATIONS["champion"][3].per_document(document)
+
+    assert set(changes) == {"passive", "extra_abilities"}
+    assert changes["passive"]["inputs"][0] | {"name": "a"} == {"name": "a", "min": "0.5", "max": "5"}
+    assert changes["extra_abilities"][0]["pets"][0]["passive"]["inputs"][0]["max"] == "1234567.5"
+
+
 class TestMigrate():
 
     @pytest.fixture(autouse=True)

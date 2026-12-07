@@ -7,6 +7,7 @@ from src.server.models.ability import Ability, ChampionAbility
 from src.server.models.enums import (
     ActionType,
     AdaptiveType,
+    BUFF_UPDATE_TICKS,
     Actor,
     CASTING_RESOURCES,
     CooldownStage,
@@ -188,6 +189,7 @@ class Character():
         self.damage_taken: float = 0
         self.healed: float = 0
         self.damage_shielded: float = 0
+        self._check_scenario(scenario)
 
 
     @property
@@ -279,21 +281,28 @@ class Character():
         return homes
 
     def _scenario(self, given: dict[str, float]) -> dict[str, float]:
-        inputs = {declared.name: declared for declared in self._declared_inputs()}
+        inputs = {declared.name: declared for declared, _ in self._declared_inputs()}
         unknown = set(given) - set(inputs)
         if unknown:
             raise ComboError(f"Unknown scenario inputs for {self.name}: {sorted(unknown)}")
-        for name, value in given.items():
-            self._check_input(inputs[name], value)
         return {name: given.get(name, declared.default) for name, declared in inputs.items()}
 
-    @staticmethod
-    def _check_input(declared: Input, value: float | list[float]) -> None:
+    def _check_scenario(self, given: dict[str, float]) -> None:
+        # After the setup, because a bound is a formula that may read stats and named values.
+        for declared, slot in self._declared_inputs():
+            if declared.name in given:
+                self._check_input(declared, given[declared.name], slot)
+
+    def _check_input(self, declared: Input, value: float | list[float], slot: ActionType) -> None:
         if declared.many != isinstance(value, list):
             raise ComboError(f"Input '{declared.name}' takes {'a list of values' if declared.many else 'one value'}, got {value}")
+        low, high = self._input_bound(declared.min, slot, -math.inf), self._input_bound(declared.max, slot, math.inf)
         for single in value if isinstance(value, list) else [value]:
-            if (declared.min is not None and single < declared.min) or (declared.max is not None and single > declared.max):
-                raise ComboError(f"Input '{declared.name}' must be between {declared.min} and {declared.max}, got {single}")
+            if not low <= single <= high:
+                raise ComboError(f"Input '{declared.name}' must be between {low:g} and {high:g}, got {single}")
+
+    def _input_bound(self, bound: str | None, slot: ActionType, unbounded: float) -> float:
+        return unbounded if bound is None else evaluate_formula(bound, self.formula_context(slot))
 
     def _cast_params(self, ability: Ability, action: Action) -> dict[str, float]:
         declared = {i.name: i for i in ability.inputs if i.per_cast}
@@ -301,11 +310,11 @@ class Character():
         if unknown:
             raise ComboError(f"Unknown parameters for {action.action_type}: {sorted(unknown)}, it takes {sorted(declared)}")
         for name, value in action.params.items():
-            self._check_input(declared[name], value)
+            self._check_input(declared[name], value, action.action_type)
         return dict(action.params)
 
-    def _declared_inputs(self) -> list[Input]:
-        return [declared for container, _ in self._containers() for declared in container.inputs]
+    def _declared_inputs(self) -> list[tuple[Input, ActionType]]:
+        return [(declared, slot) for container, slot in self._containers() for declared in container.inputs]
 
     def _collect_blockable_rules(self) -> set[int]:
         """The ids of the rules a spell shield blocks: the container's flag, unless the rule sets its own.
@@ -478,6 +487,14 @@ class Character():
         # 0 ends the buff after the tick it starts in; a negative duration counts as 0.
         return None if math.isinf(duration) else tick + to_ticks(max(duration, 0))
 
+    @staticmethod
+    def _decay_end(step: float, tick: int) -> int | None:
+        # A stack falls on a buff update and the next step counts from there, so steps last whole updates (Rev'd up:
+        # 2.5 s steps measured 2.64 s). Which update the first loss waits for depends on the game clock; not modelled.
+        if math.isinf(step):
+            return None
+        return tick + math.ceil(to_ticks(max(step, 0)) / BUFF_UPDATE_TICKS) * BUFF_UPDATE_TICKS
+
     def remove_buff(self, name: str, tick: int) -> None:
         instance = self.active_buffs.pop(name, None)
         if instance:
@@ -501,11 +518,27 @@ class Character():
         else:
             self.follow_max_hp()
 
-    def expire_buff(self, name: str, end: int) -> None:
+    def expire_buff(self, name: str, end: int) -> int | None:
+        """Ends the buff, or with `stack_decay` only one of its stacks; then returns the new end to schedule."""
         # A refresh moves `end`, so an end event of an older `end` is outdated and ignored.
         instance = self.active_buffs.get(name)
-        if instance and instance.end == end:
-            self.remove_buff(name, end)
+        if instance is None or instance.end != end:
+            return None
+        if instance.stacks > 1 and instance.definition.stack_decay is not None:
+            return self._decay_stack(instance, end)
+        self.remove_buff(name, end)
+        return None
+
+    def _decay_stack(self, instance: BuffInstance, tick: int) -> int | None:
+        context = instance.source.formula_context(instance.slot, stacks=instance.stacks)
+        step = evaluate_formula(instance.definition.stack_decay, context)
+        instance.stacks -= 1
+        instance.end = self._decay_end(step, tick)
+        instance.rate = 1.0
+        instance.duration = instance.end - tick if instance.end is not None else 0
+        instance.applied = tick
+        self.follow_max_hp()
+        return instance.end
 
 
     def triggered_rules(self, trigger: Trigger, source: ActionType) -> list[tuple[Rule, ActionType, "Character", str | None]]:
@@ -683,6 +716,8 @@ class Character():
 
 
     def get_base_stat(self, stat: Stat) -> float:
+        if stat == Stat.ATTACKSPEED_P:
+            return self.champion.attackspeed  # its growth per level is bonus attack speed
         stat_name = stat.value
         base_value = getattr(self.champion, stat_name, None)
         if base_value is None:
@@ -693,19 +728,29 @@ class Character():
 
     def _get_bonus_stat(self, stat: Stat) -> float:
         values = [item.stats[stat] for item in self.items if stat in item.stats]
+        percents = []
         # A modifier formula evaluates all stats, including the one being modified. The guard stops that recursion.
         if stat not in self.evaluating_stat:
             self.evaluating_stat.add(stat)
             try:
                 values += self._modifier_values(stat)
+                percents = self._modifier_values(stat, mode=StatMode.PERCENT)
             finally:
                 self.evaluating_stat.discard(stat)
+        if percents and stat in MULTIPLICATIVE_STATS | COMPOUNDING_STATS:
+            raise DataError(f"A percent modifier on '{stat.value}' isn't possible, it already stacks by multiplying")
         if stat in MULTIPLICATIVE_STATS:
             # Percent penetration from several sources stacks multiplicatively (Darius E notes).
             return 1 - math.prod(1 - value for value in values)
         if stat in COMPOUNDING_STATS:
             return math.prod(1 + value for value in values) - 1
-        return sum(values) + self._adaptive_share(stat)
+        flat = sum(values) + self._adaptive_share(stat) + self._bonus_growth(stat)
+        # Percent modifiers scale the whole bonus, buffs included, and add up among themselves (Fishbones).
+        return flat * (1 + sum(percents))
+
+    def _bonus_growth(self, stat: Stat) -> float:
+        # Attack speed growth per level counts as bonus attack speed, unlike the growth of other stats.
+        return self.champion.attackspeed_per_lvl * stat_growth(self.level) if stat == Stat.ATTACKSPEED_P else 0
 
     def _adaptive_share(self, stat: Stat) -> float:
         if stat not in (Stat.AD, Stat.AP) or self.choosing_adaptive:
@@ -749,13 +794,16 @@ class Character():
 
     def _adaptive_basis(self, stat: Stat) -> float:
         values = [item.stats[stat] for item in self.items if stat in item.stats]
-        return sum(values) + sum(self._modifier_values(stat, exclude_slots=CHAMPION_SLOTS))
+        flat = sum(values) + sum(self._modifier_values(stat, exclude_slots=CHAMPION_SLOTS))
+        return flat * (1 + sum(self._modifier_values(stat, exclude_slots=CHAMPION_SLOTS, mode=StatMode.PERCENT)))
 
-    def _modifier_values(self, stat: Stat, exclude_slots: set[ActionType] = frozenset()) -> list[float]:
+    def _modifier_values(self, stat: Stat, exclude_slots: set[ActionType] = frozenset(),
+                         mode: StatMode = StatMode.FLAT) -> list[float]:
         return [
             fixed if fixed is not None else self._evaluate_modifier(modifier, context)
             for modifier, context, fixed, slot in self._active_modifiers()
-            if modifier.stat == stat and slot not in exclude_slots and not (modifier.conversion and self.ignoring_conversions)
+            if modifier.stat == stat and modifier.mode == mode and slot not in exclude_slots
+            and not (modifier.conversion and self.ignoring_conversions)
         ]
 
     def _active_modifiers(self) -> Iterator[tuple[StatModifier, FormulaContext | None, float | None, ActionType]]:
@@ -779,8 +827,6 @@ class Character():
                 yield modifier, context, None, instance.slot
 
     def _evaluate_modifier(self, modifier: StatModifier, context: FormulaContext) -> float:
-        if modifier.mode != StatMode.FLAT:
-            raise NotImplementedError(f"Stat modifier mode '{modifier.mode}' is not supported yet")
         if not modifier.conversion:
             return evaluate_formula(modifier.formula, context)
         # A conversion only sees stats without conversions, so two of them can't feed each other (Vladimir's passive).
@@ -793,7 +839,7 @@ class Character():
 
     def get_stat(self, stat: Stat) -> float:
         if stat == Stat.BONUS_ATTACKSPEED_P:
-            return self._get_bonus_attackspeed()
+            return self._get_bonus_stat(Stat.ATTACKSPEED_P)
         if stat == Stat.ATTACKSPEED_P:
             return self._get_attackspeed()
         if stat == Stat.MOVESPEED:
@@ -807,13 +853,8 @@ class Character():
         raw = flat * (1 + self._get_bonus_stat(Stat.MOVESPEED_P)) * self._get_slow_value()
         return soft_cap_movespeed(raw)
 
-    # Attack speed growth per level counts as bonus attack speed, unlike the growth of other stats.
-    def _get_bonus_attackspeed(self) -> float:
-        growth = self.champion.attackspeed_per_lvl * stat_growth(self.level)
-        return growth + self._get_bonus_stat(Stat.ATTACKSPEED_P)
-
     def _get_attackspeed(self) -> float:
-        result = self.champion.attackspeed + self.champion.attackspeed_ratio * self._get_bonus_attackspeed()
+        result = self.champion.attackspeed + self.champion.attackspeed_ratio * self._get_bonus_stat(Stat.ATTACKSPEED_P)
         return clamp_attackspeed(result * self._get_cripple_value())
     
     def get_penetration(self, dmg_sub_type: DamageSubType) -> tuple[float, float]:
@@ -949,11 +990,23 @@ class Character():
         for component in components:
             try:
                 assert isinstance(component.props, ProcessedShieldProperties), "Shield component must have ProcessedShieldProperties"
-                self.shields.append(ShieldInstance(component.props.duration + tick, component.props.value, component.source, component.actor, component.origin))
+                value = component.props.value
+                if component.props.stack:
+                    value += self._take_shield(component.source, component.actor)
+                value = min(value, component.props.cap)
+                self.shields.append(ShieldInstance(component.props.duration + tick, value, component.source, component.actor, component.origin))
             except Exception as error:
                 raise located(error, action_type=component.source, actor=component.actor, origin=component.origin)
         self.shields.sort(key=lambda shield: (shield[0], shield[1]))
     
+
+    def _take_shield(self, source: ActionType, actor: Actor) -> float:
+        """Removes the active shield this slot and actor gave and returns what is left of it, for a stacking shield."""
+        for shield in self.shields:
+            if shield.source == source and shield.actor == actor:
+                self.shields.remove(shield)
+                return shield.value
+        return 0
 
     def _apply_damages(self, components: list[QueueComponent], tick: int) -> tuple[list[QueueComponent], list[EffectResult]]:
         # Invulnerable drops every damage, DoTs already on the bearer too, so nothing triggers from it or vamps.

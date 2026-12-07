@@ -79,7 +79,7 @@
       {
         "name": "veigar_stacks",
         "default": 0,
-        "min": 0,
+        "min": "0",
         "max": null,
         "description": "Phenomenal Evil stacks at the start"
       }

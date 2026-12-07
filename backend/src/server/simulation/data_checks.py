@@ -303,6 +303,8 @@ def _dead_references(container: Container, known_buffs: set[str], many_inputs: s
     for buff in _buffs(container):
         if buff.duration.strip() == "0":
             yield f"{buff.name}: duration 0 ends the buff after the tick it starts in; endless is 'inf'"
+        if buff.stack_decay is not None and buff.max_stacks == 1:
+            yield f"{buff.name}: stack_decay does nothing with max_stacks 1, the only stack ends with the duration"
         for entry in buff.slowed_while:
             if entry.buff not in known_buffs:
                 yield f"{buff.name}: slowed_while buff '{entry.buff}' is defined nowhere here, so it never slows"

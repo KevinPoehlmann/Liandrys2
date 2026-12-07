@@ -111,6 +111,15 @@ def test_buffs_nobody_defines_are_warned():
     assert static_warnings(champion) == ["Q: formulas read buffs nobody here defines (0 then, a typo?): other, typo"]
 
 
+def test_stack_decay_on_a_single_stack_buff_is_warned():
+    champion = riven()
+    buff = champion.r.buffs[0]
+    buff.stack_decay, buff.max_stacks = "1", 1
+
+    assert static_warnings(champion) == [f"R: {buff.name}: stack_decay does nothing with max_stacks 1, "
+                                         "the only stack ends with the duration"]
+
+
 def thornmail() -> Item:
     return load("src/tests/static/test_group/items/thornmail.json")
 

@@ -14,7 +14,7 @@ from src.server.simulation.simulation import Simulation
 # Expected values are calculated by hand from the live wiki (Ignite) and the fixtures.
 # Stat growth at level 6: (6 - 1) * (0.7025 + 0.0175 * (6 - 1)) = 3.95
 GROWTH_LVL_6 = 3.95
-IGNITE_TICKS = [to_ticks(k * 1.056) for k in range(5)]  # 0, 32, 64, 96, 128
+IGNITE_TICKS = [to_ticks(k * 1.0) for k in range(5)]  # 0, 31, 61, 91, 122; none on the end at 5 s
 GRIEVOUS_WOUNDS = 0.4
 GRIEVOUS_END = to_ticks(5)
 VLADIMIR_HP_PER_REGEN = (7 + 0.6 * GROWTH_LVL_6) / 10

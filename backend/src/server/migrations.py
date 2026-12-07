@@ -62,6 +62,34 @@ def _not_entered(document: dict) -> list[str]:
     return [slot for slot in SLOTS if not document[slot].get("stages") and not document[slot].get("validated")]
 
 
+async def _input_bounds_as_formulas(document: dict) -> dict:
+    return {key: value for key, value in document.items() if key != "_id" and _bounds_to_formulas(value)}
+
+
+def _bounds_to_formulas(value) -> bool:
+    """Turns every input's numeric `min`/`max` below `value` into a formula string in place; True if any changed."""
+    changed = False
+    if isinstance(value, dict):
+        for declared in value.get("inputs") or []:
+            for bound in ("min", "max"):
+                if isinstance(declared.get(bound), (int, float)):
+                    declared[bound] = _formula_of(declared[bound])
+                    changed = True
+        for inner in value.values():
+            changed = _bounds_to_formulas(inner) or changed
+    elif isinstance(value, list):
+        for inner in value:
+            changed = _bounds_to_formulas(inner) or changed
+    return changed
+
+
+def _formula_of(number: float) -> str:
+    return str(int(number)) if float(number).is_integer() else repr(float(number))
+
+
+INPUT_BOUNDS = Migration("`Input.min`/`max` as formulas (decisions \"Buffs, stats and formulas\")",
+                         per_document=_input_bounds_as_formulas)
+
 MIGRATIONS: dict[str, list[Migration]] = {
     "patch": [
         Migration("Drop the unused `cached_documents`", update={"$unset": {"cached_documents": ""}}),
@@ -72,10 +100,11 @@ MIGRATIONS: dict[str, list[Migration]] = {
         Migration("`missiles` from the raw data (decisions \"Missiles\")", per_document=_champion_missiles),
         Migration("`cast_time` defaults from the InstantCast flag (decisions \"CDragon timing fields\")",
                   per_document=_champion_cast_times),
+        INPUT_BOUNDS,
     ],
-    "item": [],
-    "rune": [],
-    "summonerspell": [],
+    "item": [INPUT_BOUNDS],
+    "rune": [INPUT_BOUNDS],
+    "summonerspell": [INPUT_BOUNDS],
 }
 
 

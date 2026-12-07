@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass
 from typing import cast
 
@@ -32,6 +33,8 @@ class ProcessedShieldProperties(EffectProperties):
     value: float
     duration: int | float  # ticks, math.inf = endless
     dmg_sub_type: DamageSubType = cast(DamageSubType, DamageSubType.TRUE)
+    stack: bool = False
+    cap: float = math.inf
 
 
 class ProcessedStatusProperties(EffectProperties):

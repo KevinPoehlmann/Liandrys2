@@ -97,6 +97,9 @@ class ShieldProps(StrictModel):
     amount: Formula
     duration: Formula
     dmg_sub_type: DamageSubType = DamageSubType.TRUE
+    # Adds onto the target's active shield from the same slot and actor, with the new duration (Lux W's return).
+    stack: bool = False
+    max: Formula | None = None  # caps the shield, a stacked one in total (Severum's overheal)
 
 class StatusProps(StrictModel):
     target: Target
@@ -283,6 +286,8 @@ class Buff(StrictModel):
     duration: Formula = "inf"  # seconds; "inf" = until removed, like every duration
     max_stacks: int = Field(1, ge=0)  # 0 = unlimited (Veigar's Phenomenal Evil)
     refresh: bool = True
+    # Seconds per further stack once the duration ends (whole buff updates); one stack falls off at a time (Rev'd up).
+    stack_decay: Formula | None = None
     interval: Formula = "0"
     tick_on_apply: bool = False
     tick_on_end: bool = False
@@ -313,8 +318,8 @@ class Input(StrictModel):
     """A value the user chooses for the scenario, e.g. Annie's Pyromania stacks at the start."""
     name: str
     default: float | list[float] = 0
-    min: float | None = None
-    max: float | None = None
+    min: Formula | None = None  # evaluated like the container's formulas, so a bound can be a named value
+    max: Formula | None = None
     description: str = ""
     per_cast: bool = False  # chosen per cast in Action.params (Riven Q cancel, Tides of Blood charge); the default otherwise
     many: bool = False  # a list of values, used by Rule.for_each (traps placed before the fight)
