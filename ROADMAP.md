@@ -39,10 +39,8 @@ Order: the format gaps one group per chat; the gaps the drafts need often go bef
     - a `TriggerFilter` can't name an extra ability by its key or leave one slot out: extra abilities sit on positional `x1`…`x9`, and on `on_get_hit` the filter resolves homes with the bearer's extra abilities, not the attacker's (Calibrum marks: every attack but Onslaught's; today `stacks_onslaught == 0`, practically exact)
     - `on_takedown` waits for 2v2 (docs/ability-system.md, "Deferred"): Lux R's refund, Ahri's passive and R extension, Jinx' passive, Dark Harvest's cooldown reset, Darius R's reset
   - Attacks:
-    - re-check with the new attack timer (decisions "Attacks"): Lich Bane's `SheenASBuff` (the trade-off in its `assumptions` is gone), Sylas' Unshackled, Tibbers' enrage (each attack's timer now runs at the next stack's speed)
     - a buff that replaces the basic attack's damage, damage type and crit multiplier (Sylas' Petricite Burst; today the empowered attack is a normal physical one)
-    - Aphelios R and Onslaught: set the new `AttackProps.on_attack: false` in their data (built, data not updated yet); no off-hand attacks (an ability attacking with another weapon's effects and missile; today Aphelios copies only marks, slows and chakrams)
-    - Aphelios' Sentry: set the new `PetAttack.can_crit` and `first_attack_delay` in its data (built, data not updated yet; x5's `assumptions`)
+    - no off-hand attacks (an ability attacking with another weapon's effects and missile; today Aphelios copies only marks, slows and chakrams)
   - Casts, stages and locks:
     - `counts_as_cast` per stage (Lux E's recast, league-mechanics "Triggers"; today the whole ability counts)
     - a recast window counted from the first cast (Ahri R's 15 s; today each stage's window counts from the previous cast)
