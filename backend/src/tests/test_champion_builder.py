@@ -137,6 +137,15 @@ def cougar_reading_takedown() -> RawChampion:
     return raw
 
 
+def aphelios_like_nidalee() -> RawChampion:
+    """Nidalee whose Pounce has no name and shows another spell's tooltip, like Aphelios' Severum Q (16.23)."""
+    raw = raw_champion("Nidalee")
+    pounce = next(record for record in raw.cdragon.values()
+                  if isinstance(record, dict) and record.get("mScriptName") == "Pounce")
+    pounce["mSpell"]["mClientData"] = {"mUseTooltipFromAnotherSpell": "Characters/Nidalee/Spells/Swipe"}
+    return raw
+
+
 class TestExtraSpells():
 
     def test_an_extra_ability_takes_the_spell_it_names(self, load_champion):
@@ -183,6 +192,35 @@ class TestExtraSpells():
 
         assert [(choice.spell, choice.icon) for choice in choices] == [
             ("Pounce", "nidalee_w2"), ("Swipe", "nidalee_e2"), ("Takedown", "nidalee_q2")]
+
+
+    def test_a_spell_without_a_name_is_a_choice_if_it_borrows_a_tooltip(self):
+        choices = spell_choices(aphelios_like_nidalee())
+
+        assert [(choice.spell, choice.name) for choice in choices] == [
+            ("Swipe", "Swipe / Primal Surge"), ("Takedown", "Takedown / Javelin Toss"), ("Pounce", "")]
+
+
+    def test_a_text_the_game_picks_at_runtime_counts_as_none(self, load_champion):
+        raw = raw_champion("Nidalee")
+        raw.strings |= {"Spell_Pounce_Name": "{{ Spell_ApheliosQ_Name_@f7@ }}",
+                        "Spell_Pounce_Tooltip": " {{ Spell_ApheliosQ_Tooltip_@f3@ }}"}
+
+        pounce = extra_spells(raw, nidalee_extras(load_champion, None, "Pounce"))["x2"]
+
+        assert (pounce.name, pounce.tooltip) == ("", "")
+        assert ("Pounce", "") in [(choice.spell, choice.name) for choice in spell_choices(raw)]
+
+
+    def test_an_extra_ability_without_a_spell_name_finds_the_wiki_by_its_own(self, load_champion):
+        # Aphelios' "Severum" finds the weapon's page, and its Q's page names that one as the page it follows.
+        raw = aphelios_like_nidalee().copy(update={"wiki": wiki_pages(
+            ("Nidalee/Severum", "|skill = A"), ("Nidalee/Onslaught", "|skill = Q\n|pre-blurb = Nidalee/Severum"))})
+        extras = nidalee_extras(load_champion, None, "Pounce")
+        extras[1].name = "Severum"
+
+        assert titles(spell_sources(raw, extras)[extras[1].key]) == ["Severum", "Onslaught"]
+        assert extra_spells(raw, extras)["x2"].wiki.title == "Template:Data Nidalee/Severum"
 
 
     def test_a_value_of_an_extra_abilitys_spell_refers_to_its_slot(self, load_champion):

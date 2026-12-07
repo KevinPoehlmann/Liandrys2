@@ -28,6 +28,9 @@ WIKI_SLOTS = {"Q": "q", "W": "w", "E": "e", "R": "r", "I": "passive"}  # the wik
 REDIRECT = re.compile(r"#REDIRECT\s*\[\[(.+?)\]\]", re.I)
 DATA_TEMPLATE = "Template:Data "
 NAME_PARTS = re.compile(r"\s+[/|]\s+")  # "Abscond / Abduct", Yunara's "Arc of Judgment | Arc of Ruin"
+# A text that only points to another one picked in game: Aphelios' Calibrum Q is "{{ Spell_ApheliosQ_Name_@f7@ }}",
+# where @f7@ stands for his two current weapons.
+RUNTIME_TEXT = re.compile(r"\s*\{\{[^{}]*@f\d+@[^{}]*\}\}\s*")
 # A number, "{{fd|0.25}}" or "none"; with several the first is the first cast's: "{{dv|{{tt|{{fd|0.25}}|Initial cast}}|…".
 WIKI_CAST_TIME = re.compile(r"^(?:\{\{(?:dv|tt)\|)*(?:\{\{fd\|)?(?:(\d*\.?\d+)|none|false)\b", re.I)
 SKIN_VARIANT = re.compile(r"_skin\d+\.\w+$")  # apheliosp_skin01.dds, not Wukong's monkeykingstoneskin.dds
@@ -175,9 +178,15 @@ def extra_spells(raw: RawChampion, extras: Sequence[ExtraAbility]) -> dict[str, 
     """The spells the extra abilities name; one Riot renamed or removed is missing."""
     strings = _lower_keys(raw.strings)
     slots = _slots_by_spell(raw.cdragon, extras)
-    return {slot: loaded_spell(record, extra.maxrank, strings, _wiki_by_name(raw.wiki, spell_name(record, strings)),
+    return {slot: loaded_spell(record, extra.maxrank, strings, _wiki_by_name(raw.wiki, _extra_name(extra, record, strings)),
                                slots)
             for slot, (extra, record) in _extra_records(raw.cdragon, extras).items()}
+
+
+def _extra_name(extra: ExtraAbility, record: dict, strings: dict[str, str]) -> str:
+    """The name the wiki knows an extra ability by: its spell's, or the hand-picked one for a spell without (Aphelios'
+    weapon Qs: "Severum" finds the weapon's page, which "Onslaught" follows)."""
+    return spell_name(record, strings) or extra.name
 
 
 def spell_sources(raw: RawChampion, extras: Sequence[ExtraAbility] = ()) -> dict[str, RawSource]:
@@ -186,13 +195,15 @@ def spell_sources(raw: RawChampion, extras: Sequence[ExtraAbility] = ()) -> dict
     followed by those of its recasts and upgrades."""
     strings = _lower_keys(raw.strings)
     by_slot = _wiki_by_slot(raw.wiki)
-    own = {slot: (record, by_slot.get(slot)) for slot, record in _spell_records(raw.cdragon).items()}
-    own |= {extra.key: (record, _wiki_by_name(raw.wiki, spell_name(record, strings)))
-            for extra, record in _extra_records(raw.cdragon, extras).values()}
-    taken = {template.title for _, template in own.values() if template}
-    return {key: RawSource(record=record, wiki=[template, *_followers(raw.wiki, template, spell_name(record, strings), taken)]
+    own = {slot: (record, spell_name(record, strings), by_slot.get(slot))
+           for slot, record in _spell_records(raw.cdragon).items()}
+    for extra, record in _extra_records(raw.cdragon, extras).values():
+        name = _extra_name(extra, record, strings)
+        own[extra.key] = (record, name, _wiki_by_name(raw.wiki, name))
+    taken = {template.title for _, _, template in own.values() if template}
+    return {key: RawSource(record=record, wiki=[template, *_followers(raw.wiki, template, name, taken)]
                            if template else [])
-            for key, (record, template) in own.items()}
+            for key, (record, name, template) in own.items()}
 
 
 def spell_icons(raw: RawChampion) -> dict[str, str]:
@@ -230,16 +241,22 @@ def _slots_by_spell(cdragon: dict, extras: Sequence[ExtraAbility]) -> dict[str, 
 
 
 def spell_choices(raw: RawChampion) -> list[SpellChoice]:
-    """The champion's named spells that an extra ability can take its data from: not the slots' own, and only those
-    with a display name (attacks, blockers and helper spells have none)."""
+    """The champion's spells that an extra ability can take its data from: not the slots' own, and only those with a
+    tooltip, their own or a borrowed one (Aphelios' weapon Qs show Calibrum's). Attacks, missiles, buffs and helper
+    spells have none. Named ones first; Calibrum's name is picked at runtime, so it counts as none."""
     strings = _lower_keys(raw.strings)
     taken = {record["mScriptName"] for record in _spell_records(raw.cdragon).values()}
     icons = set(own_icons(raw))
-    choices = [SpellChoice(spell=record["mScriptName"], name=name, icon=_own_icon(record, icons))
-               for record in raw.cdragon.values()
+    records = [record for record in raw.cdragon.values()
                if isinstance(record, dict) and record.get("mSpell") and record.get("mScriptName")
-               and record["mScriptName"] not in taken and (name := spell_name(record, strings))]
-    return sorted(choices, key=lambda choice: choice.name)
+               and record["mScriptName"] not in taken]
+    choices = [SpellChoice(spell=record["mScriptName"], name=spell_name(record, strings), icon=_own_icon(record, icons))
+               for record in records if loc_keys(record).get("keyName") or _borrows_tooltip(record)]
+    return sorted(choices, key=lambda choice: (not choice.name, choice.name or choice.spell))
+
+
+def _borrows_tooltip(record: dict) -> bool:
+    return bool(record["mSpell"].get("mClientData", {}).get("mUseTooltipFromAnotherSpell"))
 
 
 def _own_icon(record: dict, icons: set[str]) -> str | None:
@@ -258,7 +275,7 @@ def loaded_spell(record: dict, max_rank: int, strings: dict[str, str], wiki: Wik
     return LoadedSpell(
         script_name=record["mScriptName"],
         name=spell_name(record, strings),
-        tooltip=strings.get(keys.get("keyTooltip", "").lower(), ""),
+        tooltip=_known_text(strings.get(keys.get("keyTooltip", "").lower(), "")),
         values=spell_values(record["mSpell"], max_rank, spell_slots),
         wiki=wiki,
         dash_hint=dash_hint(record["mSpell"], wiki),
@@ -268,7 +285,11 @@ def loaded_spell(record: dict, max_rank: int, strings: dict[str, str], wiki: Wik
 
 def spell_name(record: dict, strings: dict[str, str]) -> str:
     """`strings` with lower-case keys."""
-    return strings.get(loc_keys(record).get("keyName", "").lower(), "")
+    return _known_text(strings.get(loc_keys(record).get("keyName", "").lower(), ""))
+
+
+def _known_text(text: str) -> str:
+    return "" if RUNTIME_TEXT.fullmatch(text) else text
 
 
 def _lower_keys(strings: dict[str, str]) -> dict[str, str]:

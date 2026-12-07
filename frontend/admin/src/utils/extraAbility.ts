@@ -3,10 +3,12 @@
 import { isObject } from './schema'
 import type { Json, JsonObject } from './schema'
 
-// What `GET /admin/champion/{id}/spells` returns (models/raw_source.py).
+// What `GET /admin/champion/{id}/spells` returns (models/raw_source.py). `name` is '' for a spell without a display
+// name (Aphelios' weapon Qs).
 export interface SpellChoice { spell: string, name: string, icon: string | null }
 
-export interface ExtraChoice { key: string, rankFrom: string, maxrank: number, choice: SpellChoice | null }
+// `name` is the editor's, for an extra ability whose spell has none: the loader finds the wiki page by it.
+export interface ExtraChoice { key: string, name: string, rankFrom: string, maxrank: number, choice: SpellChoice | null }
 
 export const RANK_SLOTS = ['q', 'w', 'e', 'r']
 // The raw data is keyed by slot and by extra key, so a key can't be a slot's name.
@@ -27,6 +29,9 @@ export function keyProblem(champion: JsonObject, key: string): string | null {
   return null
 }
 
+export const choiceLabel = (choice: SpellChoice): string =>
+  choice.name ? `${choice.name} (${choice.spell})` : `${choice.spell} (no name)`
+
 export const unusedChoices = (choices: SpellChoice[], champion: JsonObject): SpellChoice[] =>
   choices.filter(choice => !extrasOf(champion).some(extra => extra.spell === choice.spell))
 
@@ -41,7 +46,7 @@ export function newExtraAbility(blank: JsonObject, champion: JsonObject, extra: 
   // A spell brings `cooldownTime` and `mana` like Q/W/E/R, so the loader's first structure fits (initial_structure).
   const structure: JsonObject = extra.choice ? { cost: 'mana', cooldown: 'cooldownTime' } : {}
   return {
-    ...blank, ...structure, name: extra.choice?.name ?? extra.key, key: extra.key, rank_from: extra.rankFrom,
+    ...blank, ...structure, name: extra.choice?.name || extra.name || extra.key, key: extra.key, rank_from: extra.rankFrom,
     maxrank: extra.maxrank, icon, spell: extra.choice?.spell ?? null, image: image ?? null,
   }
 }

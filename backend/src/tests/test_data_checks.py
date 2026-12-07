@@ -227,6 +227,21 @@ def test_the_cooldown_check_follows_the_passive():
     assert [warning.split(":")[0] for warning in static_warnings(champion)] == ["W"]
 
 
+def test_a_cooldown_that_divides_the_haste_back_out_is_not_warned():
+    champion = riven()
+    champion.w.cooldown = "HastedCD / cooldown_multiplier"
+    champion.w.values = champion.w.values | {"HastedCD": "by_rank(10, 9, 8, 7, 6) * cooldown_multiplier"}
+
+    assert static_warnings(champion) == []
+
+
+def test_a_cooldown_the_check_cannot_evaluate_stays_warned():
+    champion = riven()
+    champion.w.cooldown = "Missing * cooldown_multiplier / cooldown_multiplier"
+
+    assert [warning.split(":")[0] for warning in static_warnings(champion)] == ["W"]
+
+
 def test_a_missile_the_champion_lacks_is_warned(load_champion):
     veigar = load_champion("veigar")
     veigar.missiles = {"VeigarR": Missile(movement="FixedSpeedMovement", speed=500)}

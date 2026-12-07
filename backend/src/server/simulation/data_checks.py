@@ -1,7 +1,8 @@
 """The admin PUT's data checks: every entered container runs once in a mini simulation, plus static warnings."""
+import math
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable, Iterator
 
 from pydantic import BaseModel
@@ -20,7 +21,8 @@ from src.server.models.rune import NewRune
 from src.server.models.summonerspell import NewSummonerspell
 from src.server.simulation.character import EXTRA_SLOTS, ITEM_SLOTS, SUMMONER_SLOTS, Character
 from src.server.simulation.exceptions import located
-from src.server.simulation.formula import BUFF_PREFIXES, COOLDOWN_MULTIPLIER, MAX_LEVEL, OWNER_PREFIX, TARGET_PREFIX
+from src.server.simulation.formula import (BUFF_PREFIXES, COOLDOWN_MULTIPLIER, MAX_LEVEL, OWNER_PREFIX, TARGET_PREFIX,
+                                          evaluate_formula)
 from src.server.simulation.simulation import Simulation
 
 
@@ -99,19 +101,35 @@ def _runs(document: BaseModel) -> Iterator[tuple[str, list[Run]]]:
         yield from _champion_runs(document)
     elif isinstance(document, NewItem):
         active = [(document.active, ITEM_SLOTS[0])] if document.active else []
-        yield from _equipment_runs(document.name, active, document.containers,
-                                   lambda: _dummy_character(items=[document]))
+        yield from _equipment_runs(document.name, active, document.containers, lambda: _carrier(document))
     elif isinstance(document, NewRune):
-        yield from _equipment_runs(document.name, [], document.containers, lambda: _dummy_character(runes=[document]))
+        yield from _equipment_runs(document.name, [], document.containers, lambda: _carrier(document))
     elif isinstance(document, NewSummonerspell):
         yield from _equipment_runs(document.name, [(document.ability, SUMMONER_SLOTS[0])], [],
-                                   lambda: _dummy_character(summonerspells=[document]))
+                                   lambda: _carrier(document))
     else:
         raise TypeError(f"No data checks for {type(document).__name__}")
 
 
+def _carrier(document: BaseModel) -> Character:
+    """The character that holds the document: the champion itself at max ranks, or the dummy with the equipment."""
+    if isinstance(document, NewChampion):
+        return Character(document, MAX_LEVEL, _max_ranks(document), [], require_validated=False)
+    if isinstance(document, NewItem):
+        return _dummy_character(items=[document])
+    if isinstance(document, NewRune):
+        return _dummy_character(runes=[document])
+    if isinstance(document, NewSummonerspell):
+        return _dummy_character(summonerspells=[document])
+    raise TypeError(f"No data checks for {type(document).__name__}")
+
+
+def _max_ranks(champion: NewChampion) -> Rank:
+    return Rank(q=champion.q.maxrank, w=champion.w.maxrank, e=champion.e.maxrank, r=champion.r.maxrank)
+
+
 def _champion_runs(champion: NewChampion) -> Iterator[tuple[str, list[Run]]]:
-    max_ranks = Rank(q=champion.q.maxrank, w=champion.w.maxrank, e=champion.e.maxrank, r=champion.r.maxrank)
+    max_ranks = _max_ranks(champion)
 
     def caster(ranks: Rank) -> Callable[[], Character]:
         return lambda: Character(champion, MAX_LEVEL, ranks, [], require_validated=False)
@@ -205,15 +223,17 @@ def _dummy_champion() -> NewChampion:
 def static_warnings(document: BaseModel) -> list[str]:
     containers = list(_labeled_containers(document))
     slot_values = _slot_values(document)
-    known_buffs = {buff.name for _, container, _ in containers for buff in _buffs(container)}
-    many_inputs = {declared.name for _, container, _ in containers for declared in container_inputs(container) if declared.many}
+    known_buffs = {buff.name for _, container, _, _ in containers for buff in _buffs(container)}
+    many_inputs = {declared.name for _, container, _, _ in containers for declared in container_inputs(container)
+                   if declared.many}
     warnings = []
-    for label, container, values in containers:
+    for label, container, values, action_slot in containers:
         def names_read(formula: str) -> Iterator[tuple[str, str]]:
             return _names_read(formula, "", values, slot_values, set())
 
-        if isinstance(container, Ability) and any(not slot and name == COOLDOWN_MULTIPLIER
-                                                  for slot, name in names_read(container.cooldown)):
+        if (isinstance(container, Ability) and action_slot is not None
+                and any(not slot and name == COOLDOWN_MULTIPLIER for slot, name in names_read(container.cooldown))
+                and _haste_applied_twice(document, container, action_slot)):
             warnings.append(f"{label}: the cooldown uses {COOLDOWN_MULTIPLIER} (directly or through a named value), "
                             "but the simulation applies ability haste to the cooldown again")
         hand_made = container.dict(include=container.HAND_MADE - NOT_FORMULAS)
@@ -223,6 +243,32 @@ def static_warnings(document: BaseModel) -> list[str]:
         warnings += [f"{label}: {problem}" for problem in _dead_references(container, known_buffs, many_inputs)]
         warnings += [f"{label}: {problem}" for problem in _missile_problems(container, document)]
     return warnings + _pets_without_record(document)
+
+
+class _FixedHaste:
+    """The character with its haste factor (`cooldown_multiplier`) fixed to a chosen value."""
+
+    def __init__(self, character: Character, multiplier: float) -> None:
+        self._character = character
+        self._multiplier = multiplier
+
+    def __getattr__(self, name: str):
+        return getattr(self._character, name)
+
+    def get_cooldown_multiplier(self, slot: ActionType) -> float:
+        return self._multiplier
+
+
+def _haste_applied_twice(document: BaseModel, ability: Ability, slot: ActionType) -> bool:
+    """Whether the cooldown changes with the haste factor that the Character multiplies onto it. Reading it is fine
+    if it cancels out: Aphelios' `GravitumQCD / cooldown_multiplier` divides Riot's haste back out of the value."""
+    try:
+        context = _carrier(document).formula_context(slot)
+        first, second = (evaluate_formula(ability.cooldown, replace(context, source=_FixedHaste(context.source, haste)))
+                         for haste in (1.0, 0.5))
+    except Exception:
+        return True  # can't tell, so the name read stays suspicious; the dry run reports the broken formula
+    return not math.isclose(first, second)
 
 
 def _missile_problems(container: Container, document: BaseModel) -> list[str]:
@@ -244,21 +290,25 @@ def _pets_without_record(document: BaseModel) -> list[str]:
             for pet in container.pets if pet.character and pet.character not in document.pet_records]
 
 
-def _labeled_containers(document: BaseModel) -> Iterator[tuple[str, Container, dict[str, str]]]:
+def _labeled_containers(document: BaseModel) -> Iterator[tuple[str, Container, dict[str, str], ActionType | None]]:
+    """Label, container, the named values it reads, and the slot it is cast from (None if it can't be cast)."""
     if isinstance(document, NewChampion):
-        yield "passive", document.passive, document.passive.values
-        for slot in ("q", "w", "e", "r"):
-            ability = getattr(document, slot)
-            yield slot.upper(), ability, ability.values
-        for extra in document.extra_abilities:
-            yield extra.key, extra, extra.values
+        yield "passive", document.passive, document.passive.values, None
+        for slot in (ActionType.Q, ActionType.W, ActionType.E, ActionType.R):
+            ability = getattr(document, slot.value)
+            yield slot.value.upper(), ability, ability.values, slot
+        for slot, extra in zip(EXTRA_SLOTS, document.extra_abilities):
+            yield extra.key, extra, extra.values, slot
     elif isinstance(document, NewItem):
         # An item's active and passives share the item's values.
         for container in document.containers:
-            yield f"{document.name} {container.name}", container, document.values | container.values
+            slot = ITEM_SLOTS[0] if container is document.active else None
+            yield f"{document.name} {container.name}", container, document.values | container.values, slot
+    elif isinstance(document, NewSummonerspell):
+        yield document.name, document.ability, document.ability.values, SUMMONER_SLOTS[0]
     else:
         for container in document.containers:
-            yield document.name, container, container.values
+            yield document.name, container, container.values, None
 
 
 def _slot_values(document: BaseModel) -> dict[str, dict[str, str]]:

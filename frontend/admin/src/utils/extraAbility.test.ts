@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { keyProblem, newExtraAbility, suggestedKey, unusedChoices, withoutExtra } from './extraAbility'
+import { choiceLabel, keyProblem, newExtraAbility, suggestedKey, unusedChoices, withoutExtra } from './extraAbility'
 import type { JsonObject } from './schema'
 
 const q2 = { full: 'nidalee_q2.png', group: 'spell' }
@@ -34,14 +34,21 @@ describe('extra abilities', () => {
 
   it('builds a new extra ability from a spell', () => {
     const takedownChoice = { spell: 'Takedown', name: 'Takedown / Javelin Toss', icon: 'nidalee_q2' }
-    const extra = newExtraAbility(blank, champion, { key: 'new', rankFrom: 'r', maxrank: 4, choice: takedownChoice })
+    const extra = newExtraAbility(blank, champion, { key: 'new', name: '', rankFrom: 'r', maxrank: 4, choice: takedownChoice })
     expect(extra).toMatchObject({ name: 'Takedown / Javelin Toss', key: 'new', rank_from: 'r', maxrank: 4,
       icon: 'nidalee_q2', spell: 'Takedown', image: q2, cost: 'mana', cooldown: 'cooldownTime', rules: [] })
   })
 
   it('falls back to the rank slot’s image and the key as name without a spell', () => {
-    const extra = newExtraAbility(blank, champion, { key: 'hijack', rankFrom: 'r', maxrank: 3, choice: null })
+    const extra = newExtraAbility(blank, champion, { key: 'hijack', name: '', rankFrom: 'r', maxrank: 3, choice: null })
     expect(extra).toMatchObject({ name: 'hijack', spell: null, icon: null, image: rImage, cost: '0' })
+  })
+
+  it('takes the typed name for a spell without one', () => {
+    const severum = { spell: 'ApheliosSeverumQ', name: '', icon: null }
+    const extra = newExtraAbility(blank, champion, { key: 'severum', name: 'Severum', rankFrom: 'q', maxrank: 1, choice: severum })
+    expect(extra).toMatchObject({ name: 'Severum', spell: 'ApheliosSeverumQ' })
+    expect(choiceLabel(severum)).toBe('ApheliosSeverumQ (no name)')
   })
 
   it('removes an extra ability by its key', () => {

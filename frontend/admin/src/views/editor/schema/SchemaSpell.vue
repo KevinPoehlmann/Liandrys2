@@ -6,7 +6,7 @@
       {{ modelValue === '' ? '— pick a spell —' : `${modelValue} (not in this patch's data)` }}
     </option>
     <option v-for="choice in editor.spells.value" :key="choice.spell" :value="choice.spell">
-      {{ choice.name }} ({{ choice.spell }})
+      {{ choiceLabel(choice) }}
     </option>
   </select>
 </template>
@@ -14,6 +14,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { choiceLabel } from '@/utils/extraAbility'
 import { useEditor } from './context'
 
 // The champion's CDragon spell whose name, tooltip and values the loader keeps current; they arrive with the save.

@@ -20,5 +20,5 @@ class RawSource(BaseModel):
 class SpellChoice(BaseModel):
     """A CDragon spell of the champion that a new extra ability can take its data from."""
     spell: str  # ExtraAbility.spell
-    name: str
+    name: str  # "" for a spell without a display name (Aphelios' weapon Qs)
     icon: str | None  # a key of Champion.icons, the suggestion for ExtraAbility.icon
