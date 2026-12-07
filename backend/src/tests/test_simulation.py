@@ -7,6 +7,7 @@ from src.server.models.request import Action, Rank
 from src.server.models.rule import Buff, Condition, Input, Rule
 from src.server.simulation.character import Character
 from src.server.simulation.events import RuleEvent
+from src.server.simulation.exceptions import ComboError
 from src.server.simulation.simulation import Simulation
 from src.tests.helpers import regenerated_health
 
@@ -127,6 +128,37 @@ class TestAttackTriggers():
         sim.do_combo([])
 
         assert [value for _, value in true_hits(sim)] == [3]
+
+
+def vayne_with_q_condition(load_champion) -> Character:
+    """Vayne's attacks mark the target on hit; Q may only start against a marked target (Gravitum Q's slow)."""
+    champion = load_champion("vayne")
+    champion.passive.buffs.append(Buff(name="marked"))
+    champion.passive.rules.append(Rule.parse_obj({"trigger": "on_hit", "actions": [
+        {"type_": "ApplyBuff", "props": {"buff": "marked", "target": "target"}}, true_damage("1")]}))
+    stage = champion.q.stages[0]
+    stage.conditions = [Condition(actor=Target.TARGET, key="stacks_marked", comparison=Comparison.GE, value="1")]
+    stage.rules.append(Rule.parse_obj({"actions": [true_damage("2")]}))
+    return Character(champion, 6, Rank(q=1, w=1, e=1, r=1), [])
+
+
+class TestStageConditions():
+
+    def test_the_cast_waits_until_the_condition_holds(self, load_champion):
+        sim = Simulation(vayne_with_q_condition(load_champion), Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+
+        # Q comes right after the windup, but waits until the attack's missile has landed and marked the target.
+        sim.do_combo([Action(actor=Actor.BLUE, target=Actor.RED, action_type=action) for action in (ActionType.BA, ActionType.Q)])
+
+        (hit, _), (q_cast, _) = true_hits(sim)
+        assert q_cast == hit
+
+
+    def test_a_condition_that_never_holds_is_a_combo_error(self, load_champion):
+        sim = Simulation(vayne_with_q_condition(load_champion), Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+
+        with pytest.raises(ComboError, match="stage conditions never hold"):
+            sim.do_combo([Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.Q)])
 
 
 class TestAttackTimer():

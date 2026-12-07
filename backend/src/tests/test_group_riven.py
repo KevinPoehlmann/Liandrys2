@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from src.server.models.enums import ActionType, Actor, CooldownStage, EffectType, Stat, StatusType, to_ticks
+from src.server.models.enums import ActionType, Actor, CooldownStage, EffectType, RecastFrom, Stat, StatusType, to_ticks
 from src.server.models.champion import Champion
 from src.server.models.item import Item
 from src.server.models.request import Action, Rank
@@ -150,6 +150,22 @@ class TestBrokenWings():
         sim.do_combo(combo(ActionType.Q, ActionType.BA, ActionType.BA, ActionType.BA, ActionType.BA, ActionType.Q))
 
         assert ticks(sim, ActionType.Q) == [8, to_ticks(4) + Q_COOLDOWN_TICKS + Q_CAST_TICKS]
+
+
+    @pytest.mark.parametrize("window_from, third_is_recast", [(RecastFrom.PREVIOUS, True), (RecastFrom.FIRST, False)])
+    def test_the_recast_window_can_count_from_the_first_cast(self, load_champion, darius, window_from, third_is_recast):
+        champion = load_champion("riven")
+        champion.q.recast_window_from = window_from  # Ahri R: 15 s for all recasts; Riven's stages only as a frame
+        sim = Simulation(riven_from(champion), darius)
+        late = Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.Q, delay=3.5)
+
+        # The third cast starts at tick 130: inside 4 s after the second (16), but not after the first (0).
+        sim.do_combo(combo(ActionType.Q, ActionType.Q) + [late])
+
+        third_start = 24 + to_ticks(3.5)
+        third_hit = third_start + Q_CAST_TICKS if third_is_recast else Q_COOLDOWN_TICKS + Q_CAST_TICKS
+        assert ticks(sim, ActionType.Q) == [8, 24, third_hit]
+        assert (StatusType.AIRBORNE in darius.status_effects) is third_is_recast
 
 
     def test_recast_window_runs_out_after_4_seconds(self, load_champion, darius):

@@ -94,8 +94,11 @@ MAX_RULE_EVENTS_PER_TICK = 1000
 
 
 class Simulation():
-    def __init__(self, blue: Character, red: Character, distance: float = DEFAULT_DISTANCE):
+    def __init__(self, blue: Character, red: Character, distance: float = DEFAULT_DISTANCE,
+                 enforce_stage_conditions: bool = True):
         self.tick: int = 0
+        # False for the data checks' dry run: a stage is cast even if its conditions fail, so its rules still run.
+        self.enforce_stage_conditions: bool = enforce_stage_conditions
         self.distance: float = distance
         self.queue: dict[int, list[QueueEntry]] = defaultdict(list)
         self.effect_list: list[TickEvent] = []
@@ -165,7 +168,7 @@ class Simulation():
         while resolved is None or resolved.action_type != character.resolve_slot(action.action_type):
             resolved = action.copy(update={"action_type": character.resolve_slot(action.action_type)})
             self._check_slot(resolved)
-            self._wait_until_ready(resolved, max(earliest, self.tick), horizon)
+            self._wait_until_ready(resolved, action.action_type, max(earliest, self.tick), horizon)
         return resolved
 
 
@@ -175,26 +178,47 @@ class Simulation():
             raise ComboError(f"{character.name} has nothing in slot {action.action_type.value}")
 
 
-    def _wait_until_ready(self, action: Action, earliest: int, horizon: int) -> None:
+    def _wait_until_ready(self, action: Action, key: ActionType, earliest: int, horizon: int) -> None:
+        """Waits until the resolved ability can start, or until the key resolves to another one (a swap landed)."""
         character = self.actors[action.actor]
         self._process_queue()
         if earliest > horizon:
             raise ComboError(f"{action.action_type.value} would wait more than {MAX_WAIT_SECONDS} s")
         # From `earliest` on, so a delay that pushes a recast past its window makes it a first cast.
-        ready = character.check_action_delay(action.action_type, earliest)
+        ready = self._ready_tick(action, earliest)
         # Events before the action can still change when it is ready, e.g. the hit that consumes Tumble starts Q's cooldown.
         # An endless buff queues events forever (rank 5 Purge), so every wait stops at the horizon.
         while self.queue and min(self.queue) <= min(ready, horizon):
             q_tick = min(self.queue)
             self.tick = max(self.tick, q_tick)
             self._process_tick(q_tick)
+            if character.resolve_slot(key) != action.action_type:
+                return  # Aphelios' Phase landed: the key's new weapon doesn't wait for the old one's cooldown
             # From the clock on: a block that ended while waiting no longer shows in the state.
-            ready = character.check_action_delay(action.action_type, max(earliest, self.tick))
+            ready = self._ready_tick(action, max(earliest, self.tick))
         if math.isinf(ready):
+            if not math.isinf(character.check_action_delay(action.action_type, max(earliest, self.tick))):
+                raise ComboError(f"{action.action_type.value} can never be cast: its stage conditions never hold")
             raise ComboError(f"{action.action_type.value} can never be used: a buff without an end blocks it or its cooldown waits for one")
         if ready > horizon:
             raise ComboError(f"{action.action_type.value} would wait more than {MAX_WAIT_SECONDS} s")
         self.tick = ready
+
+
+    def _ready_tick(self, action: Action, tick: int) -> int:
+        # The conditions read the state now; only a queued event can change it, and the wait re-checks after each.
+        ready = self.actors[action.actor].check_action_delay(action.action_type, tick)
+        return ready if math.isinf(ready) or self._stage_conditions_hold(action, ready) else math.inf
+
+
+    def _stage_conditions_hold(self, action: Action, tick: int) -> bool:
+        stage = self.actors[action.actor].stage_at(action.action_type, tick)
+        if stage is None or not stage.conditions or action.target not in self.actors:
+            return True  # a missing target fails later with its own message
+        event = RuleEvent(rule=Rule(), slot=action.action_type, owner=action.actor, target=action.target)
+        # Every condition is evaluated, so a broken formula fails even where it wouldn't decide anything.
+        results = [self._holds(condition, event) for condition in stage.conditions]
+        return all(results) or not self.enforce_stage_conditions
 
 
     def _start(self) -> None:
@@ -226,7 +250,7 @@ class Simulation():
         cast = self._new_cast()
         if is_attack:
             self._fire(Trigger.ON_ATTACK_START, action.actor, action.target, action.action_type, start, cast=cast)
-        elif character.counts_as_cast(action.action_type):
+        elif character.counts_as_cast(action.action_type, start):
             # The cast event comes at the start of the cast time (Spellblade, Riven's Runic Blade).
             self._fire(Trigger.ON_CAST, action.actor, action.target, action.action_type, start, cast=cast)
         action_effect = character.do_action(action, self.tick, self.actors.get(action.target))
@@ -396,6 +420,8 @@ class Simulation():
     def _run_rule(self, event: RuleEvent, tick: int) -> list[QueueComponent]:
         if self._is_gone(event.owner):
             return []  # e.g. an attack still in flight when the pet expires
+        if event.rule.cancelled_by_block and self._cast_was_blocked(event):
+            return []
         if not all(self._holds(condition, event) for condition in event.rule.conditions):
             return []
         if not self._passes_cast_gate(event, tick):
@@ -732,6 +758,10 @@ class Simulation():
         self.actors[bearer].remove_buff(shield, tick)
         self._rescale_slowed_buffs(bearer, tick)
         return True
+
+
+    def _cast_was_blocked(self, event: RuleEvent) -> bool:
+        return event.cast is not None and (event.target, event.cast) in self.spell_blocks
 
 
     def _fire_spell_shield_block(self, bearer: Actor, shield: str, event: RuleEvent, tick: int) -> None:

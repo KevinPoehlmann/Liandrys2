@@ -10,6 +10,7 @@ from src.server.models.enums import (
     Actor,
     CASTING_RESOURCES,
     CooldownStage,
+    RecastFrom,
     CostResource,
     DamageSubType,
     DamageType,
@@ -68,6 +69,13 @@ ADAPTIVE_AD_RATIO = 0.6  # one adaptive force is 0.6 bonus AD or 1 AP
 ITEM_SLOTS = (ActionType.I1, ActionType.I2, ActionType.I3, ActionType.I4, ActionType.I5, ActionType.I6)
 # A blinded attack misses: no damage, so no on-hit or on-get-hit either (on-attack effects still fire at the launch).
 MISSED_ATTACK = Rule(actions=[])
+
+
+class Recast(NamedTuple):
+    """A pending recast: the stage it casts next and the ticks of the casts its window can count from."""
+    stage: int
+    previous_cast: int
+    first_cast: int
 
 
 class ShieldInstance(NamedTuple):
@@ -170,8 +178,7 @@ class Character():
         self.active_buffs: dict[str, BuffInstance] = {}
         self.pending_cooldowns: dict[str, ActionType] = {}  # buff -> slot whose cooldown starts when the buff ends
         self.locks: list[tuple[int, set[ActionType]]] = []  # (until, slots that may start anyway)
-        # Slot -> (index of the next stage, tick of the previous cast) while a recast is possible.
-        self.recasts: dict[ActionType, tuple[int, int]] = {}
+        self.recasts: dict[ActionType, Recast] = {}  # while a recast is possible
         self.max_hp: float = self.get_stat(Stat.HP)  # the maximum `current_hp` last followed (follow_max_hp)
         self.current_hp: float = self.max_hp
         self.hp_at_tick_start: tuple[int, float] = (-1, self.current_hp)  # (tick, health before its first effect)
@@ -223,8 +230,13 @@ class Character():
         if slot == ActionType.BA:
             self.attack_start = None
 
-    def counts_as_cast(self, slot: ActionType) -> bool:
-        return slot not in self.ability_dict or self.ability_dict[slot][0].counts_as_cast
+    def counts_as_cast(self, slot: ActionType, tick: int) -> bool:
+        if slot not in self.ability_dict:
+            return True
+        stage = self.stage_at(slot, tick)
+        if stage is None or stage.counts_as_cast is None:
+            return self.ability_dict[slot][0].counts_as_cast
+        return stage.counts_as_cast
 
     def _item_passives(self) -> list[tuple[Passive, ActionType]]:
         # A unique passive is a shared named effect (Spellblade): several items give it only once.
@@ -1072,12 +1084,13 @@ class Character():
     def _recast_window(self, slot: ActionType) -> tuple[int, int] | None:
         if slot not in self.recasts:
             return None
-        index, previous_cast = self.recasts[slot]
+        recast = self.recasts[slot]
         ability = self.ability_dict[slot][0]
-        stage, context = ability.stages[index], self.formula_context(slot)
-        earliest = previous_cast + to_ticks(evaluate_formula(stage.recast_delay, context))
+        stage, context = ability.stages[recast.stage], self.formula_context(slot)
+        earliest = recast.previous_cast + to_ticks(evaluate_formula(stage.recast_delay, context))
         window = evaluate_formula(stage.recast_window, context)
-        return earliest, math.inf if math.isinf(window) else previous_cast + to_ticks(window)
+        opened = recast.first_cast if ability.recast_window_from == RecastFrom.FIRST else recast.previous_cast
+        return earliest, math.inf if math.isinf(window) else opened + to_ticks(window)
 
     def _action_delay(self, action_type: ActionType, tick: int) -> int:
         for until, exceptions in self.locks:
@@ -1106,9 +1119,14 @@ class Character():
 
 
     def _next_stage_dashes(self, slot: ActionType, tick: int) -> bool:
+        stage = self.stage_at(slot, tick)
+        return stage is not None and stage.dash is not None
+
+    def stage_at(self, slot: ActionType, tick: int) -> Stage | None:
+        """The stage a cast of the slot at this tick would use; None for slots without stages."""
         if slot not in self.ability_dict or not self.ability_dict[slot][0].stages:
-            return False
-        return self.ability_dict[slot][0].stages[self._stage_index(slot, tick)].dash is not None
+            return None
+        return self.ability_dict[slot][0].stages[self._stage_index(slot, tick)]
 
     def do_action(self, action: Action, tick: int, target: "Character | None" = None) -> ActionEffect:
         if action.action_type == ActionType.BA:
@@ -1193,7 +1211,8 @@ class Character():
         stage = ability.stages[index]
         cast_ticks = to_ticks(evaluate_formula(stage.cast_time or ability.cast_time, context))
         if index + 1 < len(ability.stages):
-            self.recasts[slot] = (index + 1, tick)
+            first_cast = tick if index == 0 else self.recasts[slot].first_cast
+            self.recasts[slot] = Recast(stage=index + 1, previous_cast=tick, first_cast=first_cast)
         else:
             self.recasts.pop(slot, None)
         if index == 0 or ability.cooldown_from != CooldownStage.FIRST:
@@ -1235,7 +1254,7 @@ class Character():
     def _stage_index(self, slot: ActionType, tick: int) -> int:
         recast = self._recast_window(slot)
         if recast is not None and recast[0] <= tick <= recast[1]:
-            return self.recasts[slot][0]
+            return self.recasts[slot].stage
         return 0
 
     @staticmethod

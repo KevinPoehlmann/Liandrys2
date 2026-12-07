@@ -164,6 +164,18 @@ class TestAspectOfTheCougar():
         assert len(hits(sim, OriginKind.ABILITY, name="Q")) == 1
 
 
+    def test_q_takes_the_new_form_as_soon_as_a_delayed_swap_lands(self, load_champion, darius):
+        # Aphelios' Phase swaps after 0.25 s; Q pressed meanwhile must not wait for the old weapon's cooldown.
+        champion = load_champion("nidalee")
+        champion.r.stages[0].rules[0].delay = "0.5"
+        sim = Simulation(Character(champion, 6, Rank(q=1, w=0, e=1, r=2), []), darius)
+
+        sim.do_combo([blue(ActionType.Q), blue(ActionType.R), blue(ActionType.Q), blue(ActionType.BA)])
+
+        swap = JAVELIN_CAST + to_ticks(0.5)
+        assert [tick for tick, _ in hits(sim, OriginKind.ABILITY, buff="takedown")] == [swap + WINDUP_TICKS]
+
+
 POUNCE_DASH = 10  # measured in the practice tool: the damage lands about 0.33 s after the cast
 HUNTED_POUNCE_DASH = 14  # about 0.47 s at a Hunted target from range
 POUNCE_LANDING_LOCK = 3  # the rest of the 13-frame animation (0.433 s)

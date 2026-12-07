@@ -265,6 +265,12 @@ class CooldownStage(str, Enum):
     LAST = "last"  # the last recast, or the end of its window (Akali R, Yone E)
 
 
+class RecastFrom(str, Enum):
+    """Which cast a stage's recast window counts from."""
+    PREVIOUS = "previous"  # every recast opens a new window (Riven Q)
+    FIRST = "first"  # one window for all recasts (Ahri R's 15 s)
+
+
 # The resource bars that pay costs; other bars (Fury, Heat, ...) are filled by abilities, not spent on them.
 CASTING_RESOURCES = {ResourceType.MANA: CostResource.MANA, ResourceType.ENERGY: CostResource.ENERGY}
 

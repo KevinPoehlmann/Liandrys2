@@ -30,23 +30,16 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manua
 
 ## Phase 4: Admin side complete
 
-Done so far, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-complete): rule editor, pet snapshots, validating across patches, migration, translator leftovers, log view, the build in the simulation request, error display, editor breadcrumb, missiles and CC types, the AI drafts pilot (17 objects; decisions "AI drafts pilot"), the CDragon timing fields, the wiki values the drafts never saw (decisions "Wiki values for the drafts"), the damage modifiers (decisions "Damage modifiers"), the triggers (decisions "Triggers") and the replaced attack damage (decisions "Attacks").
+Done so far, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-complete): rule editor, pet snapshots, validating across patches, migration, translator leftovers, log view, the build in the simulation request, error display, editor breadcrumb, missiles and CC types, the AI drafts pilot (17 objects; decisions "AI drafts pilot"), the CDragon timing fields, the wiki values the drafts never saw (decisions "Wiki values for the drafts"), the damage modifiers (decisions "Damage modifiers"), the triggers (decisions "Triggers"), the replaced attack damage (decisions "Attacks") and casts, stages and locks (decisions "Casts, stages and locks").
 
 Order: the format gaps one group per chat; the gaps the drafts need often go before Phase 6, so the AI learns the finished format.
 
-- [ ] **Format gaps from the pilot.** What the pilot's drafts couldn't enter, sorted by building block. Each names the objects it affects: whoever closes a gap re-checks them, since some were validated with the gap noted in their `assumptions` (`Not entered: …`). Re-drafted after the damage modifiers and waiting for review: Exhaust, Bone Plating, Liandry's Torment (Torment lost its `validated` with the Suffering re-draft), Press the Attack, Zhonya's Hourglass, Banshee's Veil (decisions "Damage modifiers"); after the triggers: Aphelios' Infernum, Dark Harvest (decisions "Triggers"); after the attacks: Sylas' passive with Petricite Burst's `attack_damage` (decisions "Attacks")
+- [ ] **Format gaps from the pilot.** What the pilot's drafts couldn't enter, sorted by building block. Each names the objects it affects: whoever closes a gap re-checks them, since some were validated with the gap noted in their `assumptions` (`Not entered: …`). Re-drafted after the damage modifiers and waiting for review: Exhaust, Bone Plating, Liandry's Torment (Torment lost its `validated` with the Suffering re-draft), Press the Attack, Zhonya's Hourglass, Banshee's Veil (decisions "Damage modifiers"); after the triggers: Aphelios' Infernum, Dark Harvest (decisions "Triggers"); after the attacks: Sylas' passive with Petricite Burst's `attack_damage` (decisions "Attacks"); after the casts: Lux E, Ahri R, Aphelios' Gravitum Q and W, Sylas E (decisions "Casts, stages and locks")
   - Triggers:
     - a `TriggerFilter` can't name an extra ability by its key or leave one slot out: extra abilities sit on positional `x1`…`x9`, and on `on_get_hit` the filter resolves homes with the bearer's extra abilities, not the attacker's (Calibrum marks: every attack but Onslaught's; today `stacks_onslaught == 0`, practically exact)
     - `on_takedown` waits for 2v2 (docs/ability-system.md, "Deferred"): Lux R's refund, Ahri's passive and R extension, Jinx' passive, Dark Harvest's cooldown reset, Darius R's reset
   - Attacks:
     - no off-hand attacks (an ability attacking with another weapon's effects and missile; today Aphelios copies only marks, slows and chakrams)
-  - Casts, stages and locks:
-    - `counts_as_cast` per stage (Lux E's recast, league-mechanics "Triggers"; today the whole ability counts)
-    - a recast window counted from the first cast (Ahri R's 15 s; today each stage's window counts from the previous cast)
-    - a cast condition (Aphelios' Gravitum Q needs a slowed target; here it spends its cooldown)
-    - a lock that ends on a missile hit (Sylas: no Q while E2's chains fly)
-    - a spell-shield block that cancels the rule's later effects (Sylas E2: a blocked chain means no pull and no knock-up; today the knock-up lands later, unblocked)
-    - a delayed `ToggleBuff` makes the next cast wait for the old key's cooldown, since the combo resolves the key before the swap lands (Aphelios' Phase swaps instantly)
   - Buffs, stats and formulas:
     - a percent modifier on bonus attack speed, buffs included (Jinx' Fishbones; today a flat modifier that sees no buffs because of the stat recursion guard)
     - stacks that expire one by one (Jinx' Rev'd up; today the whole buff ends)

@@ -88,7 +88,7 @@ def _all_failures(document: BaseModel, only: set[str] | None = None) -> dict[str
 
 def _failure(run: Run) -> str | None:
     try:
-        Simulation(run.caster(), _dummy_character()).do_combo(run.combo)
+        Simulation(run.caster(), _dummy_character(), enforce_stage_conditions=False).do_combo(run.combo)
     except Exception as error:
         return str(located(error))
     return None

@@ -252,6 +252,8 @@ class Rule(StrictModel):
     for_each: str | None = None  # a `many` input: the rule runs once per value, which formulas read as `each`
     # None: as its container says, except DoT ticks. Set it where the wiki differs: Zed R's mark pop isn't blocked.
     blocked_by_spell_shield: bool | None = None
+    # Skipped entirely, the owner's part too, once a spell shield blocked this cast on the target (Sylas E2's pull).
+    cancelled_by_block: bool = False
 
 
 class StatModifier(StrictModel):
@@ -336,10 +338,19 @@ class Stage(StrictModel):
     recast_window: Formula = "0"  # seconds after the previous stage's cast to cast this one, else the ability starts over
     recast_delay: Formula = "0"  # earliest seconds after the previous stage's cast (Riven Q: 0.3125)
     cast_time: Formula | None = None  # None: the ability's; recasts often differ (Akali E 0.1, Annie R none)
+    counts_as_cast: bool | None = None  # None: the ability's; Lux E's detonation doesn't proc Sheen
     icon: IconKey | None = None  # a key of Champion.icons (Sion's W recast: "sion_w2"); None shows the ability's image
+    # The stage can only start while all hold; the combo waits for them (Gravitum Q needs a Gravitum-slowed target).
+    conditions: list[Condition] = []
     outcomes: list[str] = []
     dash: Dash | None = None
     rules: list[Rule] = []
+
+    @validator("conditions", each_item=True)
+    def no_bearer_before_the_cast(cls, condition: Condition) -> Condition:
+        if condition.actor == Target.BEARER:
+            raise ValueError("A stage condition can't read 'bearer': only buff rules have one, use 'self' or 'target'")
+        return condition
 
     @validator("rules")
     def outcomes_are_declared(cls, rules: list[Rule], values: dict) -> list[Rule]:

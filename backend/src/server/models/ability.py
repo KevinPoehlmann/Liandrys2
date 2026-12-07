@@ -7,7 +7,7 @@ from src.server.models.image import Image
 from src.server.models.pet import Pet
 from src.server.models.rule import Buff, Formula, IconKey, Input, Rule, SpellName, Stage, StatModifier, StrictModel
 
-from src.server.models.enums import ActionType, ActiveType, CooldownStage, CostResource
+from src.server.models.enums import ActionType, ActiveType, CooldownStage, CostResource, RecastFrom
 
 
 
@@ -29,6 +29,7 @@ class Ability(StrictModel):
     cooldown_starts_after: Formula | None = None
     cooldown_starts_on_cast: bool = False
     cooldown_from: CooldownStage = CooldownStage.FIRST
+    recast_window_from: RecastFrom = RecastFrom.PREVIOUS  # `recast_delay` always counts from the previous cast
     usable_during_cc: bool = False  # Cleanse: only suppression and stasis block it
     counts_as_cast: bool = True  # False: no on-cast effects (Nidalee's form swap doesn't grant Spellblade)
     blocked_by_spell_shield: bool = False  # the default for its rules; the loader reads the wiki's `spellshield`
@@ -50,7 +51,7 @@ class Ability(StrictModel):
     # cost, cooldown, ... start with the loader's defaults (initial_structure), but are hand-owned afterwards.
     HAND_MADE: ClassVar[frozenset[str]] = frozenset({
         "cost", "cost_resource", "cooldown", "cast_time", "recharge", "charges", "cooldown_starts_after",
-        "cooldown_starts_on_cast", "cooldown_from", "usable_during_cc", "counts_as_cast", "blocked_by_spell_shield", "stages", "rules",
+        "cooldown_starts_on_cast", "cooldown_from", "recast_window_from", "usable_during_cc", "counts_as_cast", "blocked_by_spell_shield", "stages", "rules",
         "stats", "buffs", "inputs", "pets", "assumptions", "validated"})
     NESTED: ClassVar[frozenset[str]] = frozenset()
     LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({"name", "values", "tooltip", "dash_hint", "raw_stats", "changes"})

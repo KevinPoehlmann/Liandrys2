@@ -63,3 +63,9 @@ class TestRuleModels():
     def test_stage_accepts_declared_outcomes(self):
         stage = Stage.parse_obj({"outcomes": ["blade", "handle"], "rules": [{"outcome": "handle"}, {}]})
         assert [rule.outcome for rule in stage.rules] == ["handle", None]
+
+
+    def test_a_stage_condition_cant_read_a_bearer(self):
+        condition = {"actor": "bearer", "key": "stacks_x", "comparison": "Greater than", "value": "0"}
+        with pytest.raises(ValidationError, match="bearer"):
+            Stage.parse_obj({"conditions": [condition]})

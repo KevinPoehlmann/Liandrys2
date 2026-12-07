@@ -97,3 +97,16 @@ class TestSpellblade():
         sim.do_combo(combo(ActionType.BA, ActionType.BA))
 
         assert procs(sim) == []
+
+
+    @pytest.mark.parametrize("counts, procs_after_recast", [(None, 1), (False, 0)])
+    def test_a_recast_can_count_as_no_cast(self, load_champion, load_item, darius, counts, procs_after_recast):
+        # Lux E's detonation doesn't proc Sheen; Riven's second Q stands in for it.
+        champion = load_champion("riven")
+        champion.q.stages[1].counts_as_cast = counts
+        sim = Simulation(Character(champion, 6, Rank(q=3, w=1, e=1, r=1), [load_item("sheen")]), darius)
+        recast = Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.Q, delay=2)  # after Spellblade's cooldown
+
+        sim.do_combo(combo(ActionType.Q, ActionType.BA) + [recast] + combo(ActionType.BA))
+
+        assert len(procs(sim)) == 1 + procs_after_recast

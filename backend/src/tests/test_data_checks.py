@@ -5,11 +5,11 @@ import pytest
 from pydantic import ValidationError
 
 from src.server.models.champion import Champion
-from src.server.models.enums import RuleActionType, Stat, Target, Trigger
+from src.server.models.enums import Comparison, RuleActionType, Stat, Target, Trigger
 from src.server.models.item import Item
 from src.server.models.missile import Missile
 from src.server.models.pet import PetRecord
-from src.server.models.rule import DamageAction, DamageProps, Rule, SlowedWhile, StatModifier
+from src.server.models.rule import Condition, DamageAction, DamageProps, Rule, SlowedWhile, StatModifier
 from src.server.models.rune import Rune
 from src.server.models.summonerspell import Summonerspell
 from src.server.simulation.data_checks import check, dry_run, static_warnings
@@ -237,3 +237,19 @@ def test_an_attack_missile_the_champion_lacks_is_warned(load_champion):
 
     assert ("R: no missile 'NidaleeRocket' in this patch (only champions have missiles; the simulation stops on it)"
             in static_warnings(nidalee))
+
+
+def test_a_stage_is_cast_although_its_conditions_fail():
+    # The dummy carries no buffs, so Gravitum Q's "slowed target" would never hold; its rules must still be checked.
+    champion = riven()
+    champion.q.stages[0].conditions = [Condition(actor=Target.TARGET, key="stacks_nothing", comparison=Comparison.GE, value="1")]
+    champion.q.stages[0].rules.append(damage("NoSuchValue"))
+
+    assert "NoSuchValue" in dry_run(champion)["Q"]
+
+
+def test_a_broken_stage_condition_fails():
+    champion = riven()
+    champion.q.stages[0].conditions = [Condition(actor=Target.SELF, key="NoSuchValue", comparison=Comparison.GE, value="1")]
+
+    assert "NoSuchValue" in dry_run(champion)["Q"]

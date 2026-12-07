@@ -3,7 +3,7 @@ import pytest
 from src.server.models.champion import Champion
 from src.server.models.enums import ActionType, Actor, EffectType, RuleActionType, Target, Trigger
 from src.server.models.request import Action, Rank
-from src.server.models.rule import ApplyBuffAction, ApplyBuffProps, Buff, HealAction, HealProps, Rule
+from src.server.models.rule import ApplyBuffAction, ApplyBuffProps, Buff, DamageAction, HealAction, HealProps, Rule
 from src.server.simulation.character import Character
 from src.server.simulation.simulation import Simulation
 
@@ -137,3 +137,31 @@ class TestSpellShield():
                    if rule.trigger != Trigger.ON_INTERVAL)
         assert not any(attacker.is_blocked_by_spell_shield(rule) for rule in buff_rules if rule.trigger == Trigger.ON_INTERVAL)
         assert any(rule.trigger == Trigger.ON_INTERVAL for rule in buff_rules)
+
+
+    @pytest.mark.parametrize("cancelled, hits", [(False, 1), (True, 0)])
+    def test_a_follow_up_can_be_cancelled_by_the_block(self, load_champion, cancelled, hits):
+        # Sylas E2: a blocked chain means no pull and no knock-up, although they land after the 0.1 s window.
+        champion = blockable_q(load_champion("veigar"))
+        rule = champion.q.stages[0].rules[0]
+        champion.q.stages[0].rules.append(rule.copy(update={"delay": "0.5", "cancelled_by_block": cancelled}))
+        sim = Simulation(veigar(champion), darius(shielded(load_champion("darius"))))
+
+        sim.do_combo(cast(ActionType.Q))
+
+        assert len(q_hits(sim)) == hits
+
+
+    def test_a_cancelled_follow_up_drops_the_owners_part_too(self, load_champion):
+        # Sylas doesn't dash to a target whose spell shield blocked the chain; here Veigar's stacks stand for the dash.
+        champion = blockable_q(load_champion("veigar"))
+        first = champion.q.stages[0].rules[0]
+        hit = [action for action in first.actions if isinstance(action, DamageAction)]
+        champion.q.stages[0].rules = [first.copy(update={"actions": hit}),
+                                      first.copy(update={"delay": "0.5", "cancelled_by_block": True})]
+        attacker = veigar(champion)
+        sim = Simulation(attacker, darius(shielded(load_champion("darius"))))
+
+        sim.do_combo(cast(ActionType.Q))
+
+        assert attacker.get_buff_stacks("phenomenal_evil") == 0
