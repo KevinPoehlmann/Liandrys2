@@ -30,16 +30,15 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manua
 
 ## Phase 4: Admin side complete
 
-Done so far, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-complete): rule editor, pet snapshots, validating across patches, migration, translator leftovers, log view, the build in the simulation request, error display, editor breadcrumb, missiles and CC types, the AI drafts pilot (17 objects; decisions "AI drafts pilot"), the CDragon timing fields, the wiki values the drafts never saw (decisions "Wiki values for the drafts"), the damage modifiers (decisions "Damage modifiers") and the triggers (decisions "Triggers").
+Done so far, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-complete): rule editor, pet snapshots, validating across patches, migration, translator leftovers, log view, the build in the simulation request, error display, editor breadcrumb, missiles and CC types, the AI drafts pilot (17 objects; decisions "AI drafts pilot"), the CDragon timing fields, the wiki values the drafts never saw (decisions "Wiki values for the drafts"), the damage modifiers (decisions "Damage modifiers"), the triggers (decisions "Triggers") and the replaced attack damage (decisions "Attacks").
 
 Order: the format gaps one group per chat; the gaps the drafts need often go before Phase 6, so the AI learns the finished format.
 
-- [ ] **Format gaps from the pilot.** What the pilot's drafts couldn't enter, sorted by building block. Each names the objects it affects: whoever closes a gap re-checks them, since some were validated with the gap noted in their `assumptions` (`Not entered: …`). Re-drafted after the damage modifiers and waiting for review: Exhaust, Bone Plating, Liandry's Torment (Torment lost its `validated` with the Suffering re-draft), Press the Attack, Zhonya's Hourglass, Banshee's Veil (decisions "Damage modifiers"); after the triggers: Aphelios' Infernum, Sylas' passive, Dark Harvest (decisions "Triggers")
+- [ ] **Format gaps from the pilot.** What the pilot's drafts couldn't enter, sorted by building block. Each names the objects it affects: whoever closes a gap re-checks them, since some were validated with the gap noted in their `assumptions` (`Not entered: …`). Re-drafted after the damage modifiers and waiting for review: Exhaust, Bone Plating, Liandry's Torment (Torment lost its `validated` with the Suffering re-draft), Press the Attack, Zhonya's Hourglass, Banshee's Veil (decisions "Damage modifiers"); after the triggers: Aphelios' Infernum, Dark Harvest (decisions "Triggers"); after the attacks: Sylas' passive with Petricite Burst's `attack_damage` (decisions "Attacks")
   - Triggers:
     - a `TriggerFilter` can't name an extra ability by its key or leave one slot out: extra abilities sit on positional `x1`…`x9`, and on `on_get_hit` the filter resolves homes with the bearer's extra abilities, not the attacker's (Calibrum marks: every attack but Onslaught's; today `stacks_onslaught == 0`, practically exact)
     - `on_takedown` waits for 2v2 (docs/ability-system.md, "Deferred"): Lux R's refund, Ahri's passive and R extension, Jinx' passive, Dark Harvest's cooldown reset, Darius R's reset
   - Attacks:
-    - a buff that replaces the basic attack's damage, damage type and crit multiplier (Sylas' Petricite Burst; today the empowered attack is a normal physical one)
     - no off-hand attacks (an ability attacking with another weapon's effects and missile; today Aphelios copies only marks, slows and chakrams)
   - Casts, stages and locks:
     - `counts_as_cast` per stage (Lux E's recast, league-mechanics "Triggers"; today the whole ability counts)
@@ -99,6 +98,8 @@ Builds on the Phase 4 pilot with what Phase 5 taught. Speeds up Phase 7.
 ## Phase 7: Data entry ⏱️
 
 The clock starts here. Enter champions, items and runes, working from the "only show invalid" list.
+
+- Re-test Aphelios' Sentry: its first attack came 0.733 / 0.367 / 0.400 s after the spawn at 0.67 / 1.11 / 2.02 AS (entered as 0.37; timelines in Crescendum's `assumptions`). Maybe a coarse target scan; more measurements at the same attack speed would show a spread
 
 ---
 

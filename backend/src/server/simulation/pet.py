@@ -6,7 +6,7 @@ from src.server.models.result import Origin
 from src.server.models.missile import Missile
 from src.server.models.pet import Pet, PetRecord
 from src.server.models.rule import DamageAction, DamageProps, Rule
-from src.server.simulation.character import MISSED_ATTACK, Character, clamp_attackspeed
+from src.server.simulation.character import Character, clamp_attackspeed
 from src.server.simulation.exceptions import DataError
 from src.server.simulation.formula import FormulaContext, evaluate_formula
 
@@ -154,9 +154,7 @@ class PetCharacter(Character):
             raise DataError(f"Pet '{self.name}' needs a windup: enter one or a character whose record is loaded")
         return attack_time * windup
 
-    def _basic_attack_rule(self, blinded: bool) -> Rule:
-        if blinded:
-            return MISSED_ATTACK
+    def _default_attack_rule(self) -> Rule:
         attack = self.definition.attack
         damage = DamageAction(type_=RuleActionType.DAMAGE, props=DamageProps(
             target=Target.TARGET,

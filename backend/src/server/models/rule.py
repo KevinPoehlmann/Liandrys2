@@ -268,6 +268,14 @@ class SlowedWhile(StrictModel):
     rate: float = Field(..., gt=0, lt=1)
 
 
+class AttackDamage(StrictModel):
+    """Replaces a basic attack's damage while its buff is active (Sylas' Petricite Burst); still basic damage."""
+    amount: Formula
+    dmg_sub_type: DamageSubType = DamageSubType.PHYSIC
+    can_crit: bool = True
+    crit_damage: Formula | None = None  # the crit multiplier; None = the attacker's crit damage
+
+
 class Buff(StrictModel):
     name: str
     duration: Formula = "inf"  # seconds; "inf" = until removed, like every duration
@@ -284,6 +292,7 @@ class Buff(StrictModel):
     replaces: dict[ActionType, str] = {}  # slot -> key of an extra ability its bearer uses instead (cougar form)
     range_type: RangeType | None = None  # overrides melee/ranged while active (cougar form is melee)
     attack_missile: MissileName | None = None  # ranged attacks fly this missile while active (Jinx' rockets, Aphelios' guns)
+    attack_damage: AttackDamage | None = None  # chosen when the attack starts, like the missile
     spell_shield: bool = False  # blocks the next hostile ability, then ends (Sivir E, Banshee's Veil)
     # Flat reduction after resistances, once per incoming cast instance, one stack each (Bone Plating).
     damage_block: Formula | None = None

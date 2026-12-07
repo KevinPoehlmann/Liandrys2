@@ -516,7 +516,8 @@ class Simulation():
         bearer = self.actors[event.bearer] if event.bearer else None
         instance = bearer.active_buffs.get(event.buff) if bearer and event.buff else None
         stacks, elapsed = (instance.stacks, bearer.buff_elapsed(instance)) if instance else (0, 0.0)
-        context = self.actors[event.owner].formula_context(event.slot, target=self.actors[target], stacks=stacks, elapsed=elapsed)
+        slot = event.formula_slot or event.slot
+        context = self.actors[event.owner].formula_context(slot, target=self.actors[target], stacks=stacks, elapsed=elapsed)
         return replace(context, event_values=event.values)
 
 
@@ -589,15 +590,18 @@ class Simulation():
                    damage_factor=self.attack_factors[cast])
 
 
-    @staticmethod
-    def _crit_factor(crit: bool | None, owner: Character) -> float:
+    def _crit_factor(self, event: RuleEvent, context: FormulaContext) -> float:
         # A base of 1.0 (Ashe) means crits deal no extra damage, even with bonus crit damage (practice tool, Infinity
         # Edge); her passive still reads that bonus. Without a choice the expected value is used.
-        if owner.get_base_stat(Stat.CRIT_DAMAGE) <= 1:
+        owner = self.actors[event.owner].crit_source()
+        if event.crit_damage is not None:
+            crit_damage = evaluate_formula(event.crit_damage, context)
+        elif owner.get_base_stat(Stat.CRIT_DAMAGE) <= 1:
             return 1
-        crit_damage = owner.get_stat(Stat.CRIT_DAMAGE)
-        if crit is not None:
-            return crit_damage if crit else 1
+        else:
+            crit_damage = owner.get_stat(Stat.CRIT_DAMAGE)
+        if event.crit is not None:
+            return crit_damage if event.crit else 1
         return 1 + min(owner.get_stat(Stat.CRIT_P), 1) * (crit_damage - 1)
 
 
@@ -626,7 +630,7 @@ class Simulation():
         flat_pen, percent_pen = self.actors[event.owner].get_penetration(sub_type)
         value = evaluate_formula(props.amount, context) * event.damage_factor
         if props.can_crit:
-            value *= self._crit_factor(event.crit, self.actors[event.owner].crit_source())
+            value *= self._crit_factor(event, context)
         processed = ProcessedDamageProperties(
             value=value,
             flat_pen=flat_pen,

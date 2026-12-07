@@ -35,7 +35,7 @@ from src.server.models.pet import Pet
 from src.server.models.request import Rank, Action
 from src.server.models.result import EffectResult, Origin
 from src.server.models.rule import (
-    Buff as BuffDefinition, DamageAction, DamageProps, Input, PayCostAction, PayCostProps, Rule, Stage, StatModifier
+    AttackDamage, Buff as BuffDefinition, DamageAction, DamageProps, Input, PayCostAction, PayCostProps, Rule, Stage, StatModifier
 )
 from src.server.models.summonerspell import Summonerspell
 from src.server.simulation.buff_instance import BuffInstance
@@ -1127,8 +1127,7 @@ class Character():
         self.cooldowns[ActionType.BA] = tick + to_ticks(attack_time)
         self.attack_start = tick
         windup_ticks = to_ticks(self.windup_time(attack_time))
-        rule = self._basic_attack_rule(blinded=self.is_blinded(tick))
-        event = RuleEvent(rule=rule, slot=ActionType.BA, owner=action.actor, target=action.target, crit=action.crit)
+        event = self._basic_attack_event(action, blinded=self.is_blinded(tick))
         return ActionEffect(tick=tick + windup_ticks, rule_events=[event], windup_cancel=self._windup_cancels())
 
     def windup_time(self, attack_time: float) -> float:
@@ -1148,15 +1147,33 @@ class Character():
             for slot in instance.definition.windup_cancel
         }
 
-    def _basic_attack_rule(self, blinded: bool) -> Rule:
+    def _basic_attack_event(self, action: Action, blinded: bool) -> RuleEvent:
+        event = RuleEvent(rule=MISSED_ATTACK, slot=ActionType.BA, owner=action.actor, target=action.target, crit=action.crit)
         if blinded:
-            return MISSED_ATTACK
+            return event
+        replaced = self._attack_damage_override()
+        if replaced is None:
+            return replace(event, rule=self._default_attack_rule())
+        instance, attack_damage = replaced
+        # The event keeps the `ba` slot (on-hit source, results), its formulas read the buff (Sylas' PassiveDamage).
+        return replace(event, rule=self._attack_damage_rule(attack_damage), bearer=action.actor,
+                       buff=instance.definition.name, formula_slot=instance.slot, crit_damage=attack_damage.crit_damage)
+
+    def _attack_damage_override(self) -> tuple[BuffInstance, AttackDamage] | None:
+        overrides = [(instance, instance.definition.attack_damage) for instance in self.active_buffs.values()
+                     if instance.definition.attack_damage]
+        return overrides[-1] if overrides else None
+
+    def _default_attack_rule(self) -> Rule:
+        return self._attack_damage_rule(AttackDamage(amount="ad"))
+
+    def _attack_damage_rule(self, attack_damage: AttackDamage) -> Rule:
         damage = DamageAction(type_=RuleActionType.DAMAGE, props=DamageProps(
             target=Target.TARGET,
-            amount="ad",
+            amount=attack_damage.amount,
             dmg_type=[DamageType.BASIC],
-            dmg_sub_type=DamageSubType.PHYSIC,
-            can_crit=True
+            dmg_sub_type=attack_damage.dmg_sub_type,
+            can_crit=attack_damage.can_crit
         ))
         return self.attack_rule([damage])
     

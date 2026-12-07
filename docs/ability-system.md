@@ -154,12 +154,15 @@ Buff:
     windup_cancel: list[ActionType] = []  # slots that may start during the windup of an attack made with this buff; the hit still lands (Darius W -> Q)
     spell_shield: bool = False  # blocks the next hostile ability, then ends (Sivir E, Banshee's Veil)
     damage_block: str | None = None  # flat reduction per incoming cast instance, one stack each (Bone Plating)
+    attack_damage: AttackDamage | None = None  # replaces the bearer's attack damage (Sylas' Petricite Burst)
     stats: list[StatModifier]  # active on the bearer
     rules: list[Rule]          # active while the buff is
 
 BuffInstance (runtime only):
     name, source, bearer, stacks, start, end
 ```
+
+`AttackDamage(amount, dmg_sub_type = physic, can_crit = true, crit_damage = None)` is chosen when an attack starts, like `attack_missile` (the last active buff wins) and stays basic damage, so on-hit, life steal and blind work as for any attack. Its formulas read the buff's container (`PassiveDamage`, `rank`, `stacks`), while the hit keeps the `ba` slot (on-hit source, results "BA / <buff>"). `crit_damage` is the crit multiplier, `None` = the attacker's crit damage. Only basic attacks, not the `Attack` action.
 
 Counters are buffs too: Annie's 4 casts, Vayne's 3rd hit and Conqueror's 12 stacks are all buffs with stacks. DoTs are buffs with `interval` and an `on_interval` rule.
 

@@ -17,6 +17,9 @@ class RuleEvent:
     cast: int | None = None  # the cast instance; everything that follows from a cast shares it (on-hit, DoT ticks)
     damage_factor: float = 1  # on-hit and on-attack rules of an Attack action (Purge: 0.5)
     values: dict[str, float] = field(default_factory=dict)  # `damage`/`health_damage` in damage-triggered rules
+    # An attack whose damage a buff replaces: its formulas read that buff's container, its crits that crit multiplier.
+    formula_slot: ActionType | None = None
+    crit_damage: str | None = None
 
 
 @dataclass

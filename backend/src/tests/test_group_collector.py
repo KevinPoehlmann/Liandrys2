@@ -1,8 +1,9 @@
 import pytest
 
-from src.server.models.enums import ActionType, Actor, EffectType, OriginKind, Stat, to_ticks
+from src.server.models.enums import ActionType, Actor, DamageSubType, EffectType, OriginKind, Stat, to_ticks
 from src.server.models.result import Origin
 from src.server.models.request import Action, Rank
+from src.server.models.rule import AttackDamage, Buff
 from src.server.simulation.character import Character
 from src.server.simulation.simulation import Simulation
 from src.tests.helpers import regenerated_health
@@ -196,3 +197,42 @@ class TestDeath():
 
         assert sim.deaths[Actor.RED] == RIVEN_HIT_TICK
         assert regenerated_health(sim, Actor.RED) == 0
+
+
+class TestReplacedAttackDamage():
+    """A buff that replaces the attack's damage (Sylas' Petricite Burst: magic, its own crit multiplier)."""
+
+    @staticmethod
+    def riven_with_burst(load_champion, load_item, crit_damage: str | None) -> Character:
+        champion = load_champion("riven")
+        champion.passive.values["BurstDamage"] = "1.3 * ad"
+        champion.passive.buffs.append(Buff(name="burst", duration="4", attack_damage=AttackDamage(
+            amount="BurstDamage", dmg_sub_type=DamageSubType.MAGIC, crit_damage=crit_damage)))
+        return Character(champion, 6, Rank(q=3, w=1, e=1, r=1), [load_item("the_collector")])
+
+    @staticmethod
+    def magic(raw: float, target: Character) -> float:
+        return raw * 100 / (100 + target.get_stat(Stat.MR))
+
+
+    @pytest.mark.parametrize("crit_damage, factor", [(None, 2), ("1.5", 1.5)])
+    def test_replaced_damage_reads_its_container_and_crits_by_its_multiplier(self, load_champion, load_item, darius,
+                                                                              crit_damage, factor):
+        riven = self.riven_with_burst(load_champion, load_item, crit_damage)
+        riven.apply_buff("burst", riven, 1, 0)
+        sim = Simulation(riven, darius)
+
+        sim.do_combo([action(ActionType.BA, crit=True)])
+
+        [result] = [result for event in sim.effect_list for result in event.result if result.type_ == EffectType.DAMAGE]
+        assert result.value == pytest.approx(self.magic(factor * 1.3 * RIVEN_AD, darius))
+        assert result.origin == Origin(kind=OriginKind.ATTACK, name="BA", buff="burst")
+
+
+    def test_attack_without_the_buff_is_physical(self, load_champion, load_item, darius):
+        riven = self.riven_with_burst(load_champion, load_item, "1.5")
+        sim = Simulation(riven, darius)
+
+        sim.do_combo([action(ActionType.BA, crit=True)])
+
+        assert damage(sim, OriginKind.ATTACK, "BA") == [(RIVEN_HIT_TICK, pytest.approx(physical(2 * RIVEN_AD, DARIUS_ARMOR)))]
