@@ -20,8 +20,7 @@ from src.server.models.rune import NewRune
 from src.server.models.summonerspell import NewSummonerspell
 from src.server.simulation.character import EXTRA_SLOTS, ITEM_SLOTS, SUMMONER_SLOTS, Character
 from src.server.simulation.exceptions import located
-from src.server.simulation.formula import (COOLDOWN_MULTIPLIER, ELAPSED_PREFIX, MAX_LEVEL, OWNER_PREFIX, STACKS_PREFIX,
-                                           TARGET_PREFIX)
+from src.server.simulation.formula import BUFF_PREFIXES, COOLDOWN_MULTIPLIER, MAX_LEVEL, OWNER_PREFIX, TARGET_PREFIX
 from src.server.simulation.simulation import Simulation
 
 
@@ -288,7 +287,7 @@ def _buff_names(names: set[str]) -> set[str]:
     buffs = set()
     for name in names:
         name = name.removeprefix(TARGET_PREFIX).removeprefix(OWNER_PREFIX)
-        for prefix in (STACKS_PREFIX, ELAPSED_PREFIX):
+        for prefix in BUFF_PREFIXES:
             if name.startswith(prefix):
                 buffs.add(name.removeprefix(prefix))
     return buffs

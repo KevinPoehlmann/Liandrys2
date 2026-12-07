@@ -21,6 +21,7 @@ class OwnerSnapshot:
         self._owner = owner
         self.level: int = owner.level
         self.current_hp: float = owner.current_hp
+        self.hp_before_hit: float = owner.current_hp
         self.is_champion: bool = owner.is_champion
         self.is_ranged: bool = owner.is_ranged
         self._stats = {stat: owner.get_stat(stat) for stat in Stat}
@@ -40,6 +41,9 @@ class OwnerSnapshot:
 
     def get_buff_elapsed(self, buff: str) -> float:
         return self._owner.get_buff_elapsed(buff)
+
+    def get_buff_remaining(self, buff: str) -> float:
+        return self._owner.get_buff_remaining(buff)
 
     def get_cooldown(self, slot: ActionType) -> float:
         return self._owner.get_cooldown(slot)

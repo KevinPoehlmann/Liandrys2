@@ -224,7 +224,9 @@ class Simulation():
         character = self.actors[action.actor]
         is_attack = action.action_type == ActionType.BA
         cast = self._new_cast()
-        if not is_attack and character.counts_as_cast(action.action_type):
+        if is_attack:
+            self._fire(Trigger.ON_ATTACK_START, action.actor, action.target, action.action_type, start, cast=cast)
+        elif character.counts_as_cast(action.action_type):
             # The cast event comes at the start of the cast time (Spellblade, Riven's Runic Blade).
             self._fire(Trigger.ON_CAST, action.actor, action.target, action.action_type, start, cast=cast)
         action_effect = character.do_action(action, self.tick, self.actors.get(action.target))
@@ -272,14 +274,15 @@ class Simulation():
         # (Crippling Strike). They run together with the hit, so their formulas see the target before its damage (Mist's Edge).
         if event.rule.trigger in (Trigger.ON_HIT, Trigger.ON_GET_HIT):
             return []
-        hits = {(component.target, component.cast) for component in components
+        # The hit's source is the slot that made it: `ba` for basic attacks, the ability's slot for its `Attack` action.
+        hits = {(component.target, component.cast, component.source) for component in components
                 if component.type_ == EffectType.DAMAGE and DamageType.BASIC in component.props.tags}
         on_hit = []
-        for target, cast in hits:
+        for target, cast, source in hits:
             factor = self.attack_factors.get(cast, 1)
-            events = (self._triggered_events(Trigger.ON_HIT, event.owner, target, ActionType.BA, crit=event.crit, cast=cast,
+            events = (self._triggered_events(Trigger.ON_HIT, event.owner, target, source, crit=event.crit, cast=cast,
                                              damage_factor=factor)
-                      + self._triggered_events(Trigger.ON_GET_HIT, target, event.owner, ActionType.BA, cast=cast))
+                      + self._triggered_events(Trigger.ON_GET_HIT, target, event.owner, source, cast=cast))
             for triggered in self._now_or_queued(events, tick):
                 on_hit.extend(self._run_rule(triggered, tick))
         return on_hit
@@ -437,10 +440,13 @@ class Simulation():
                 if source is None:
                     return []  # a pet's buff while no pet is out
                 bearer = self._resolve_target(props.target, event)
-                stacks = int(evaluate_formula(props.stacks, self._context(event, event.target)))
+                context = self._context(event, event.target)
+                stacks = int(evaluate_formula(props.stacks, context))
+                duration = evaluate_formula(props.duration, context) if props.duration is not None else None
                 # The event's counterpart is who a damage block works against (the champion who triggered Bone Plating).
                 against = event.target if event.target != bearer else None
-                instance = self.actors[bearer].apply_buff(props.buff, source, stacks, tick, event.cast, event.values, against)
+                instance = self.actors[bearer].apply_buff(props.buff, source, stacks, tick, event.cast, event.values, against,
+                                                          duration)
                 if instance.end is not None:
                     self.queue.setdefault(instance.end, []).append(BuffEnd(bearer=bearer, buff=props.buff, end=instance.end))
                 self._schedule_interval(bearer, instance)
@@ -576,7 +582,8 @@ class Simulation():
         # A new attack: neither the triggering attack's crit choice nor its on-hit factor carries over.
         self._queue_rule(replace(event, rule=hit, cast=cast, crit=None, damage_factor=1), tick)
         target = self._resolve_target(props.target, event)
-        self._fire(Trigger.ON_ATTACK, event.owner, target, ActionType.BA, tick + to_ticks(windup), cast=cast,
+        self._fire(Trigger.ON_ATTACK_START, event.owner, target, event.slot, tick, cast=cast)
+        self._fire(Trigger.ON_ATTACK, event.owner, target, event.slot, tick + to_ticks(windup), cast=cast,
                    damage_factor=self.attack_factors[cast])
 
 
@@ -715,10 +722,18 @@ class Simulation():
             return False
         if event.cast is not None:
             self.spell_blocks[window] = tick + to_ticks(SPELL_SHIELD_WINDOW)
-        self._fire(Trigger.ON_SPELL_SHIELD_BLOCK, bearer, event.owner, event.slot, tick, cast=event.cast)
+        self._fire_spell_shield_block(bearer, shield, event, tick)
         self.actors[bearer].remove_buff(shield, tick)
         self._rescale_slowed_buffs(bearer, tick)
         return True
+
+
+    def _fire_spell_shield_block(self, bearer: Actor, shield: str, event: RuleEvent, tick: int) -> None:
+        # A spell shield's own rules react only to its own block (Banshee's Veil next to Sivir E), all others to any block.
+        buffs = self.actors[bearer].active_buffs
+        for triggered in self._triggered_events(Trigger.ON_SPELL_SHIELD_BLOCK, bearer, event.owner, event.slot, cast=event.cast):
+            if triggered.buff in (None, shield) or not buffs[triggered.buff].definition.spell_shield:
+                self._queue_rule(triggered, tick)
 
 
     def _rescale_slowed_buffs(self, bearer: Actor, tick: int) -> None:
@@ -804,8 +819,9 @@ class Simulation():
             self.queue.setdefault(ready, []).append(PetAttackDue(pet=pet_id))
             return
         target = self._enemy_of(pet_id)
-        action_effect = pet.do_action(Action(actor=pet_id, target=target, action_type=ActionType.BA), tick)
         cast = self._new_cast()
+        self._fire(Trigger.ON_ATTACK_START, pet_id, target, ActionType.BA, tick, cast=cast)
+        action_effect = pet.do_action(Action(actor=pet_id, target=target, action_type=ActionType.BA), tick)
         for rule_event in action_effect.rule_events:
             rule_event.cast = cast
             self._queue_rule(rule_event, action_effect.tick)

@@ -87,3 +87,58 @@ class TestRulesRunInTheirTick():
         sim.do_combo([Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.BA)])
 
         assert sorted(value for _, value in true_hits(sim)) == [2, 3]
+
+
+class TestAttackTriggers():
+
+    def test_on_hit_tells_an_abilitys_attack_from_a_basic_attack(self, load_champion):
+        # Aphelios' Duskwave volley must not get main Infernum's basic attack bonus.
+        attack = {"type_": "Attack", "props": {"target": "target", "amount": "ad"}}
+        rules = [{"trigger": "on_start", "actions": [attack]},
+                 {"trigger": "on_hit", "filter": {"source": ["ba"]}, "actions": [true_damage("1")]},
+                 {"trigger": "on_hit", "filter": {"source": ["passive"]}, "actions": [true_damage("2")]}]
+        sim = Simulation(vayne_with(load_champion, rules=rules), Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+
+        sim.do_combo([Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.BA)])
+
+        assert sorted(value for _, value in true_hits(sim)) == [1, 2]
+
+
+    def test_on_attack_start_fires_when_the_windup_starts(self, load_champion):
+        rules = [{"trigger": "on_attack_start", "actions": [true_damage("1")]},
+                 {"trigger": "on_attack", "actions": [true_damage("2")]}]
+        sim = Simulation(vayne_with(load_champion, rules=rules), Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+
+        sim.do_combo([Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.BA)])
+
+        (start, first), (launch, second) = true_hits(sim)
+        assert (start, first, second) == (0, 1, 2)
+        assert launch > start
+
+
+class TestHealthBeforeTheHit():
+
+    def test_every_damage_of_a_tick_sees_the_health_before_the_tick(self, load_champion):
+        # Dark Harvest's 50 %: two parts landing together trigger on neither if the first alone crosses the threshold.
+        rules = [{"trigger": "on_start", "actions": [true_damage("100"), true_damage("200")]},
+                 {"trigger": "on_damage_dealt",
+                  "conditions": [{"actor": "self", "key": "damage", "comparison": "Greater than", "value": "50"},
+                                 {"actor": "self", "key": "target_hp_before_hit", "comparison": "Equal",
+                                  "value": "target_max_hp"}],
+                  "actions": [true_damage("1")]}]
+        sim = Simulation(vayne_with(load_champion, rules=rules), Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+
+        sim.do_combo([])
+
+        assert sorted(value for _, value in true_hits(sim)) == [1, 1, 100, 200]
+
+
+    def test_a_later_tick_sees_the_current_health(self, load_champion):
+        darius = Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), [])
+        darius.take_effects([], 3)
+        darius.current_hp -= 100
+        darius.current_tick = 3
+        assert darius.hp_before_hit == darius.max_hp
+
+        darius.current_tick = 4
+        assert darius.hp_before_hit == darius.max_hp - 100

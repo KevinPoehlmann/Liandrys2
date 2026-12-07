@@ -309,6 +309,7 @@ class Comparison(str, Enum):
 class Trigger(str, Enum):
     ON_CAST = "on_cast"
     ON_ATTACK = "on_attack"
+    ON_ATTACK_START = "on_attack_start"  # an attack starts its windup (Sylas' passive refresh)
     ON_HIT = "on_hit"
     ON_DAMAGE_DEALT = "on_damage_dealt"
     ON_GET_HIT = "on_get_hit"

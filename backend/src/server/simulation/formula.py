@@ -15,6 +15,9 @@ TARGET_PREFIX = "target_"
 OWNER_PREFIX = "owner_"
 STACKS_PREFIX = "stacks_"
 ELAPSED_PREFIX = "elapsed_"
+REMAINING_PREFIX = "remaining_"
+# The variables that read a buff by name: `stacks_<buff>`, `elapsed_<buff>`, `remaining_<buff>`.
+BUFF_PREFIXES = (STACKS_PREFIX, ELAPSED_PREFIX, REMAINING_PREFIX)
 COOLDOWN_MULTIPLIER = "cooldown_multiplier"
 
 
@@ -29,6 +32,7 @@ class FormulaRecursionError(FormulaError):
 class StatSource(Protocol):
     level: int
     current_hp: float
+    hp_before_hit: float
     is_champion: bool
     is_ranged: bool
 
@@ -37,6 +41,7 @@ class StatSource(Protocol):
     def get_points(self, slot: ActionType) -> int: ...
     def get_buff_stacks(self, buff: str) -> int: ...
     def get_buff_elapsed(self, buff: str) -> float: ...
+    def get_buff_remaining(self, buff: str) -> float: ...
     def get_cooldown(self, slot: ActionType) -> float: ...
     def get_cooldown_multiplier(self, slot: ActionType) -> float: ...
 
@@ -82,6 +87,7 @@ STAT_VARIABLES: dict[str, Callable[[StatSource], float]] = {
     "max_hp": _total(Stat.HP), "base_hp": _base(Stat.HP), "bonus_hp": _bonus(Stat.HP),
     "current_hp": _current_hp,
     "current_hp_percent": lambda source: _current_hp(source) / source.get_stat(Stat.HP),
+    "hp_before_hit": lambda source: max(source.hp_before_hit, 0.0),  # Dark Harvest's threshold
     "missing_hp": _missing_hp,
     "missing_hp_percent": _missing_hp_percent,
     "max_mana": _total(Stat.MANA), "base_mana": _base(Stat.MANA), "bonus_mana": _bonus(Stat.MANA),
@@ -215,6 +221,8 @@ class FormulaNamespace(Mapping[str, float]):
             return actor.get_buff_stacks(name.removeprefix(STACKS_PREFIX))
         if name.startswith(ELAPSED_PREFIX):
             return actor.get_buff_elapsed(name.removeprefix(ELAPSED_PREFIX))
+        if name.startswith(REMAINING_PREFIX):
+            return actor.get_buff_remaining(name.removeprefix(REMAINING_PREFIX))
         if name in STAT_VARIABLES:
             return STAT_VARIABLES[name](actor)
         raise KeyError(name)
@@ -253,7 +261,7 @@ FUNCTION_NAMES = {"min", "max", "floor", "inf", "by_rank", "by_level"}
 EVENT_VALUES = {"damage", "health_damage", "dealer_champion", "physical", "magic", "true", "cc", "dot", "each"}
 RESERVED_NAMES = {"level", "rank", "stacks", "elapsed", "distance", "cooldown", COOLDOWN_MULTIPLIER, *RANK_VARIABLES,
                   *STAT_VARIABLES, *SLOT_PREFIXES, *FUNCTION_NAMES, *EVENT_VALUES}
-RESERVED_PREFIXES = (TARGET_PREFIX, OWNER_PREFIX, STACKS_PREFIX, ELAPSED_PREFIX, "tag_", "status_")
+RESERVED_PREFIXES = (TARGET_PREFIX, OWNER_PREFIX, *BUFF_PREFIXES, "tag_", "status_")
 
 
 def is_reserved(name: str) -> bool:

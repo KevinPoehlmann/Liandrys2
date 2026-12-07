@@ -98,6 +98,29 @@ class TestBuffInstances():
         assert vayne.buff_elapsed(instance) == pytest.approx(60 * TICK_SECONDS)
 
 
+    def test_remaining_seconds(self, vayne):
+        vayne.apply_buff("final_hour", vayne, 1, 0)
+        vayne.current_tick = 30
+
+        assert vayne.get_buff_remaining("final_hour") == pytest.approx((FINAL_HOUR_RANK_1_TICKS - 30) * TICK_SECONDS)
+        assert vayne.get_buff_remaining("tumble") == 0
+        vayne.active_buffs["final_hour"].end = None
+        assert vayne.get_buff_remaining("final_hour") == float("inf")
+
+
+    def test_an_application_can_set_its_own_duration(self, vayne, darius):
+        # Sylas' passive: an attack starting with less than 0.5 s left refreshes it to 1 s, not to its full duration.
+        vayne.apply_buff("final_hour", vayne, 1, 0)
+        refresh = ApplyBuffAction(type_=RuleActionType.APPLY_BUFF,
+                                  props=ApplyBuffProps(buff="final_hour", target=Target.SELF, stacks="0", duration="1"))
+        event = RuleEvent(rule=Rule(actions=[refresh]), slot=ActionType.R, owner=Actor.BLUE, target=Actor.RED)
+
+        Simulation(vayne, darius)._run_rule(event, 30)
+
+        assert vayne.active_buffs["final_hour"].end == 30 + to_ticks(1)
+        assert vayne.get_buff_stacks("final_hour") == 1
+
+
     def test_stacks_are_capped_at_max_stacks(self, vayne, darius):
         for _ in range(4):
             darius.apply_buff("silver_bolts", vayne, 1, 0)

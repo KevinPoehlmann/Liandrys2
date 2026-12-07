@@ -166,6 +166,7 @@ class Character():
         self.recasts: dict[ActionType, tuple[int, int]] = {}
         self.max_hp: float = self.get_stat(Stat.HP)  # the maximum `current_hp` last followed (follow_max_hp)
         self.current_hp: float = self.max_hp
+        self.hp_at_tick_start: tuple[int, float] = (-1, self.current_hp)  # (tick, health before its first effect)
         self.resource: CostResource = self._casting_resource()
         self.current_resource: float = self._max_resource()
         self.last_regen_tick: int = 0
@@ -328,6 +329,25 @@ class Character():
             return 0.0
         return min(max(self._buff_clock(instance) / instance.duration, 0.0), 1.0)
 
+    def get_buff_remaining(self, buff: str) -> float:
+        """Seconds until the buff ends: 0 if it isn't active, inf if it is endless."""
+        instance = self.active_buffs.get(buff)
+        if instance is None:
+            return 0.0
+        if instance.end is None:
+            return math.inf
+        return max(instance.end - self.current_tick, 0) * TICK_SECONDS
+
+    @property
+    def hp_before_hit(self) -> float:
+        # Health thresholds see the health before everything that lands in this tick (Dark Harvest, attack + on-hit).
+        tick, hp = self.hp_at_tick_start
+        return hp if tick == self.current_tick else self.current_hp
+
+    def _remember_hp(self, tick: int) -> None:
+        if self.hp_at_tick_start[0] != tick:
+            self.hp_at_tick_start = (tick, self.current_hp)
+
     def _buff_clock(self, instance: BuffInstance) -> float:
         """Ticks on the buff's own clock since its last (re)application; a slowed buff's clock runs slower."""
         if instance.end is None:
@@ -393,10 +413,13 @@ class Character():
             yield f"buff '{definition.name}', ", definition.rules
 
     def apply_buff(self, name: str, source: "Character", stacks: int, tick: int, cast: int | None = None,
-                   values: dict[str, float] | None = None, against: Actor | None = None) -> BuffInstance:
+                   values: dict[str, float] | None = None, against: Actor | None = None,
+                   duration: float | None = None) -> BuffInstance:
         definition, slot = source.buff_definition(name)
-        # Duration and interval see the applying cast's parameters, e.g. how long Tides of Blood is charged.
-        end = self._buff_end(definition, replace(source.formula_context(slot), event_values=values or {}), tick)
+        if duration is None:
+            # Duration and interval see the applying cast's parameters, e.g. how long Tides of Blood is charged.
+            duration = evaluate_formula(definition.duration, replace(source.formula_context(slot), event_values=values or {}))
+        end = self._buff_end(duration, tick)
         instance = self.active_buffs.get(name)
         if instance is None:
             instance = BuffInstance(definition, source, slot, 0, tick, end, duration=end - tick if end is not None else 0,
@@ -429,9 +452,8 @@ class Character():
         }
 
     @staticmethod
-    def _buff_end(definition: BuffDefinition, context: FormulaContext, tick: int) -> int | None:
+    def _buff_end(duration: float, tick: int) -> int | None:
         # 0 ends the buff after the tick it starts in; a negative duration counts as 0.
-        duration = evaluate_formula(definition.duration, context)
         return None if math.isinf(duration) else tick + to_ticks(max(duration, 0))
 
     def remove_buff(self, name: str, tick: int) -> None:
@@ -1207,13 +1229,14 @@ class Character():
     def _defer_cooldown(self, buff: str, slot: ActionType, cooldown_ticks: int, cast_end: int) -> None:
         # Until the buff is gone the cooldown can't start; its latest possible start is the end of the buff's full duration.
         definition, buff_slot = self.buff_definition(buff)
-        buff_end = self._buff_end(definition, self.formula_context(buff_slot), cast_end)
+        buff_end = self._buff_end(evaluate_formula(definition.duration, self.formula_context(buff_slot)), cast_end)
         self.pending_cooldowns[buff] = slot
         # Without a duration (Purge at rank 5) the cooldown waits until the buff is removed.
         self.cooldowns[slot] = math.inf if buff_end is None else buff_end + cooldown_ticks
 
 
     def take_effects(self, component_list: list[QueueComponent], tick: int) -> tuple[list[QueueComponent], list[EffectResult]]:
+        self._remember_hp(tick)
         damages = []
         heals = []
         shields = []

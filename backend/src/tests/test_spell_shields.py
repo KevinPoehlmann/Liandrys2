@@ -105,6 +105,27 @@ class TestSpellShield():
         assert sum(result.value + result.overheal for result in heals) == pytest.approx(50)
 
 
+    def test_a_shields_own_rules_react_only_to_its_own_block(self, load_champion):
+        # Banshee's Veil next to Sivir E: the shield ending first breaks, only its rules run; a passive rule sees any block.
+        champion = shielded(load_champion("darius"), "50")
+        heal = lambda amount: HealAction(type_=RuleActionType.HEAL, props=HealProps(target=Target.SELF, amount=amount))
+        champion.passive.buffs.append(Buff(name="short_veil", duration="5", spell_shield=True, rules=[
+            Rule(trigger=Trigger.ON_SPELL_SHIELD_BLOCK, actions=[heal("20")])]))
+        champion.passive.rules += [
+            Rule(trigger=Trigger.ON_START, actions=[
+                ApplyBuffAction(type_=RuleActionType.APPLY_BUFF, props=ApplyBuffProps(buff="short_veil", target=Target.SELF))]),
+            Rule(trigger=Trigger.ON_SPELL_SHIELD_BLOCK, actions=[heal("5")])]
+        defender = darius(champion)
+        sim = Simulation(veigar(blockable_q(load_champion("veigar"))), defender)
+
+        sim.do_combo(cast(ActionType.Q))
+
+        heals = [result for event in sim.effect_list for result in event.result
+                 if result.type_ == EffectType.HEAL and result.target == Actor.RED]
+        assert sum(result.value + result.overheal for result in heals) == pytest.approx(25)
+        assert defender.get_buff_stacks("veil") == 1
+
+
     def test_dot_ticks_are_never_blocked(self, load_champion):
         # The wiki's "persistent damage": the bleed's application can be blocked, its ticks can't.
         champion = load_champion("darius")

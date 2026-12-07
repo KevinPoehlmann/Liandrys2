@@ -20,7 +20,7 @@ from src.server.models.enums import ChangeSource
 from src.server.models.json_validation import ChampionJson
 from src.server.models.missile import missiles_named
 from src.server.models.passive import Passive
-from src.server.simulation.formula import ELAPSED_PREFIX, OWNER_PREFIX, SLOT_PREFIXES, STACKS_PREFIX, TARGET_PREFIX
+from src.server.simulation.formula import BUFF_PREFIXES, OWNER_PREFIX, SLOT_PREFIXES, TARGET_PREFIX
 
 
 LOADED_SLOTS = ("passive",) + SLOTS
@@ -28,7 +28,7 @@ LOADED_SLOTS = ("passive",) + SLOTS
 NOT_HAND_MADE = {"name", "assumptions", "values", "tooltip", "dash_hint", "raw_stats", "changes", "validated",
                  "image", "maxrank", "key", "rank_from", "icon", "spell"}
 NAME = re.compile(r"\b(?:([a-z]\w*)\.)?([A-Za-z_]\w*)\b")
-BUFF_COUNTER = re.compile(rf"\b(?:{STACKS_PREFIX}|{ELAPSED_PREFIX})(\w+)")
+BUFF_COUNTER = re.compile(rf"\b(?:{'|'.join(BUFF_PREFIXES)})(\w+)")
 # Fields that name another value of the same spell, by hash because some are only known as hashes ({91d404a5}).
 CALCULATION_REFERENCES = {field_hash(name) for name in (
     "mDataValue", "mModifiedGameCalculation", "mSpellCalculationKey", *NAMED_INTERPOLATION.values(),
@@ -198,7 +198,7 @@ def buff_renames(renamed: dict[str, str]) -> dict[str, str]:
     """Every word that names a renamed buff: the buff itself (`Buff.name`, `ApplyBuff.buff`) and the formula
     variables that read it, also on the target or owner."""
     return renamed | {f"{owner}{kind}{old}": f"{owner}{kind}{new}" for old, new in renamed.items()
-                      for owner in ("", TARGET_PREFIX, OWNER_PREFIX) for kind in (STACKS_PREFIX, ELAPSED_PREFIX)}
+                      for owner in ("", TARGET_PREFIX, OWNER_PREFIX) for kind in BUFF_PREFIXES}
 
 
 def _with_renames(values: SpellValues, renamed: dict[str, str], renamed_buffs: dict[str, str]) -> SpellValues:

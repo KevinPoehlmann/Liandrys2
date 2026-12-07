@@ -107,6 +107,7 @@ class ApplyBuffProps(StrictModel):
     buff: BuffName
     target: Target
     stacks: Formula = "1"
+    duration: Formula | None = None  # replaces the buff's duration for this application (Sylas' passive refresh to 1 s)
 
 class RemoveBuffProps(StrictModel):
     buff: BuffName
