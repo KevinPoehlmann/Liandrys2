@@ -633,3 +633,12 @@ From the pilot's format gaps (Aphelios).
 - ✅ **The wiki page of an extra ability without a spell name is found by its own name** (`_extra_name`), the one entered when it was added. The wiki's Q pages follow the weapon pages (`pre-blurb = Aphelios/Severum` on Onslaught), so "Severum" brings both: the weapon's (`skill = A`, its attacks) first, then Onslaught's. The first one feeds the loader's `dash_hint`; none of the weapon Qs dashes. Rejected: a hand-made `ExtraAbility.wiki` page field (a format change, one more field to fill), and renaming the extras to their Q names (an extra's `name` is loader-owned, the editor can't change it)
 - ✅ **The Sentry stays without a CDragon record:** `apheliosturret` has no stats of its own (no `baseHP`, `attackSpeed`, …), only a windup offset of −0.081 (0.219 s, against the 0.153 s entered from Aphelios' own windup, both unmeasured). Linking it would bring nothing; the windup is re-measured in Phase 7 like its first attack delay
 - ✅ **Calibrum's stored name** (the runtime reference from before) set to "Calibrum" directly in the DB (2026-12-07, Aphelios 16.23.1 only): the loader keeps an extra's old name when its spell has none, and the editor can't change a loader-owned field. Its wiki now finds Calibrum + Moonshot
+
+### Search in the data overview
+
+The pilot's remaining pain point: scrolling through four lists to find one object.
+
+- ✅ **One search field for all four lists** (owner), not one per type: a name like "Ignite" or "Liandry's" is found without knowing its type first. It combines with the map and "only show unvalidated" filters, and each heading shows its hit count while searching
+- ✅ **Accents, case, apostrophes and spaces don't count** (`utils/search.ts`): "kaisa" finds Kai'Sa, "liandrys" Liandry's Torment. Substring, not fuzzy: with a few hundred names a typo-tolerant match would mostly add noise
+- ✅ **Pilot format gaps sorted out:** what only Aphelios needs (a `TriggerFilter` by extra-ability key, off-hand attacks) and `on_takedown` (only matters with more than one enemy; a new trigger, so no migration later) moved to the backlog; the rest was already in Phase 5
+

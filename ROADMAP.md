@@ -28,20 +28,9 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-2-ability-system-data-mode
 
 Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manual-work-per-patch), incl. the PBE preview and the review at the end. Throwaway DB for real runs: `liandrys-patchtest`, port 27018, kept for further runs and Phase 4.
 
-## Phase 4: Admin side complete
+## Phase 4: Admin side complete ✅
 
-Done so far, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-complete): rule editor, pet snapshots, validating across patches, migration, translator leftovers, log view, the build in the simulation request, error display, editor breadcrumb, missiles and CC types, the AI drafts pilot (17 objects; decisions "AI drafts pilot"), the CDragon timing fields, the wiki values the drafts never saw (decisions "Wiki values for the drafts"), the damage modifiers (decisions "Damage modifiers"), the triggers (decisions "Triggers"), the replaced attack damage (decisions "Attacks"), casts, stages and locks (decisions "Casts, stages and locks") buffs, stats and formulas (decisions "Buffs, stats and formulas") and the loader and data check gaps (decisions "Loader and data check").
-
-Order: the format gaps one group per chat; the gaps the drafts need often go before Phase 6, so the AI learns the finished format.
-
-- [ ] **Format gaps from the pilot.** What the pilot's drafts couldn't enter, sorted by building block. Each names the objects it affects: whoever closes a gap re-checks them, since some were validated with the gap noted in their `assumptions` (`Not entered: …`). Re-drafted after the damage modifiers and waiting for review: Exhaust, Bone Plating, Liandry's Torment (Torment lost its `validated` with the Suffering re-draft), Press the Attack, Zhonya's Hourglass, Banshee's Veil (decisions "Damage modifiers"); after the triggers: Aphelios' Infernum, Dark Harvest (decisions "Triggers"); after the attacks: Sylas' passive with Petricite Burst's `attack_damage` (decisions "Attacks"); after the casts: Lux E, Ahri R, Aphelios' Gravitum Q and W, Sylas E (decisions "Casts, stages and locks"); after the DoT intervals: Ignite, Liandry's Torment (decisions "Buffs, stats and formulas")
-  - Triggers:
-    - a `TriggerFilter` can't name an extra ability by its key or leave one slot out: extra abilities sit on positional `x1`…`x9`, and on `on_get_hit` the filter resolves homes with the bearer's extra abilities, not the attacker's (Calibrum marks: every attack but Onslaught's; today `stacks_onslaught == 0`, practically exact)
-    - `on_takedown` waits for 2v2 (docs/ability-system.md, "Deferred"): Lux R's refund, Ahri's passive and R extension, Jinx' passive, Dark Harvest's cooldown reset, Darius R's reset
-  - Attacks:
-    - no off-hand attacks (an ability attacking with another weapon's effects and missile; today Aphelios copies only marks, slows and chakrams)
-  - Elsewhere: Sylas' Hijack (Phase 5 setup hook), effects at cast start (Phase 5), Ahri Q/W's and Jinx R's distance-dependent flights (Phase 5 "Distance and hitboxes")
-- [ ] **Search in the data overview:** a filter field above the lists of champions, items, runes and summoner spells, instead of scrolling (the pilot's remaining pain point; the rest of the editor ergonomics is in Phase 6)
+Done, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-complete). The pilot's format gaps that only Aphelios or 2v2 need went to the backlog; reviewing the re-drafted pilot objects moved to Phase 5, to test them with the UI.
 
 ## Phase 5: User side V1
 
@@ -61,6 +50,7 @@ Passing the build into the simulation and the error display moved before the Pha
 - [ ] Unentered runes, items and summoner spells fail silently: their passives run whether validated or not, so a rune without rules (Bone Plating) just does nothing, while a champion ability without `stages` raises `NotEnteredError`. Make them honest too, e.g. a `NotEnteredError` or a visible warning for an unvalidated or empty passive when `allow_drafts` is off
 - [ ] Decide how much of an error the user sees per `code`. Today `detail` carries the full message, internals included (fine in dev mode)
 - [ ] Look over the simulation with the UI in hand. Open question: one timeline for both champions (today: the next action waits for the previous cast, so Red can't act during Blue's cast) or one per champion (defender actions like shields or Zhonya at the same time). Decides the `Action` format and whether the combo UI has one lane or two; `windup_cancel` resetting `self.tick` is already a workaround for per-champion timing
+- [ ] **Review the re-drafted pilot objects (owner)** with the UI in hand (test each one in a combo) and set `validated` where they're right; alongside the other Phase 5 work, after the format changes that touch them (Ahri's flights with the distances); some carry a gap in their `assumptions` (`Not entered: …`). Must be done before Phase 6 measures accuracy against this set. Waiting: Exhaust, Bone Plating, Liandry's Torment (lost its `validated` with the Suffering re-draft), Press the Attack, Zhonya's Hourglass, Banshee's Veil (decisions "Damage modifiers"); Aphelios' Infernum, Dark Harvest (decisions "Triggers"); Sylas' passive with Petricite Burst's `attack_damage` (decisions "Attacks"); Lux E, Ahri R, Aphelios' Gravitum Q and W, Sylas E (decisions "Casts, stages and locks"); Ignite, Liandry's Torment (decisions "Buffs, stats and formulas")
 - [ ] UI layout via clickable mockups (after the timeline decision, before the Vue work): HTML mockups with fake data of the core view (champion setup, combo builder, chart): the current `frontend/app` design (screenshots from the Pi) plus two alternatives, compare by using them, then merge. Visual polish stays after V1
 
 ## Phase 6: AI drafts, improved and scaled
@@ -110,6 +100,11 @@ Ideas collected for later; mostly frontend.
 ## Backlog (after V1 or when needed)
 
 - Items: `ByItemEpicnessCountCalculationPart` ("per legendary item") stays reported. In 16.23 only the old mythic passives' leftovers use it (Goredrinker, Galeforce, …; also Guinsoo's, Evenshroud, Radiant Virtue), none in a live tooltip; translate it once a tooltip uses it again
+
+- Pilot format gaps left for later (no V1 need: Aphelios is an allowed oddball, takedowns only matter with more than one enemy):
+  - `TriggerFilter` naming an extra ability by its key or leaving one slot out: extra abilities sit on positional `x1`…`x9`, and on `on_get_hit` the filter resolves homes with the bearer's extra abilities, not the attacker's (Calibrum marks: every attack but Onslaught's; today `stacks_onslaught == 0`, practically exact)
+  - `on_takedown`, together with 2v2 (docs/ability-system.md, "Deferred"): Lux R's refund, Ahri's passive and R extension, Jinx' passive, Dark Harvest's cooldown reset, Darius R's reset. A new trigger, not a format change, so only these abilities get re-entered then
+  - Off-hand attacks: an ability attacking with another weapon's effects and missile (today Aphelios copies only marks, slows and chakrams)
 
 - Pydantic v2, only once everything else is polished
 - Validating across patches backward: also copy a save into older patches as long as the slot had no `changes` in between (a first entry in 26.30 also fills 26.29, … until the patch after which a change appears)

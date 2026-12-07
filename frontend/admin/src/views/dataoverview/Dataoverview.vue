@@ -40,12 +40,23 @@
         <input type="checkbox" v-model="onlyShowInvalid" />
         <span>Only show unvalidated</span>
       </label>
+
+      <input
+        type="search"
+        v-model="search"
+        placeholder="Search all…"
+        autofocus
+        class="ml-auto border rounded px-2 py-1 w-64"
+      />
     </div>
 
     <!-- 4-Column Layout for Data Sections -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
       <div v-for="(group, key) in groupedData" :key="key">
-        <h2 class="text-xl font-semibold mb-2 capitalize">{{ key }}</h2>
+        <h2 class="text-xl font-semibold mb-2 capitalize">
+          {{ key }}
+          <span v-if="search" class="text-sm font-normal text-gray-500">({{ filtered(group).length }})</span>
+        </h2>
         <div class="flex flex-col gap-2 max-h-96 overflow-y-auto">
           <div
             v-for="item in filtered(group)"
@@ -74,6 +85,7 @@ import { ref, onMounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import axios from 'axios'
 import { useEnums } from '@/utils/enums'
+import { matchesSearch } from '@/utils/search'
 
 const router = useRouter()
 const enums = useEnums()
@@ -84,6 +96,7 @@ const selectedPatch = ref("")
 const selectedMapKey = ref("")
 watch(maps, ([first]) => { selectedMapKey.value ||= first ?? "" }, { immediate: true })
 const onlyShowInvalid = ref(false)
+const search = ref("")
 
 const champions = ref([])
 const items = ref([])
@@ -131,7 +144,7 @@ function filtered(list) {
   return list.filter(obj => {
     const invalidFilter = !onlyShowInvalid.value || !obj.validated
     const mapFilter = !selectedMapKey.value || (obj.maps && obj.maps.includes(selectedMapKey.value)) || !obj.maps
-    return invalidFilter && mapFilter
+    return invalidFilter && mapFilter && matchesSearch(obj.name, search.value)
   })
 }
 
