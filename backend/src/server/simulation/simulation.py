@@ -581,6 +581,8 @@ class Simulation():
         hit = owner.attack_rule(actions, delay=str(windup))
         # A new attack: neither the triggering attack's crit choice nor its on-hit factor carries over.
         self._queue_rule(replace(event, rule=hit, cast=cast, crit=None, damage_factor=1), tick)
+        if not props.on_attack:
+            return
         target = self._resolve_target(props.target, event)
         self._fire(Trigger.ON_ATTACK_START, event.owner, target, event.slot, tick, cast=cast)
         self._fire(Trigger.ON_ATTACK, event.owner, target, event.slot, tick + to_ticks(windup), cast=cast,
@@ -624,7 +626,7 @@ class Simulation():
         flat_pen, percent_pen = self.actors[event.owner].get_penetration(sub_type)
         value = evaluate_formula(props.amount, context) * event.damage_factor
         if props.can_crit:
-            value *= self._crit_factor(event.crit, self.actors[event.owner])
+            value *= self._crit_factor(event.crit, self.actors[event.owner].crit_source())
         processed = ProcessedDamageProperties(
             value=value,
             flat_pen=flat_pen,
@@ -798,7 +800,8 @@ class Simulation():
             self.queue.setdefault(pet.end, []).append(PetExpire(pet=pet_id))
         # The pet's start rules (Tibbers' aura) belong to the summoning cast.
         self._fire(Trigger.ON_START, pet_id, self._enemy_of(pet_id), ActionType.PASSIVE, tick, cast=cast)
-        self.queue.setdefault(tick, []).append(PetAttackDue(pet=pet_id))
+        first_attack = evaluate_formula(definition.attack.first_attack_delay, pet.formula_context(ActionType.PASSIVE))
+        self.queue.setdefault(tick + to_ticks(max(first_attack, 0)), []).append(PetAttackDue(pet=pet_id))
 
 
     def _new_pet_id(self, owner: Actor, name: str) -> Actor:

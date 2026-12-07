@@ -244,13 +244,15 @@ class TestTibbers():
     def test_enraged_attacks_get_slower_with_each_attack(self, vs_darius: Simulation):
         vs_darius.do_combo(combo(ActionType.R))
 
+        # Each attack spends a stack at its launch, so its timer already runs at the next, slower speed. The enrage
+        # ends during the fourth attack's timer, which stretches it to the base speed: 0.739 never attacks.
+        speeds = (1.736, 1.536, 1.307, 1.043, 0.625, 0.625)
         start, expected_hits = SUMMON_TICK, []
-        # The four fast attacks take 92 ticks; the enrage ends on the tick the fifth starts, which still gets it.
-        for attackspeed in (1.736, 1.536, 1.307, 1.043, 0.739, 0.625):
-            attack_time, windup = attack_ticks(attackspeed)
-            expected_hits.append(start + windup)
-            start += attack_time
-        assert ENRAGE_TICKS == sum(attack_ticks(attackspeed)[0] for attackspeed in (1.736, 1.536, 1.307, 1.043)) == 92
+        for attackspeed, timer_speed in zip(speeds, speeds[1:] + (0.625,)):
+            expected_hits.append(start + attack_ticks(attackspeed)[1])
+            if attackspeed == 1.043:
+                assert start < SUMMON_TICK + ENRAGE_TICKS < start + attack_ticks(attackspeed)[0]
+            start += attack_ticks(timer_speed)[0]
         assert [tick for tick, _ in tibbers_hits(vs_darius, ActionType.BA)][:6] == expected_hits
 
 
@@ -289,10 +291,12 @@ class TestTibbers():
         second_start = SUMMON_TICK + first_time
         assert second_start > 2 * CAST_TICKS
         # Without the stun the second attack would use 1.536.
-        second_time, second_windup = attack_ticks(1.736)
+        # The second attack spends a stack at its launch, so its timer runs at 1.536.
+        _, second_windup = attack_ticks(1.736)
+        third_start = second_start + attack_ticks(1.536)[0]
         _, third_windup = attack_ticks(1.536)
         hits = [tick for tick, _ in tibbers_hits(sim, ActionType.BA)][:3]
-        assert hits == [SUMMON_TICK + first_windup, second_start + second_windup, second_start + second_time + third_windup]
+        assert hits == [SUMMON_TICK + first_windup, second_start + second_windup, third_start + third_windup]
 
 
     def test_molten_shield_also_shields_tibbers(self, vs_darius: Simulation):

@@ -6,7 +6,7 @@ from src.server.models.result import Origin
 from src.server.models.missile import Missile
 from src.server.models.pet import Pet, PetRecord
 from src.server.models.rule import DamageAction, DamageProps, Rule
-from src.server.simulation.character import MISSED_ATTACK, Character
+from src.server.simulation.character import MISSED_ATTACK, Character, clamp_attackspeed
 from src.server.simulation.exceptions import DataError
 from src.server.simulation.formula import FormulaContext, evaluate_formula
 
@@ -136,7 +136,7 @@ class PetCharacter(Character):
         base = self.get_base_stat(Stat.ATTACKSPEED_P)
         if base <= 0:
             raise DataError(f"Pet '{self.name}' needs an attackspeed stat above 0, got {base}")
-        return base * (1 + self._get_bonus_stat(Stat.ATTACKSPEED_P)) * self._get_cripple_value()
+        return clamp_attackspeed(base * (1 + self._get_bonus_stat(Stat.ATTACKSPEED_P)) * self._get_cripple_value())
 
     def get_penetration(self, dmg_sub_type: DamageSubType) -> tuple[float, float]:
         # Tibbers uses Annie's penetration (checked in game).
@@ -144,6 +144,9 @@ class PetCharacter(Character):
 
     def resolve_damage_sub_type(self, sub_type: DamageSubType) -> DamageSubType:
         return self.owner.resolve_damage_sub_type(sub_type)
+
+    def crit_source(self) -> Character:
+        return self.owner
 
     def windup_time(self, attack_time: float) -> float:
         windup = self.definition.attack.windup or (self.record and self.record.attack_windup)
@@ -159,6 +162,7 @@ class PetCharacter(Character):
             target=Target.TARGET,
             amount=attack.amount,
             dmg_type=attack.dmg_type,
-            dmg_sub_type=attack.dmg_sub_type
+            dmg_sub_type=attack.dmg_sub_type,
+            can_crit=attack.can_crit
         ))
         return self.attack_rule([damage])

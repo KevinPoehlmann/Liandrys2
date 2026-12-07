@@ -119,6 +119,7 @@ Condition:
 | `ApplyBuff(buff, target, stacks, duration)` | give a buff or add stacks; 0 stacks only refreshes. `duration` replaces the buff's for this application (Sylas' passive refreshes to 1 s) |
 | `RemoveBuff(buff, target, stacks)` | consume "next attack" buffs, reset stacks; with `stacks` only that many (Tibbers' enrage loses one per attack) |
 | `ResetAttack` | Vayne Q, Riven Q, Darius W |
+| `Attack(target, amount, can_crit, on_hit_factor, attack_speed, on_attack)` | an attack the ability makes on its own (Urgot's Purge, see Open points); `on_attack: false` fires no on-attack effects, on-hit still applies (Aphelios R) |
 | `ModifyCooldown(slot, amount \| reset \| at_most)` | Nidalee: Hunt resets R, Pounce drops to 1.5 s; no slot = the rule's own ability |
 | `Summon(pet)` | creates a pet defined in the ability's `pets` (Annie R) |
 | `Custom(function, args)` | escape hatch, see below |

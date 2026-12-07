@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from src.server.models.enums import ActionType, Actor, Comparison, DamageSubType, EffectType, Target, to_ticks
+from src.server.models.enums import ActionType, Actor, Comparison, DamageSubType, EffectType, Stat, Target, to_ticks
 from src.server.models.request import Action, Rank
 from src.server.models.rule import Buff, Condition, Input, Rule
 from src.server.simulation.character import Character
@@ -114,6 +114,48 @@ class TestAttackTriggers():
         (start, first), (launch, second) = true_hits(sim)
         assert (start, first, second) == (0, 1, 2)
         assert launch > start
+
+    def test_an_attack_without_on_attack_still_applies_on_hit(self, load_champion):
+        # Aphelios R's shots apply on-hit effects but no on-attack effects.
+        attack = {"type_": "Attack", "props": {"target": "target", "amount": "ad", "on_attack": False}}
+        rules = [{"trigger": "on_start", "actions": [attack]},
+                 {"trigger": "on_attack_start", "actions": [true_damage("1")]},
+                 {"trigger": "on_attack", "actions": [true_damage("2")]},
+                 {"trigger": "on_hit", "actions": [true_damage("3")]}]
+        sim = Simulation(vayne_with(load_champion, rules=rules), Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+
+        sim.do_combo([])
+
+        assert [value for _, value in true_hits(sim)] == [3]
+
+
+class TestAttackTimer():
+    """Tristana Q in the practice tool: attack speed lost mid-timer stretches it, attack speed gained waits."""
+
+    RAPID_FIRE = {"name": "rapid_fire", "stats": [{"stat": "attackspeed", "formula": "1"}]}
+    ATTACK_STARTS = {"trigger": "on_attack_start", "actions": [true_damage("1")]}
+
+    def second_attack_start(self, load_champion, apply_rule: dict, duration: str) -> int:
+        rules = [apply_rule, self.ATTACK_STARTS]
+        vayne = vayne_with(load_champion, rules=rules, buffs=[self.RAPID_FIRE | {"duration": duration}])
+        sim = Simulation(vayne, Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+        sim.do_combo([Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.BA)] * 2)
+        return true_hits(sim)[1][0]
+
+    @staticmethod
+    def slow_attack_ticks(load_champion) -> int:
+        return to_ticks(1 / vayne_with(load_champion, rules=[]).get_stat(Stat.ATTACKSPEED_P))
+
+    def test_attack_speed_gained_mid_timer_waits_for_the_next_attack(self, load_champion):
+        apply = {"trigger": "on_start", "delay": "0.2",
+                 "actions": [{"type_": "ApplyBuff", "props": {"buff": "rapid_fire", "target": "self"}}]}
+
+        assert self.second_attack_start(load_champion, apply, "7") == self.slow_attack_ticks(load_champion)
+
+    def test_attack_speed_lost_mid_timer_stretches_it_to_a_full_slow_attack(self, load_champion):
+        apply = {"trigger": "on_start", "actions": [{"type_": "ApplyBuff", "props": {"buff": "rapid_fire", "target": "self"}}]}
+
+        assert self.second_attack_start(load_champion, apply, "0.3") == self.slow_attack_ticks(load_champion)
 
 
 class TestHealthBeforeTheHit():

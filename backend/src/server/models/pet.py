@@ -39,6 +39,8 @@ class PetAttack(StrictModel):
     # Both come from the pet's record unless entered here.
     windup: float | None = Field(None, gt=0, lt=1)  # share of the attack time, like a champion's attack_windup
     missile_speed: int | None = None
+    can_crit: bool = False  # with the owner's crit chance and damage (Aphelios' Sentry; Yorick's ghouls and Maiden don't)
+    first_attack_delay: Formula = "0"  # seconds from the summon to the first attack
 
 
 class Pet(StrictModel):

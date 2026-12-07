@@ -48,6 +48,14 @@ class TestCharacter():
         result = aatrox_with_items._get_attackspeed()
         assert round(result, 3) == 0.916
 
+    def test_attackspeed_is_capped(self, aatrox_with_items):
+        aatrox_with_items.champion.attackspeed = 5
+        assert aatrox_with_items.get_stat(Stat.ATTACKSPEED_P) == 3.003
+
+    def test_attackspeed_has_a_floor(self, aatrox_with_items):
+        aatrox_with_items.status_effects[StatusType.CRIPPLE] = [(60, 0.9)]
+        assert aatrox_with_items.get_stat(Stat.ATTACKSPEED_P) == 0.2
+
     def test_bonus_attackspeed_includes_the_growth_per_level(self, aatrox_with_items):
         champion = aatrox_with_items.champion
         bonus = aatrox_with_items.get_stat(Stat.BONUS_ATTACKSPEED_P)

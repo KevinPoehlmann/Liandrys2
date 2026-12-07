@@ -86,6 +86,7 @@ class AttackProps(StrictModel):
     can_crit: bool = False
     on_hit_factor: Formula = "1"  # on-hit and on-attack damage of this attack (Purge: 50 %)
     attack_speed: Formula | None = None  # sets the windup; None = the champion's attack speed (Purge: fixed 3.0)
+    on_attack: bool = True  # False: fires no on-attack effects, on-hit still applies (Aphelios R, Onslaught)
 
 class HealProps(StrictModel):
     target: Target

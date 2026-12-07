@@ -56,6 +56,8 @@ MULTIPLICATIVE_STATS = {Stat.ARMOR_PEN_P, Stat.MAGIC_PEN_P, Stat.TENACITY_P}
 COMPOUNDING_STATS = {Stat.DAMAGE_TAKEN_P}
 
 # Health, mana and energy regenerate every 0.5 s (16 engine loops), half of the per-second stat each time.
+ATTACKSPEED_CAP = 3.003
+ATTACKSPEED_FLOOR = 0.2
 REGEN_SECONDS = 0.5
 REGEN_TICKS = to_ticks(REGEN_SECONDS)
 SUMMONER_SLOTS = (ActionType.S1, ActionType.S2)
@@ -95,6 +97,11 @@ def soft_cap_movespeed(speed: float) -> float:
     if speed >= 0:
         return 110 + speed * 0.5
     return 110 + speed * 0.01
+
+
+def clamp_attackspeed(attack_speed: float) -> float:
+    # Every unit's attack speed lies between 0.2 and 3.003 (wiki, Attack speed#Cap and floor).
+    return min(max(attack_speed, ATTACKSPEED_FLOOR), ATTACKSPEED_CAP)
 
 
 class Character():
@@ -156,6 +163,7 @@ class Character():
             ActionType.E: 0,
             ActionType.R: 0,
         } | {slot: 0 for slot in self.ability_dict} | {slot: 0 for slot in self.item_slots}
+        self.attack_start: int | None = None
         self.buff_definitions: dict[str, tuple[BuffDefinition, ActionType]] = self._collect_buff_definitions()
         self.blockable_rules: set[int] = self._collect_blockable_rules()
         self.extra_homes: dict[ActionType, ActionType] = self._extra_homes()
@@ -212,6 +220,8 @@ class Character():
         if at_most is not None:
             ready = min(ready, tick + to_ticks(at_most))
         self.cooldowns[slot] = ready
+        if slot == ActionType.BA:
+            self.attack_start = None
 
     def counts_as_cast(self, slot: ActionType) -> bool:
         return slot not in self.ability_dict or self.ability_dict[slot][0].counts_as_cast
@@ -513,6 +523,7 @@ class Character():
 
     def reset_attack(self, tick: int) -> None:
         self.cooldowns[ActionType.BA] = tick
+        self.attack_start = None
 
     def origin(self, slot: ActionType, buff: str | None = None, active: bool = False) -> Origin:
         if slot == ActionType.BA:
@@ -720,6 +731,10 @@ class Character():
         physical = self._adaptive_type("adaptive damage") == AdaptiveType.PHYSICAL
         return DamageSubType.PHYSIC if physical else DamageSubType.MAGIC
 
+    def crit_source(self) -> "Character":
+        """Whose crit chance and crit damage this unit's crits use (a pet's are its owner's)."""
+        return self
+
     def _adaptive_basis(self, stat: Stat) -> float:
         values = [item.stats[stat] for item in self.items if stat in item.stats]
         return sum(values) + sum(self._modifier_values(stat, exclude_slots=CHAMPION_SLOTS))
@@ -787,8 +802,7 @@ class Character():
 
     def _get_attackspeed(self) -> float:
         result = self.champion.attackspeed + self.champion.attackspeed_ratio * self._get_bonus_attackspeed()
-        result *= self._get_cripple_value()
-        return result
+        return clamp_attackspeed(result * self._get_cripple_value())
     
     def get_penetration(self, dmg_sub_type: DamageSubType) -> tuple[float, float]:
         if dmg_sub_type == DamageSubType.PHYSIC:
@@ -1045,8 +1059,15 @@ class Character():
             ready = self._action_delay(action_type, max(tick, earliest))
             if ready <= window_end:
                 return ready
-        ready = self._action_delay(action_type, max(tick, self.cooldowns[action_type]))
+        ready = self._action_delay(action_type, max(tick, self._cooldown_end(action_type)))
         return self.resource_ready(action_type, ready)
+
+    def _cooldown_end(self, slot: ActionType) -> int:
+        if slot != ActionType.BA or self.attack_start is None:
+            return self.cooldowns[slot]
+        # Attack speed lost during the attack timer stretches it to a full attack time at the new speed; attack speed
+        # gained only counts from the next attack (practice tool, Tristana Q, 4 tests; docs/league-mechanics.md).
+        return max(self.cooldowns[slot], self.attack_start + to_ticks(1 / self._get_attackspeed()))
 
     def _recast_window(self, slot: ActionType) -> tuple[int, int] | None:
         if slot not in self.recasts:
@@ -1104,6 +1125,7 @@ class Character():
     def _basic_attack(self, action: Action, tick: int) -> ActionEffect:
         attack_time = 1 / self._get_attackspeed()
         self.cooldowns[ActionType.BA] = tick + to_ticks(attack_time)
+        self.attack_start = tick
         windup_ticks = to_ticks(self.windup_time(attack_time))
         rule = self._basic_attack_rule(blinded=self.is_blinded(tick))
         event = RuleEvent(rule=rule, slot=ActionType.BA, owner=action.actor, target=action.target, crit=action.crit)

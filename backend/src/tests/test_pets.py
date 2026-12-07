@@ -133,6 +133,33 @@ class TestSummon():
         assert sim.actors[DUMMY].expired
 
 
+    def test_first_attack_waits_for_its_delay(self, annie_with_pet, darius):
+        pet = dummy_pet()
+        pet["attack"] |= {"first_attack_delay": "0.5"}
+        sim = Simulation(annie_with_pet(pet), darius)
+
+        sim.do_combo(combo(ActionType.R))
+
+        start = SUMMON_TICK + to_ticks(0.5)
+        assert [tick for tick, _ in pet_hits(sim)] == [start + 7, start + 31 + 7]
+
+
+    def test_pet_crits_with_the_owners_crit_chance(self, load_champion, load_item):
+        # The Collector gives Annie 25 % crit chance; only a pet whose attack can crit uses it (Aphelios' Sentry).
+        def first_hit(can_crit: bool) -> float:
+            pet = dummy_pet()
+            pet["attack"] |= {"can_crit": can_crit}
+            champion = without_tibbers(load_champion("annie"))
+            champion.r.pets.append(Pet.parse_obj(pet))
+            champion.r.stages[0].rules.append(Rule.parse_obj(rule(None, action("Summon", pet="dummy"))))
+            annie = Character(champion, 6, Rank(q=1, w=1, e=1, r=1), [load_item("the_collector")])
+            sim = Simulation(annie, Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+            sim.do_combo(combo(ActionType.R))
+            return pet_hits(sim)[0][1]
+
+        assert first_hit(True) == pytest.approx(first_hit(False) * (1 + 0.25 * (2 - 1)))
+
+
     def test_attack_in_flight_misses_when_the_pet_expires(self, annie_with_pet, darius):
         # Lifetime 1.1 s = 34 ticks: the second attack starts at 31 but would only hit at 38.
         sim = Simulation(annie_with_pet(dummy_pet() | {"duration": "1.1"}), darius)
@@ -169,9 +196,9 @@ class TestSummon():
 
         sim.do_combo(combo(ActionType.R))
 
-        # Frenzy (1 s = 31 ticks) doubles the attack speed: attack time 16 ticks, windup 4 ticks.
-        # The third attack starts after frenzy ended and is slow again.
-        assert [tick for tick, _ in pet_hits(sim)] == [SUMMON_TICK + 4, SUMMON_TICK + 16 + 4, SUMMON_TICK + 32 + 7]
+        # Frenzy (1 s = 31 ticks) doubles the attack speed: attack time 16 ticks, windup 4 ticks. It ends during the
+        # second attack's timer, which stretches to a full slow attack (31 ticks); the third attack is slow too.
+        assert [tick for tick, _ in pet_hits(sim)] == [SUMMON_TICK + 4, SUMMON_TICK + 16 + 4, SUMMON_TICK + 16 + 31 + 7]
 
 
     def test_pet_can_make_an_attack(self, annie_with_pet, darius):
