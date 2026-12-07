@@ -73,6 +73,6 @@ cd frontend/app && npm test && npm run typecheck     # same for the user UI
 ## Gotchas
 
 - Everything runs in dev mode with no auth or security on purpose. Credentials come from env vars, set in `docker-compose.yml`.
-- A change to the stored format needs a step in `migrations.MIGRATIONS` and a higher `database.SCHEMA_VERSIONS` (a test checks both).
+- A change to the stored format needs a step in `migrations.MIGRATIONS` and a higher `database.SCHEMA_VERSIONS` (a test checks both). So does a change to the **meaning** of a stored value, even when the format stays (owner): when a buff's `duration "0"` changed from endless to 0 s, no migration ran and entered champions kept the old meaning unnoticed.
 - Python 3.11 in the container. Pydantic v1 (the v2 migration is planned, but only after everything else is polished).
 - `requirements.txt` is a UTF-16 `pip freeze` with unused libs.

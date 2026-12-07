@@ -34,8 +34,7 @@ Done so far, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-comple
 
 Order: the format gaps one group per chat; the gaps the drafts need often go before Phase 6, so the AI learns the finished format.
 
-- [ ] **Format gaps from the pilot.** What the pilot's drafts couldn't enter, sorted by building block. Each names the objects it affects: whoever closes a gap re-checks them, since some were validated with the gap noted in their `assumptions` (`Not entered: …`). Still unvalidated: Exhaust (its damage reduction is the important part) and Bone Plating (not entered at all)
-  - Re-check after the damage modifiers: Exhaust (`damage dealt percent`), Bone Plating (`damage_block`, trigger with `dealer_champion` and `health_damage`), Liandry's Suffering, Press the Attack (`all damage dealt percent`, "until 5 s out of combat" as a buff refreshed by `on_damage_dealt`/`on_damage_taken`), Zhonya's (`Stasis` alone suffices now), Banshee's Veil (`dealer_champion`)
+- [ ] **Format gaps from the pilot.** What the pilot's drafts couldn't enter, sorted by building block. Each names the objects it affects: whoever closes a gap re-checks them, since some were validated with the gap noted in their `assumptions` (`Not entered: …`). Re-drafted after the damage modifiers and waiting for review: Exhaust, Bone Plating, Liandry's Torment (Torment lost its `validated` with the Suffering re-draft), Press the Attack, Zhonya's Hourglass, Banshee's Veil (decisions "Damage modifiers")
   - Triggers:
     - `on_hit` can't tell an ability's `Attack` from a basic attack (its source is always `ba`; Aphelios' Duskwave volley and Calibrum marks work around it)
     - an attack-start trigger (`on_attack` fires at the end of the windup; Sylas' passive refreshes when an attack starts)
