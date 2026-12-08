@@ -656,3 +656,14 @@ The pilot's remaining pain point: scrolling through four lists to find one objec
 - ✅ **A conversion ignores the conversions of everyone its formula reads**, not only the bearer's: a debuff's formula reads its source's stats (and its target's)
 - ✅ **A scenario value of the wrong shape is a `ComboError` before the setup**, whose stat formulas would fail on it first; the bounds are still checked after the setup
 - Backlog: two copies of an item with a non-unique buff, and stacking shields from the same slot (see ROADMAP)
+
+### Review of `simulation.py` (end of Phase 4)
+
+`/code-review xhigh` of `simulation.py`, `events.py`, `components.py` since `59b96e9` found 16 points, all fixed with regression tests (`test_simulation.py`, `test_spell_shields.py`, `test_buffs_stats_formulas.py`, `test_damage_modifiers.py`, `test_simulation_errors.py`, `test_group_veigar.py`, `test_migrations.py`).
+
+- ✅ **`Buff.against_trigger`** (owner): a damage block works only against the rule's counterpart when the buff asks for it. Before, every damage block applied from a cast against a champion target got `against`, so an ordinary self-cast block ignored pets. Changes the meaning of stored buffs, so the migration `DAMAGE_BLOCK_AGAINST` sets the flag on every damage block entered before it (old behaviour kept); champion v5, item/rune/summoner spell v2.
+- ✅ **Spell shields:** an `Attack` action is checked when its hit lands (the hit event carries `blockable`), not at the windup start. The 0.1 s window is keyed by bearer, slot and cast instance, so an item's on-cast rule doesn't block the ability's own hit. A blocked rule stays blocked on that bearer for its other actions, also without a cast instance.
+- ✅ **Intervals around stack decay:** the rhythm is scheduled after the slowed-while rescale (which now reschedules itself), also when the decay leaves the buff endless; a new stack that turns the last end into a decay takes that end's tick back.
+- ✅ **Stage conditions are checked at the tick the stage would start:** the wait first runs every event up to that tick, then sets the clock there (the cast would anyway), so `remaining_<buff>`, `elapsed_<buff>` and regeneration are right. If they fail, the next chance is the next queued event, or for a recast the first tick after its window, as a first cast (Lee Sin's Q2 without a mark waits for Q1). A condition that only turns true between events without one is still missed.
+- ✅ **Stage conditions** see the cast's per-cast inputs, a pet condition without a pet is false (rule conditions too), and a condition that could still hold after the wait limit says "would wait more than 600 s".
+- ✅ **Smaller ones:** `travel_time` clamps float noise at the stopping distance; an `Attack`'s on-attack-start rules get its `on_hit_factor`; errors at an attack's launch name the champion and rule; damage dealt modifiers are part of the raw damage, so they don't show as negative mitigation.

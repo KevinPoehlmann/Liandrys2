@@ -20,6 +20,7 @@ class RuleEvent:
     # An attack whose damage a buff replaces: its formulas read that buff's container, its crits that crit multiplier.
     formula_slot: ActionType | None = None
     crit_damage: str | None = None
+    blockable: bool = False  # the hit of a blockable rule's Attack: a spell shield blocks it when it lands
 
 
 @dataclass

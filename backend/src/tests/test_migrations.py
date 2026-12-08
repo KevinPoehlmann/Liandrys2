@@ -67,6 +67,20 @@ async def test_input_bounds_become_formulas_wherever_inputs_are():
     assert changes["extra_abilities"][0]["pets"][0]["passive"]["inputs"][0]["max"] == "1234567.5"
 
 
+async def test_damage_blocks_keep_working_only_against_their_trigger():
+    # Before `against_trigger`, every damage block worked only against the counterpart of the rule that applied it.
+    document = {
+        "_id": ObjectId(), "name": "Bone Plating",
+        "passive": {"buffs": [{"name": "plating", "damage_block": "30"}, {"name": "cooldown", "damage_block": None}]},
+        "stats": [],
+    }
+
+    changes = await MIGRATIONS["rune"][1].per_document(document)
+
+    assert changes == {"passive": {"buffs": [{"name": "plating", "damage_block": "30", "against_trigger": True},
+                                             {"name": "cooldown", "damage_block": None}]}}
+
+
 class TestMigrate():
 
     @pytest.fixture(autouse=True)

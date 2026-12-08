@@ -1,12 +1,14 @@
+import math
+
 import pytest
 
 from src.server.models.champion import Champion
 from src.server.models.enums import TICK_SECONDS, ActionType, Actor, EffectType, Stat, StatMode, to_ticks
 from src.server.models.request import Action, Rank
-from src.server.models.rule import Buff, Input, StatModifier
+from src.server.models.rule import Buff, Input, Rule, SlowedWhile, StatModifier
 from src.server.simulation.character import Character, ShieldInstance
 from src.server.simulation.components import ProcessedShieldProperties, QueueComponent
-from src.server.simulation.events import BuffEnd
+from src.server.simulation.events import BuffEnd, RuleEvent
 from src.server.simulation.exceptions import ComboError, DataError
 from src.server.simulation.formula import FormulaContext, evaluate_formula
 from src.server.simulation.simulation import Simulation
@@ -128,6 +130,42 @@ class TestStackDecay():
         assert interval_ticks(sim) == ticks
         assert "revd_up" not in vayne.active_buffs
 
+    def test_a_new_stack_takes_the_tick_at_the_end_back(self, load_champion):
+        # The end at 76 would have ticked for the last stack; with a second one it only decays, the rhythm goes on.
+        ticking = REVD_UP.copy(update={"duration": "2.5", "interval": "1", "tick_on_end": True, "refresh": False})
+        vayne = vayne_with(load_champion("vayne"), ticking)
+        sim = Simulation(vayne, Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+        instance = vayne.apply_buff("revd_up", vayne, 1, 0)
+        sim.queue.setdefault(instance.end, []).append(BuffEnd(bearer=Actor.BLUE, buff="revd_up", end=instance.end))
+        sim._schedule_interval(Actor.BLUE, instance)
+        add_stack = Rule.parse_obj({"actions": [{"type_": "ApplyBuff", "props": {"buff": "revd_up", "target": "self"}}]})
+        sim.queue[70] = [RuleEvent(rule=add_stack, slot=ActionType.PASSIVE, owner=Actor.BLUE, target=Actor.RED)]
+
+        assert interval_ticks(sim) == [31, 61, 91, 108]
+
+    def test_a_decay_to_an_endless_buff_keeps_ticking(self, load_champion):
+        endless = REVD_UP.copy(update={"interval": "1", "stack_decay": "inf"})
+        vayne = vayne_with(load_champion("vayne"), endless)
+        sim = Simulation(vayne, Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+        instance = vayne.apply_buff("revd_up", vayne, 2, 0)
+        sim.queue.setdefault(instance.end, []).append(BuffEnd(bearer=Actor.BLUE, buff="revd_up", end=instance.end))
+        sim._schedule_interval(Actor.BLUE, instance)
+
+        assert interval_ticks(sim, until=200) == [31, 61, 91, 122, 152, 182]
+
+    def test_a_slowed_decay_keeps_the_tick_before_its_stretched_end(self, load_champion):
+        # Ends at 152 (2.5 s at half speed); the next step ends at 184, stretched to 216, so the tick at 200 still comes.
+        slowed = REVD_UP.copy(update={"interval": "2.2", "slowed_while": [SlowedWhile(buff="pool", rate=0.5)]})
+        vayne = vayne_with(load_champion("vayne"), slowed, Buff(name="pool"))
+        sim = Simulation(vayne, Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+        vayne.apply_buff("pool", vayne, 1, 0)
+        instance = vayne.apply_buff("revd_up", vayne, 2, 0)
+        sim._rescale_slowed_buffs(Actor.BLUE, 0)
+        sim._schedule_interval(Actor.BLUE, instance)
+
+        assert interval_ticks(sim) == [67, 134, 200]
+        assert "revd_up" not in vayne.active_buffs
+
     def test_a_snapshot_follows_the_stacks_lost(self, load_champion):
         snapshot = StatModifier(stat=Stat.AD, formula="10 * stacks", snapshot=True)
         vayne = vayne_with(load_champion("vayne"), REVD_UP.copy(update={"stats": [snapshot]}))
@@ -171,8 +209,8 @@ class TestStackDecay():
         assert vayne.cooldowns[ActionType.Q] == 10 + to_ticks(2) + 30
 
 
-def interval_ticks(sim: Simulation) -> list[int]:
-    """Runs the queue and returns the ticks the buff's interval fired at."""
+def interval_ticks(sim: Simulation, until: float = math.inf) -> list[int]:
+    """Runs the queue (up to `until`) and returns the ticks the buff's interval fired at."""
     ticks, run = [], sim._interval_events
 
     def recording(buff_tick):
@@ -182,7 +220,7 @@ def interval_ticks(sim: Simulation) -> list[int]:
         return run(buff_tick)
 
     sim._interval_events = recording
-    while sim.queue:
+    while sim.queue and min(sim.queue) <= until:
         sim._run_tick(min(sim.queue))
     return ticks
 

@@ -303,6 +303,9 @@ class Buff(StrictModel):
     spell_shield: bool = False  # blocks the next hostile ability, then ends (Sivir E, Banshee's Veil)
     # Flat reduction after resistances, once per incoming cast instance, one stack each (Bone Plating).
     damage_block: Formula | None = None
+    # The damage block works only against the counterpart of the rule that applied it (Bone Plating: the champion
+    # whose damage triggered it); False = against everyone.
+    against_trigger: bool = False
     stats: list[StatModifier] = []
     rules: list[Rule] = []
 

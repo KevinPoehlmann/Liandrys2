@@ -75,8 +75,9 @@ def travel_time(distance: float, speed: float, acceleration: float = 0, max_spee
             if limit == 0:
                 raise DataError(f"The missile stops after {change_distance:g} units, before the target at {distance:g}")
             return change_time + (distance - change_distance) / limit
-    # distance = speed * t + acceleration * t² / 2, solved for t (the first time, when decelerating)
-    return (-speed + math.sqrt(speed ** 2 + 2 * acceleration * distance)) / acceleration
+    # distance = speed * t + acceleration * t² / 2, solved for t (the first time, when decelerating). A target exactly
+    # at the stopping distance leaves float noise below 0 under the root.
+    return (-speed + math.sqrt(max(speed ** 2 + 2 * acceleration * distance, 0))) / acceleration
 
 
 def missile_travel_time(distance: float, missile: Missile) -> float:
@@ -111,7 +112,7 @@ class Simulation():
         # (owner, slot, cast instance, target) -> tick from which the slot's gated rules may trigger again for that cast (cast_cooldown)
         self.cast_gates: dict[tuple, float] = {}
         self.attack_factors: dict[int, float] = {}  # cast instance of an Attack action -> its on_hit_factor
-        self.spell_blocks: dict[tuple[Actor, int], int] = {}  # (bearer, cast instance) -> tick its block window ends
+        self.spell_blocks: dict[tuple[Actor, ActionType, int], int] = {}  # (bearer, slot, cast instance) -> tick its block window ends
         self.rule_events_in_tick: tuple[int, int] = (0, 0)  # (tick, rule events run in it so far)
         self.actors: dict[Actor, Character] = {
             Actor.BLUE: blue,
@@ -188,37 +189,59 @@ class Simulation():
         if earliest > horizon:
             raise ComboError(f"{action.action_type.value} would wait more than {MAX_WAIT_SECONDS} s")
         # From `earliest` on, so a delay that pushes a recast past its window makes it a first cast.
-        ready = self._ready_tick(action, earliest)
-        # Events before the action can still change when it is ready, e.g. the hit that consumes Tumble starts Q's cooldown.
-        # An endless buff queues events forever (rank 5 Purge), so every wait stops at the horizon.
-        while self.queue and min(self.queue) <= min(ready, horizon):
-            q_tick = min(self.queue)
-            self.tick = max(self.tick, q_tick)
-            self._process_tick(q_tick)
-            if character.resolve_slot(key) != action.action_type:
-                return  # Aphelios' Phase landed: the key's new weapon doesn't wait for the old one's cooldown
+        candidate, conditions_failed = earliest, False
+        while True:
             # From the clock on: a block that ended while waiting no longer shows in the state.
-            ready = self._ready_tick(action, max(earliest, self.tick))
-        if math.isinf(ready):
-            if not math.isinf(character.check_action_delay(action.action_type, max(earliest, self.tick))):
+            ready = character.check_action_delay(action.action_type, max(candidate, self.tick))
+            # Events before the action can still change when it is ready, e.g. the hit that consumes Tumble starts Q's cooldown.
+            # An endless buff queues events forever (rank 5 Purge), so every wait stops at the horizon.
+            if self.queue and min(self.queue) <= min(ready, horizon):
+                q_tick = min(self.queue)
+                self.tick = max(self.tick, q_tick)
+                self._process_tick(q_tick)
+                if character.resolve_slot(key) != action.action_type:
+                    return  # Aphelios' Phase landed: the key's new weapon doesn't wait for the old one's cooldown
+                continue
+            if ready > horizon:
+                raise self._not_ready_error(action, ready, conditions_failed)
+            # No event comes before `ready` any more, so the stage's conditions see the state of that tick
+            # (`remaining_<buff>`, regeneration); the cast sets the clock there anyway.
+            self._set_clock(ready)
+            if self._stage_conditions_hold(action, ready):
+                self.tick = ready
+                return
+            conditions_failed = True
+            candidate = self._next_chance(action, ready)
+            if candidate is None:
                 raise ComboError(f"{action.action_type.value} can never be cast: its stage conditions never hold")
-            raise ComboError(f"{action.action_type.value} can never be used: a buff without an end blocks it or its cooldown waits for one")
-        if ready > horizon:
-            raise ComboError(f"{action.action_type.value} would wait more than {MAX_WAIT_SECONDS} s")
-        self.tick = ready
 
 
-    def _ready_tick(self, action: Action, tick: int) -> int:
-        # The conditions read the state now; only a queued event can change it, and the wait re-checks after each.
-        ready = self.actors[action.actor].check_action_delay(action.action_type, tick)
-        return ready if math.isinf(ready) or self._stage_conditions_hold(action, ready) else math.inf
+    @staticmethod
+    def _not_ready_error(action: Action, ready: float, conditions_failed: bool) -> ComboError:
+        name = action.action_type.value
+        if math.isinf(ready):
+            return ComboError(f"{name} can never be used: a buff without an end blocks it or its cooldown waits for one")
+        reason = " for its stage conditions" if conditions_failed else ""
+        return ComboError(f"{name} would wait more than {MAX_WAIT_SECONDS} s{reason}")
+
+
+    def _next_chance(self, action: Action, failed: int) -> int | None:
+        """After the stage's conditions failed at `failed`: the next queued event may change the state, and a failed recast
+        starts over as a first cast once its window has closed (Lee Sin's Q2 without a mark)."""
+        chances = [min(self.queue)] if self.queue else []
+        window = self.actors[action.actor].recast_window(action.action_type)
+        if window is not None and failed <= window[1] < math.inf:
+            chances.append(window[1] + 1)
+        return min(chances, default=None)
 
 
     def _stage_conditions_hold(self, action: Action, tick: int) -> bool:
         stage = self.actors[action.actor].stage_at(action.action_type, tick)
         if stage is None or not stage.conditions or action.target not in self.actors:
             return True  # a missing target fails later with its own message
-        event = RuleEvent(rule=Rule(), slot=action.action_type, owner=action.actor, target=action.target)
+        # With the cast's per-cast inputs, like the stage's own rules.
+        event = RuleEvent(rule=Rule(), slot=action.action_type, owner=action.actor, target=action.target,
+                          values=dict(action.params))
         # Every condition is evaluated, so a broken formula fails even where it wouldn't decide anything.
         results = [self._holds(condition, event) for condition in stage.conditions]
         return all(results) or not self.enforce_stage_conditions
@@ -361,6 +384,8 @@ class Simulation():
 
 
     def _holds(self, condition: Condition, event: RuleEvent) -> bool:
+        if condition.actor == Target.PET and self._pet_of(event.owner) is None:
+            return False  # nothing to read while no pet is out ("Tibbers is alive")
         owner = self.actors[event.owner]
         context = self._context(event, event.target)
         # The key is read from the actor's point of view, the value is the owner's formula.
@@ -395,7 +420,10 @@ class Simulation():
         hit = launch.hit
         if self.actors[hit.owner].is_blinded(q_tick):
             hit = replace(hit, rule=MISSED_ATTACK)
-        return self._now_or_queued([hit], q_tick)
+        try:
+            return self._now_or_queued([hit], q_tick)  # the travel time: a missing or unsupported missile fails here
+        except Exception as error:
+            raise self._located_in_rule(error, hit, q_tick)
 
 
     def _queue_rule(self, event: RuleEvent, tick: int) -> None:
@@ -443,8 +471,9 @@ class Simulation():
         if not self._passes_cast_gate(event, tick):
             return []
         components = []
+        blocked: set[Actor] = set()  # bearers whose spell shield blocked this rule: its other actions on them are blocked too
         for action in event.rule.actions:
-            components.extend(self._run_action(action, event, tick))
+            components.extend(self._run_action(action, event, tick, blocked))
         return components
 
 
@@ -460,11 +489,11 @@ class Simulation():
         return True
 
 
-    def _run_action(self, action: RuleAction, event: RuleEvent, tick: int) -> list[QueueComponent]:
+    def _run_action(self, action: RuleAction, event: RuleEvent, tick: int, blocked: set[Actor]) -> list[QueueComponent]:
         owner = self.actors[event.owner]
         if getattr(action.props, "target", None) == Target.PET and self._pet_of(event.owner) is None:
             return []  # a rule for the pet while no pet is out
-        if self._misses_untargetable(action, event, tick) or self._blocked_by_spell_shield(action, event, tick):
+        if self._misses_untargetable(action, event, tick) or self._blocked_by_spell_shield(action, event, tick, blocked):
             return []
         match action:
             case DamageAction(props=props):
@@ -485,7 +514,7 @@ class Simulation():
                 context = self._context(event, event.target)
                 stacks = int(evaluate_formula(props.stacks, context))
                 duration = evaluate_formula(props.duration, context) if props.duration is not None else None
-                # The event's counterpart is who a damage block works against (the champion who triggered Bone Plating).
+                # The event's counterpart, for a buff that works only against it (`against_trigger`, Bone Plating).
                 against = event.target if event.target != bearer else None
                 instance = self.actors[bearer].apply_buff(props.buff, source, stacks, tick, event.cast, event.values, against,
                                                           duration)
@@ -519,9 +548,9 @@ class Simulation():
                 bearer = self._resolve_target(props.target, event)
                 if props.buff in self.actors[bearer].active_buffs:
                     return self._run_action(RemoveBuffAction(type_=RuleActionType.REMOVE_BUFF,
-                                                             props=RemoveBuffProps(buff=props.buff, target=props.target)), event, tick)
+                                                             props=RemoveBuffProps(buff=props.buff, target=props.target)), event, tick, blocked)
                 return self._run_action(ApplyBuffAction(type_=RuleActionType.APPLY_BUFF,
-                                                        props=ApplyBuffProps(buff=props.buff, target=props.target)), event, tick)
+                                                        props=ApplyBuffProps(buff=props.buff, target=props.target)), event, tick, blocked)
             case ExecuteAction(props=props):
                 target = self._resolve_target(props.target, event)
                 execute = ProcessedDamageProperties(value=0, flat_pen=0, percent_pen=0, dmg_sub_type=DamageSubType.TRUE,
@@ -568,7 +597,9 @@ class Simulation():
     def _schedule_interval(self, bearer: Actor, instance: BuffInstance) -> None:
         next_tick = self._next_interval(instance)
         # A refresh can move the next tick; the event at the old tick no longer matches and is ignored.
-        if next_tick is not None and next_tick != instance.next_interval:
+        if next_tick is None:
+            instance.next_interval = None  # e.g. a new stack made the end a decay: its end tick is gone
+        elif next_tick != instance.next_interval:
             instance.next_interval = next_tick
             self.queue.setdefault(next_tick, []).append(BuffTick(bearer=bearer, buff=instance.definition.name, tick=next_tick))
 
@@ -624,12 +655,14 @@ class Simulation():
             target=props.target, amount=props.amount, dmg_type=[DamageType.BASIC],
             dmg_sub_type=DamageSubType.PHYSIC, can_crit=props.can_crit))
         # A new attack: neither the triggering attack's crit choice nor its on-hit factor carries over.
-        hit = replace(event, rule=owner.attack_rule([damage]), cast=cast, crit=None, damage_factor=1)
+        hit = replace(event, rule=owner.attack_rule([damage]), cast=cast, crit=None, damage_factor=1,
+                      blockable=self._is_blockable(event))
         self._queue_hit(hit, tick + to_ticks(windup))
         if not props.on_attack:
             return
         target = self._resolve_target(props.target, event)
-        self._fire(Trigger.ON_ATTACK_START, event.owner, target, event.slot, tick, cast=cast)
+        self._fire(Trigger.ON_ATTACK_START, event.owner, target, event.slot, tick, cast=cast,
+                   damage_factor=self.attack_factors[cast])
         self._fire(Trigger.ON_ATTACK, event.owner, target, event.slot, tick + to_ticks(windup), cast=cast,
                    damage_factor=self.attack_factors[cast])
 
@@ -757,21 +790,24 @@ class Simulation():
         return actor.team != event.owner.team and self.actors[actor].is_untargetable(tick)
 
 
-    def _blocked_by_spell_shield(self, action: RuleAction, event: RuleEvent, tick: int) -> bool:
-        # Only what hits the enemy is blocked; the owner's own part (a refund, a self buff) still happens.
+    def _blocked_by_spell_shield(self, action: RuleAction, event: RuleEvent, tick: int, blocked: set[Actor]) -> bool:
+        # Only what hits the enemy is blocked; the owner's own part (a refund, a self buff) still happens. An attack is
+        # blocked when its hit lands, not when its windup starts (its hit event is `blockable`).
         target = getattr(action.props, "target", None)
-        if target is None:
+        if target is None or isinstance(action, AttackAction):
             return False
         bearer = self._resolve_target(target, event)
-        if bearer.team == event.owner.team or not self.actors[event.owner].is_blocked_by_spell_shield(event.rule):
+        if bearer.team == event.owner.team or not self._is_blockable(event):
             return False
-        # One shield blocks every instance of the cast that lands within 0.1 s (Kled Q), not other abilities.
-        window = (bearer, event.cast)
-        if event.cast is not None and tick < self.spell_blocks.get(window, -math.inf):
+        # One shield blocks every instance of the cast that lands within 0.1 s (Kled Q), not other abilities or items
+        # of the same cast instance (an on-cast item rule).
+        window = (bearer, event.slot, event.cast)
+        if bearer in blocked or (event.cast is not None and tick < self.spell_blocks.get(window, -math.inf)):
             return True
         shield = self.actors[bearer].spell_shield()
         if shield is None:
             return False
+        blocked.add(bearer)
         if event.cast is not None:
             self.spell_blocks[window] = tick + to_ticks(SPELL_SHIELD_WINDOW)
         self._fire_spell_shield_block(bearer, shield, event, tick)
@@ -781,7 +817,11 @@ class Simulation():
 
 
     def _cast_was_blocked(self, event: RuleEvent) -> bool:
-        return event.cast is not None and (event.target, event.cast) in self.spell_blocks
+        return event.cast is not None and (event.target, event.slot, event.cast) in self.spell_blocks
+
+
+    def _is_blockable(self, event: RuleEvent) -> bool:
+        return event.blockable or self.actors[event.owner].is_blocked_by_spell_shield(event.rule)
 
 
     def _fire_spell_shield_block(self, bearer: Actor, shield: str, event: RuleEvent, tick: int) -> None:
@@ -803,6 +843,7 @@ class Simulation():
             instance.end = tick + math.ceil(round(remaining / rate, 6))
             instance.rate = rate
             self.queue.setdefault(instance.end, []).append(BuffEnd(bearer=bearer, buff=name, end=instance.end))
+            self._schedule_interval(bearer, instance)  # a tick between the old and the new end comes or goes
 
 
     def _is_gone(self, actor: Actor) -> bool:
@@ -945,9 +986,7 @@ class Simulation():
                 processed.extend(components)
                 processed.extend(self._on_hit_components(event, components, q_tick))
             except Exception as error:
-                owner = self.actors[event.owner]
-                raise located(error, phase="effect", tick=q_tick, origin=self._origin(event), champion=owner.name,
-                              rule=owner.rule_position(event.rule))
+                raise self._located_in_rule(error, event, q_tick)
         if processed:
             self._apply_components(processed, q_tick)
         # Like interval rules, an attack that starts on a buff's end tick still gets the buff (Tibbers' 5th enraged attack).
@@ -963,15 +1002,22 @@ class Simulation():
             next_end = bearer.expire_buff(end.buff, end.end)
             if next_end is not None:
                 self.queue.setdefault(next_end, []).append(BuffEnd(bearer=end.bearer, buff=end.buff, end=next_end))
-                # The interval gave up at the old end; the stacks left keep ticking in the same rhythm.
-                self._schedule_interval(end.bearer, bearer.active_buffs[end.buff])
             self._rescale_slowed_buffs(end.bearer, q_tick)
+            if end.buff in bearer.active_buffs:
+                # The interval gave up at the old end; the stacks left keep ticking in the same rhythm, also without an end.
+                self._schedule_interval(end.bearer, bearer.active_buffs[end.buff])
 
 
     def _arrival_events(self, dash: DashEnd, q_tick: int) -> list[RuleEvent]:
         """The stage's arrival rules without delay run in this tick; delayed ones and other rules reacting to the dash are queued."""
         self._fire(Trigger.ON_DASH_END, dash.owner, dash.target, dash.slot, q_tick, cast=dash.cast)
         return self._now_or_queued(dash.rule_events, q_tick)
+
+
+    def _located_in_rule(self, error: Exception, event: RuleEvent, q_tick: int) -> Exception:
+        owner = self.actors[event.owner]
+        return located(error, phase="effect", tick=q_tick, origin=self._origin(event), champion=owner.name,
+                       rule=owner.rule_position(event.rule))
 
 
     def _count_rule_events(self, events: list[RuleEvent], q_tick: int) -> None:

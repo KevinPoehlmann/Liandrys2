@@ -76,6 +76,10 @@ class TestTravelTime():
     def test_decelerating_missile(self, distance, seconds):
         assert travel_time(distance, 2500, -3200, 2500, 400) == pytest.approx(seconds, abs=1e-6)
 
+    def test_a_target_exactly_at_the_stopping_distance(self):
+        # Float noise left a tiny negative number under the square root.
+        assert travel_time(29352.970588235297, 2997, -153) == pytest.approx(2997 / 153)
+
     @pytest.mark.parametrize("speed, acceleration, max_speed", [
         (-500, 0, 0),
         (500, 4000, -1),

@@ -62,24 +62,30 @@ def _not_entered(document: dict) -> list[str]:
     return [slot for slot in SLOTS if not document[slot].get("stages") and not document[slot].get("validated")]
 
 
-async def _input_bounds_as_formulas(document: dict) -> dict:
-    return {key: value for key, value in document.items() if key != "_id" and _bounds_to_formulas(value)}
+def _fixed_everywhere(document: dict, fix: Callable[[dict], bool]) -> dict:
+    """The `$set` of every top-level field in which `fix` changed a nested dict (in place)."""
+    return {key: value for key, value in document.items() if key != "_id" and _fix_nested(value, fix)}
 
 
-def _bounds_to_formulas(value) -> bool:
-    """Turns every input's numeric `min`/`max` below `value` into a formula string in place; True if any changed."""
+def _fix_nested(value, fix: Callable[[dict], bool]) -> bool:
     changed = False
     if isinstance(value, dict):
-        for declared in value.get("inputs") or []:
-            for bound in ("min", "max"):
-                if isinstance(declared.get(bound), (int, float)):
-                    declared[bound] = _formula_of(declared[bound])
-                    changed = True
+        changed = fix(value)
         for inner in value.values():
-            changed = _bounds_to_formulas(inner) or changed
+            changed = _fix_nested(inner, fix) or changed
     elif isinstance(value, list):
         for inner in value:
-            changed = _bounds_to_formulas(inner) or changed
+            changed = _fix_nested(inner, fix) or changed
+    return changed
+
+
+def _bounds_to_formulas(container: dict) -> bool:
+    changed = False
+    for declared in container.get("inputs") or []:
+        for bound in ("min", "max"):
+            if isinstance(declared.get(bound), (int, float)):
+                declared[bound] = _formula_of(declared[bound])
+                changed = True
     return changed
 
 
@@ -87,8 +93,26 @@ def _formula_of(number: float) -> str:
     return str(int(number)) if float(number).is_integer() else repr(float(number))
 
 
+def _damage_block_against_trigger(buff: dict) -> bool:
+    # Before the flag, every damage block worked only against the counterpart of the rule that applied it.
+    if buff.get("damage_block") is None or "against_trigger" in buff:
+        return False
+    buff["against_trigger"] = True
+    return True
+
+
+async def _input_bounds_as_formulas(document: dict) -> dict:
+    return _fixed_everywhere(document, _bounds_to_formulas)
+
+
+async def _damage_blocks_against_trigger(document: dict) -> dict:
+    return _fixed_everywhere(document, _damage_block_against_trigger)
+
+
 INPUT_BOUNDS = Migration("`Input.min`/`max` as formulas (decisions \"Buffs, stats and formulas\")",
                          per_document=_input_bounds_as_formulas)
+DAMAGE_BLOCK_AGAINST = Migration("`Buff.against_trigger` for the damage blocks entered before it (decisions \"Review of "
+                                 "simulation.py\")", per_document=_damage_blocks_against_trigger)
 
 MIGRATIONS: dict[str, list[Migration]] = {
     "patch": [
@@ -101,10 +125,11 @@ MIGRATIONS: dict[str, list[Migration]] = {
         Migration("`cast_time` defaults from the InstantCast flag (decisions \"CDragon timing fields\")",
                   per_document=_champion_cast_times),
         INPUT_BOUNDS,
+        DAMAGE_BLOCK_AGAINST,
     ],
-    "item": [INPUT_BOUNDS],
-    "rune": [INPUT_BOUNDS],
-    "summonerspell": [INPUT_BOUNDS],
+    "item": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST],
+    "rune": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST],
+    "summonerspell": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST],
 }
 
 

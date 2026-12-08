@@ -87,7 +87,13 @@ class TestDamageDealt():
         assert Simulation._dealt_factor(DamageSubType.TRUE, slot, owner) == factor
 
 
-PLATING = Buff(name="plating", duration="10", max_stacks=3, damage_block="30")
+    def test_the_dealers_modifiers_are_part_of_the_raw_damage(self, aatrox_with_items):
+        # Mitigation is what resistances and the target's modifiers take away, so an amplification isn't negative mitigation.
+        damage = ProcessedDamageProperties(value=100, flat_pen=0, percent_pen=0, dmg_sub_type=DamageSubType.TRUE, dealt_factor=1.08)
+        assert aatrox_with_items._calculate_damage(damage) == pytest.approx((108, 108, 0))
+
+
+PLATING = Buff(name="plating", duration="10", max_stacks=3, damage_block="30", against_trigger=True)
 
 
 def bone_plating(champion: Champion) -> Champion:
@@ -140,6 +146,15 @@ class TestDamageBlock():
         _, results = aatrox_with_items._apply_damages([true_damage(100)], 30)
         assert results[0].value == 100 - blocked
         assert aatrox_with_items.get_buff_stacks("plating") == (3 if blocked == 0 else 2)
+
+
+    @pytest.mark.parametrize("flag, against", [(True, Actor.RED), (False, None)])
+    def test_only_a_buff_with_against_trigger_remembers_whom_it_blocks(self, load_champion, flag, against):
+        # A damage block from an ordinary self-cast blocks everyone, pets too.
+        champion = load_champion("darius")
+        champion.passive.buffs.append(Buff(name="block", damage_block="30", against_trigger=flag))
+        darius = character(champion)
+        assert darius.apply_buff("block", darius, 1, 0, against=Actor.RED).against == against
 
 
     def test_it_never_heals_and_counts_as_mitigated(self, aatrox_with_items):

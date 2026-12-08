@@ -478,7 +478,7 @@ class Character():
             instance.cast = cast
         if values:
             instance.values = values
-        instance.against = against
+        instance.against = against if definition.against_trigger else None
         if name in source.pending_cooldowns:
             # Its removal starts the cooldown (start_pending_cooldown), whenever that is.
             source.cooldowns[source.pending_cooldowns[name]] = math.inf
@@ -943,7 +943,8 @@ class Character():
 
         
     def _calculate_damage(self, damage: ProcessedDamageProperties) -> tuple[float, float, float]:
-        value = max(damage.value, 0)  # damage never heals
+        # Damage never heals. The dealer's modifiers belong to the raw damage, so they don't count as negative mitigation.
+        value = max(damage.value, 0) * damage.dealt_factor
         resistance = self._get_resistance(damage.dmg_sub_type)
         resistance -= (resistance * damage.percent_pen)
         resistance -= damage.flat_pen
@@ -952,7 +953,6 @@ class Character():
         if damage.dmg_sub_type != DamageSubType.TRUE:
             # True damage isn't amplified (wiki: Hemoplague, probably an old state of the ability).
             result *= 1 + self.get_stat(Stat.DAMAGE_TAKEN_P)
-        result *= damage.dealt_factor
         return result, value, value - result
 
     def _damage_block(self, damage: float, component: QueueComponent, tick: int) -> float:
@@ -1156,7 +1156,7 @@ class Character():
         """The first tick from `tick` on when the slot can start, counting its cost."""
         # A pending recast ignores the cooldown and costs nothing, but only if it can start inside its window;
         # otherwise it starts over as a first cast.
-        recast = self._recast_window(action_type)
+        recast = self.recast_window(action_type)
         if recast is not None:
             earliest, window_end = recast
             ready = self._action_delay(action_type, max(tick, earliest))
@@ -1172,7 +1172,7 @@ class Character():
         # gained only counts from the next attack (practice tool, Tristana Q, 4 tests; docs/league-mechanics.md).
         return max(self.cooldowns[slot], self.attack_start + to_ticks(1 / self._get_attackspeed()))
 
-    def _recast_window(self, slot: ActionType) -> tuple[int, int] | None:
+    def recast_window(self, slot: ActionType) -> tuple[int, int] | None:
         if slot not in self.recasts:
             return None
         recast = self.recasts[slot]
@@ -1324,7 +1324,7 @@ class Character():
         # Only the first cast pays; a recast with a cost of its own pays it with a PayCost rule.
         cooldown_ticks = self._cooldown_ticks(slot)
         start = tick if ability.cooldown_starts_on_cast else tick + cast_ticks
-        recast = self._recast_window(slot)
+        recast = self.recast_window(slot)
         if ability.cooldown_from == CooldownStage.LAST and recast is not None:
             # A pending recast ignores the cooldown, so counting from the window's end is right if it runs out.
             start = max(start, recast[1])
@@ -1344,7 +1344,7 @@ class Character():
         return DashEnd(owner=action.actor, target=action.target, slot=action.action_type, end=end, rule_events=on_arrival)
 
     def _stage_index(self, slot: ActionType, tick: int) -> int:
-        recast = self._recast_window(slot)
+        recast = self.recast_window(slot)
         if recast is not None and recast[0] <= tick <= recast[1]:
             return self.recasts[slot].stage
         return 0

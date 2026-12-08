@@ -37,7 +37,7 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-complete). Th
 `/code-review xhigh <path>`, one piece per fresh chat, most risky first. Baseline: the last review's fixes end at `59b96e9` (2026-12-01); everything after it is unreviewed. Findings get fixed with a regression test, or moved to Phase 5 / the backlog.
 
 - [x] `simulation/character.py` (~450 changed lines: damage modifiers, triggers, attacks, casts/stages/locks, DoT ticks)
-- [ ] `simulation/simulation.py` + `events.py` + `components.py`
+- [x] `simulation/simulation.py` + `events.py` + `components.py`
 - [ ] `simulation/pet.py` + `formula.py` + `data_checks.py`
 - [ ] Saving path: `routes/helpers.py`, the type routes, `routes/patch_history.py`, `database.py`, `migrations.py`, `models/ownership.py` (ETag, copy forward, migrations on the real DB)
 - [ ] Loader: `champion_builder.py`, `patchloader.py`, `cdragon.py`, `champion_patcher.py`, `wiki_text.py`

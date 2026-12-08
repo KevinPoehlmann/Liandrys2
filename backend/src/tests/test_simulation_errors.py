@@ -4,6 +4,7 @@ from src.server.models.enums import ActionType, Actor, to_ticks
 from src.server.models.request import Action, Rank
 from src.server.models.rule import Rule
 from src.server.simulation.character import Character
+from src.server.simulation.events import AttackLaunch, RuleEvent
 from src.server.simulation.exceptions import ComboError, DataError, SimulationError
 from src.server.simulation.simulation import Simulation
 
@@ -114,3 +115,15 @@ class TestComboChecks:
 
         with pytest.raises(ComboError, match="'red.tibbers' is not in the fight"):
             Simulation(vayne, darius).do_combo([at_a_pet])
+
+
+def test_an_attack_launch_error_says_where_it_came_from(load_champion, darius):
+    # The travel time is computed at the launch: a missile missing in this patch fails there.
+    vayne = with_passive_rule(load_champion, "vayne", {"missile": "unknown_missile", "actions": []})
+    sim = Simulation(vayne, darius)
+    hit = RuleEvent(rule=vayne.passive.rules[-1], slot=ActionType.BA, owner=Actor.BLUE, target=Actor.RED)
+
+    with pytest.raises(DataError) as error:
+        sim._launch(AttackLaunch(hit=hit), 7)
+
+    assert (error.value.champion, error.value.rule, error.value.tick) == (vayne.name, f"rule {len(vayne.passive.rules)}", 7)

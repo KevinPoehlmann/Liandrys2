@@ -142,6 +142,18 @@ class TestAttackTriggers():
         assert [value for _, value in true_hits(sim)] == [3]
 
 
+    def test_the_on_hit_factor_scales_on_attack_start_too(self, load_champion):
+        # Urgot's Purge: its shots deal 50 % on-hit and on-attack damage, the windup's start included.
+        attack = {"type_": "Attack", "props": {"target": "target", "amount": "ad", "on_hit_factor": "0.5"}}
+        rules = [{"trigger": "on_start", "actions": [attack]},
+                 {"trigger": "on_attack_start", "actions": [true_damage("2")]}]
+        sim = Simulation(vayne_with(load_champion, rules=rules), Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+
+        sim.do_combo([])
+
+        assert [value for _, value in true_hits(sim)] == [1]
+
+
 def vayne_with_q_condition(load_champion) -> Character:
     """Vayne's attacks mark the target on hit; Q may only start against a marked target (Gravitum Q's slow)."""
     champion = load_champion("vayne")
@@ -168,6 +180,75 @@ class TestStageConditions():
 
     def test_a_condition_that_never_holds_is_a_combo_error(self, load_champion):
         sim = Simulation(vayne_with_q_condition(load_champion), Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+
+        with pytest.raises(ComboError, match="stage conditions never hold"):
+            sim.do_combo([Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.Q)])
+
+
+    def test_a_condition_that_holds_only_past_the_wait_limit_says_so(self, load_champion):
+        vayne = vayne_with_q_condition(load_champion)
+        vayne.passive.rules.append(Rule.parse_obj({"trigger": "on_start", "delay": "700", "actions": [
+            {"type_": "ApplyBuff", "props": {"buff": "marked", "target": "target"}}]}))
+        sim = Simulation(vayne, Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+
+        with pytest.raises(ComboError, match="would wait more than 600 s for its stage conditions"):
+            sim.do_combo([Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.Q)])
+
+
+    def test_a_condition_sees_the_casts_parameters(self, load_champion):
+        champion = load_champion("vayne")
+        champion.q.inputs.append(Input(name="charge", per_cast=True))
+        champion.q.stages[0].conditions = [Condition(actor=Target.SELF, key="charge", comparison=Comparison.GE, value="1")]
+        champion.q.stages[0].rules.append(Rule.parse_obj({"actions": [true_damage("2")]}))
+        sim = Simulation(Character(champion, 6, Rank(q=1, w=1, e=1, r=1), []),
+                         Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+
+        sim.do_combo([Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.Q, params={"charge": 2})])
+
+        assert [value for _, value in true_hits(sim)] == [2]
+
+
+    def test_a_failed_recast_starts_over_once_its_window_closes(self, load_champion):
+        # Lee Sin: Q1 was blocked, so no mark; the next Q can't be Q2 and waits for the window's end to be Q1 again.
+        champion = load_champion("vayne")
+        first = champion.q.stages[0].copy(update={"rules": [Rule.parse_obj({"actions": [true_damage("1")]})]})
+        recast = first.copy(update={"recast_window": "3", "rules": [Rule.parse_obj({"actions": [true_damage("2")]})],
+                                    "conditions": [Condition(actor=Target.TARGET, key="stacks_marked", comparison=Comparison.GE, value="1")]})
+        champion.q.stages = [first, recast]
+        champion.passive.buffs.append(Buff(name="marked"))
+        sim = Simulation(Character(champion, 6, Rank(q=1, w=1, e=1, r=1), []),
+                         Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+
+        sim.do_combo([Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.Q)] * 2)
+
+        (_, first_value), (second_tick, second_value) = true_hits(sim)
+        assert (first_value, second_value) == (1, 1)
+        assert second_tick > to_ticks(3)
+
+
+    def test_a_condition_reads_the_state_at_the_tick_the_stage_starts(self, load_champion):
+        # Nothing is queued until the buff ends after 3 s, yet the condition holds at the delayed cast's tick (1.5 s).
+        champion = load_champion("vayne")
+        champion.passive.buffs.append(Buff(name="charge", duration="3"))
+        champion.passive.rules.append(Rule.parse_obj({"trigger": "on_start", "actions": [
+            {"type_": "ApplyBuff", "props": {"buff": "charge", "target": "self"}}]}))
+        champion.q.stages[0].conditions = [Condition(actor=Target.SELF, key="remaining_charge", comparison=Comparison.LE, value="2")]
+        champion.q.stages[0].rules.append(Rule.parse_obj({"actions": [true_damage("2")]}))
+        sim = Simulation(Character(champion, 6, Rank(q=1, w=1, e=1, r=1), []),
+                         Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+
+        sim.do_combo([Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.Q, delay=1.5)])
+
+        [(tick, _)] = true_hits(sim)
+        assert to_ticks(1.5) <= tick < to_ticks(3)
+
+
+    def test_a_pet_condition_without_a_pet_does_not_hold(self, load_champion):
+        # "Tibbers is alive" after Tibbers expired: the key waits like any other condition, it isn't a data error.
+        champion = load_champion("vayne")
+        champion.q.stages[0].conditions = [Condition(actor=Target.PET, key="1", comparison=Comparison.EQ, value="1")]
+        sim = Simulation(Character(champion, 6, Rank(q=1, w=1, e=1, r=1), []),
+                         Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
 
         with pytest.raises(ComboError, match="stage conditions never hold"):
             sim.do_combo([Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.Q)])
