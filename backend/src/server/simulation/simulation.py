@@ -1,5 +1,6 @@
 from collections import defaultdict
-from dataclasses import replace
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 import math
 
 
@@ -95,6 +96,17 @@ MAX_WAIT_SECONDS = 600
 MAX_RULE_EVENTS_PER_TICK = 1000
 
 
+@dataclass(eq=False)
+class Turn:
+    """A champion's next action while it waits for its start (one lane per champion)."""
+    index: int | None
+    action: Action  # as requested: its key resolves anew while it waits, a buff can swap the ability
+    earliest: int  # its delay after the end of the champion's previous action
+    horizon: int
+    candidate: float = 0  # where the search for its start goes on, later after its stage conditions failed
+    conditions_failed: bool = False
+    resolved: Action | None = None
+    ready: float = 0
 
 
 class Simulation():
@@ -107,6 +119,8 @@ class Simulation():
         self.queue: dict[int, list[QueueEntry]] = defaultdict(list)
         self.effect_list: list[TickEvent] = []
         self.last_action_tick: int = 0
+        # Per champion: the end of its previous action (its start if the windup can be cancelled); the next delay counts from it.
+        self.lane_ticks: dict[Actor, int] = {Actor.BLUE: 0, Actor.RED: 0}
         self.deaths: dict[Actor, int] = {}
         self.casts: int = 0
         # (owner, slot, cast instance, target) -> tick from which the slot's gated rules may trigger again for that cast (cast_cooldown)
@@ -125,13 +139,12 @@ class Simulation():
 
     def do_combo(self, combo: list[Action]) -> V1Response:
         self._start()
-        for i, action in enumerate(combo):
-            self.do_action(action, i)
+        self._run_actions(list(enumerate(combo)))
         self._process_remaining_queue()
         return V1Response(
             tick_rate=TICKRATE,
             damage=round(self.actors[Actor.RED].damage_taken),
-            ticks=self.tick,
+            ticks=max(self.tick, *self.lane_ticks.values()),
             last_action_tick=self.last_action_tick,
             deaths=self.deaths,
             effect_list=self.effect_list
@@ -139,16 +152,45 @@ class Simulation():
 
 
     def do_action(self, action: Action, index: int | None = None) -> None:
+        self._run_actions([(index, action)])
+
+
+    def _run_actions(self, actions: list[tuple[int | None, Action]]) -> None:
+        """Each champion's actions run in their order, and both champions act at the same time: the action that can start
+        first goes next, ties in list order. A cast only locks its own caster, so the enemy can act during it."""
+        for index, action in actions:
+            with self._locating(index, action):
+                self._check_actor(action.actor)
+        pending = list(actions)
+        turns: dict[Actor, Turn] = {}
+        while pending:
+            for index, action in pending:
+                if action.actor not in turns:
+                    turns[action.actor] = self._new_turn(index, action)
+            turn = self._next_turn([turns[actor] for actor in dict.fromkeys(action.actor for _, action in pending)])
+            with self._locating(turn.index, turn.resolved):
+                self._check_target(turn.resolved)
+                self._cast(turn.resolved)
+            pending.remove(next(entry for entry in pending if entry[1] is turn.action))
+            del turns[turn.action.actor]
+            for waiting in turns.values():
+                waiting.candidate = waiting.earliest  # the cast changed the state: its stage conditions get a new chance
+
+
+    @contextmanager
+    def _locating(self, index: int | None, action: Action):
         try:
-            self._check_actor(action.actor)
-            self._process_queue()
-            action = self._wait_for_resolved_slot(action)
-            self._check_target(action)
-            self._cast(action)
+            yield
         except Exception as error:
             character = self.actors.get(action.actor)
             raise located(error, phase="cast", action_index=index, action_type=action.action_type, actor=action.actor,
                           champion=character.name if character else None)
+
+
+    def _new_turn(self, index: int | None, action: Action) -> Turn:
+        lane_tick = self.lane_ticks[action.actor]
+        earliest = lane_tick + to_ticks(action.delay)
+        return Turn(index, action, earliest, horizon=lane_tick + to_ticks(MAX_WAIT_SECONDS), candidate=earliest)
 
 
     def _check_actor(self, actor: Actor) -> None:
@@ -163,17 +205,43 @@ class Simulation():
             raise ComboError(f"Target '{action.target}' is not in the fight")
 
 
-    def _wait_for_resolved_slot(self, action: Action) -> Action:
-        """Waits until the key's current ability is ready. A buff that starts or ends meanwhile can change that ability."""
-        character = self.actors[action.actor]
-        earliest = self.tick + to_ticks(action.delay)
-        horizon = self.tick + to_ticks(MAX_WAIT_SECONDS)
-        resolved = None
-        while resolved is None or resolved.action_type != character.resolve_slot(action.action_type):
-            resolved = action.copy(update={"action_type": character.resolve_slot(action.action_type)})
-            self._check_slot(resolved)
-            self._wait_until_ready(resolved, action.action_type, max(earliest, self.tick), horizon)
-        return resolved
+    def _next_turn(self, turns: list[Turn]) -> Turn:
+        """Runs the queue up to the first tick one of the turns can start, and returns that turn with the clock set there."""
+        while True:
+            self._process_queue()
+            for turn in turns:
+                with self._locating(turn.index, turn.action):
+                    self._find_start(turn)
+            bounds = [min(turn.ready, turn.horizon) for turn in turns]
+            # Events before a start can still change it, e.g. the hit that consumes Tumble starts Q's cooldown.
+            # An endless buff queues events forever (rank 5 Purge), so every wait stops at the horizon.
+            if self.queue and min(self.queue) <= min(bounds):
+                q_tick = min(self.queue)
+                self.tick = max(self.tick, q_tick)
+                self._process_tick(q_tick)
+                continue
+            turn = turns[bounds.index(min(bounds))]
+            with self._locating(turn.index, turn.resolved):
+                if self._starts(turn, others=[other for other in turns if other is not turn]):
+                    return turn
+
+
+    def _find_start(self, turn: Turn) -> None:
+        character = self.actors[turn.action.actor]
+        resolved = turn.action.copy(update={"action_type": character.resolve_slot(turn.action.action_type)})
+        if turn.resolved is not None and resolved.action_type != turn.resolved.action_type:
+            # A swap landed (Aphelios' Phase): the key's new weapon doesn't wait for the old one's cooldown or conditions.
+            turn.candidate, turn.conditions_failed = turn.earliest, False
+        turn.resolved = resolved
+        self._check_slot(resolved)
+        if turn.earliest > turn.horizon:
+            raise ComboError(f"{resolved.action_type.value} would wait more than {MAX_WAIT_SECONDS} s")
+        if math.isinf(turn.candidate):
+            turn.ready = math.inf
+            return
+        # From `earliest` on, so a delay that pushes a recast past its window makes it a first cast.
+        # From the clock on: a block that ended while waiting no longer shows in the state.
+        turn.ready = character.check_action_delay(resolved.action_type, max(int(turn.candidate), self.tick))
 
 
     def _check_slot(self, action: Action) -> None:
@@ -182,44 +250,29 @@ class Simulation():
             raise ComboError(f"{character.name} has nothing in slot {action.action_type.value}")
 
 
-    def _wait_until_ready(self, action: Action, key: ActionType, earliest: int, horizon: int) -> None:
-        """Waits until the resolved ability can start, or until the key resolves to another one (a swap landed)."""
-        character = self.actors[action.actor]
-        self._process_queue()
-        if earliest > horizon:
-            raise ComboError(f"{action.action_type.value} would wait more than {MAX_WAIT_SECONDS} s")
-        # From `earliest` on, so a delay that pushes a recast past its window makes it a first cast.
-        candidate, conditions_failed = earliest, False
-        while True:
-            # From the clock on: a block that ended while waiting no longer shows in the state.
-            ready = character.check_action_delay(action.action_type, max(candidate, self.tick))
-            # Events before the action can still change when it is ready, e.g. the hit that consumes Tumble starts Q's cooldown.
-            # An endless buff queues events forever (rank 5 Purge), so every wait stops at the horizon.
-            if self.queue and min(self.queue) <= min(ready, horizon):
-                q_tick = min(self.queue)
-                self.tick = max(self.tick, q_tick)
-                self._process_tick(q_tick)
-                if character.resolve_slot(key) != action.action_type:
-                    return  # Aphelios' Phase landed: the key's new weapon doesn't wait for the old one's cooldown
-                continue
-            if ready > horizon:
-                raise self._not_ready_error(action, ready, conditions_failed)
-            # No event comes before `ready` any more, so the stage's conditions see the state of that tick
-            # (`remaining_<buff>`, regeneration); the cast sets the clock there anyway.
-            self._set_clock(ready)
-            if self._stage_conditions_hold(action, ready):
-                self.tick = ready
-                return
-            conditions_failed = True
-            candidate = self._next_chance(action, ready)
-            if candidate is None:
-                raise ComboError(f"{action.action_type.value} can never be cast: its stage conditions never hold")
+    def _starts(self, turn: Turn, others: list[Turn]) -> bool:
+        """Whether the turn starts at its ready tick; no queued event comes before it any more."""
+        if turn.ready > turn.horizon:
+            raise self._not_ready_error(turn.resolved, turn.ready, turn.conditions_failed)
+        # The stage's conditions see the state of that tick (`remaining_<buff>`, regeneration).
+        self.tick = int(turn.ready)
+        self._set_clock(self.tick)
+        if self._stage_conditions_hold(turn.resolved, self.tick):
+            return True
+        turn.conditions_failed = True
+        chance = self._next_chance(turn.resolved, self.tick)
+        if chance is None:
+            if all(math.isinf(other.ready) for other in others):
+                raise ComboError(f"{turn.resolved.action_type.value} can never be cast: its stage conditions never hold")
+            chance = math.inf  # until the enemy's next action changes the state
+        turn.candidate = chance
+        return False
 
 
     @staticmethod
     def _not_ready_error(action: Action, ready: float, conditions_failed: bool) -> ComboError:
         name = action.action_type.value
-        if math.isinf(ready):
+        if math.isinf(ready) and not conditions_failed:
             return ComboError(f"{name} can never be used: a buff without an end blocks it or its cooldown waits for one")
         reason = " for its stage conditions" if conditions_failed else ""
         return ComboError(f"{name} would wait more than {MAX_WAIT_SECONDS} s{reason}")
@@ -279,23 +332,23 @@ class Simulation():
         elif character.counts_as_cast(action.action_type, start):
             # The cast event comes at the start of the cast time (Spellblade, Riven's Runic Blade).
             self._fire(Trigger.ON_CAST, action.actor, action.target, action.action_type, start, cast=cast)
-        action_effect = character.do_action(action, self.tick, self.actors.get(action.target))
-        self.tick = action_effect.tick
+        action_effect = character.do_action(action, start, self.actors.get(action.target))
+        end = action_effect.tick
         queue = self._queue_hit if is_attack else self._queue_rule
         for rule_event in action_effect.rule_events:
             rule_event.cast = cast
-            queue(rule_event, self.tick)
+            queue(rule_event, end)
         if action_effect.dash:
             action_effect.dash.cast = cast
             for rule_event in action_effect.dash.rule_events:
                 rule_event.cast = cast
             self.queue.setdefault(action_effect.dash.end, []).append(action_effect.dash)
         if is_attack:
-            self._fire(Trigger.ON_ATTACK, action.actor, action.target, action.action_type, self.tick, cast=cast)
-        if action_effect.windup_cancel:
-            # Everything else still waits for the windup; the cancelling slots may start right away.
-            character.lock(action_effect.tick, action_effect.windup_cancel)
-            self.tick = start
+            self._fire(Trigger.ON_ATTACK, action.actor, action.target, action.action_type, end, cast=cast)
+        # The clock stays at the start: only the caster waits for its cast time or windup, the enemy acts meanwhile.
+        # Slots that cancel the windup may start right away, and the next delay counts from the start then.
+        character.lock(end, action_effect.windup_cancel)
+        self.lane_ticks[action.actor] = start if action_effect.windup_cancel else end
 
 
     def _new_cast(self) -> int:

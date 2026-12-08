@@ -120,11 +120,12 @@ class TestCleanse():
         sim = Simulation(annie, cleansing_vayne)
 
         # Annie's Q stuns Vayne at tick 11; Vayne cleanses at tick 16, during the stun, and attacks right away.
-        sim.do_combo([blue(ActionType.Q), blue(ActionType.W), red(ActionType.S1), red(ActionType.BA)])
+        cleanse_during_stun = Action(actor=Actor.RED, target=Actor.BLUE, action_type=ActionType.S1, delay=0.5)
+        sim.do_combo([blue(ActionType.Q), cleanse_during_stun, red(ActionType.BA)])
 
         [(attack, _)] = [(tick, result) for tick, result in results(sim, EffectType.DAMAGE, target=Actor.BLUE)]
         assert attack < STUN_LVL_6_END
-        assert sim.last_action_tick == 2 * CAST_TICKS
+        assert sim.last_action_tick == to_ticks(0.5)
 
 
     def test_removes_ignites_damage_but_not_its_grievous_wounds(self, load_champion, ignite, cleanse):

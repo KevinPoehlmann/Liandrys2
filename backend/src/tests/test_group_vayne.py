@@ -217,6 +217,7 @@ class TestVayneTiming():
         assert vayne.get_buff_stacks("final_hour_stealth") == 1
 
         vs_darius.do_action(aa)
+        vs_darius.tick = vayne.attack_start + to_ticks(vayne.windup_time(1 / vayne._get_attackspeed()))  # the launch
         vs_darius._process_queue()
         assert vayne.get_buff_stacks("final_hour_stealth") == 0
 

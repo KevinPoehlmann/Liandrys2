@@ -49,7 +49,7 @@ frontend/admin/     admin UI (Vue 3 + Vite + Tailwind, new code in TypeScript) :
 
 **Game rules:** [docs/league-mechanics.md](docs/league-mechanics.md) collects the live League mechanics (mitigation order, crit, shields, CC, movement speed, ...) with what the simulation does today. Check it before building simulation logic.
 
-**Simulation:** one tick is 0.033 s like the game server (`TICK_SECONDS`, `TICKRATE` ≈ 30.3). Convert seconds only with `to_ticks` (rounds up to whole ticks and removes float noise). `Simulation.do_combo` walks the actions. `Character.do_action` returns `RuleEvent`s that the simulation queues by tick (delay, travel time); buffs add `BuffTick`/`BuffEnd` events, pets `PetAttackDue`/`PetExpire`. `_process_tick` runs the rules into `QueueComponent`s, and each target `take_effects` (resistances, shields, heals, CC). The simulation owns time; the Character only reacts.
+**Simulation:** one tick is 0.033 s like the game server (`TICK_SECONDS`, `TICKRATE` ≈ 30.3). Convert seconds only with `to_ticks` (rounds up to whole ticks and removes float noise). `Simulation.do_combo` runs one lane per champion on one clock: each champion's actions in their order, the one that can start first goes next, and a cast only locks its own caster. `Character.do_action` returns `RuleEvent`s that the simulation queues by tick (delay, travel time); buffs add `BuffTick`/`BuffEnd` events, pets `PetAttackDue`/`PetExpire`. `_process_tick` runs the rules into `QueueComponent`s, and each target `take_effects` (resistances, shields, heals, CC). The simulation owns time; the Character only reacts.
 
 ## Commands
 

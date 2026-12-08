@@ -16,7 +16,8 @@ class TestSimulation():
 
     def test_cast(self, sim: Simulation, action_effect_aa):
         sim._cast(Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.BA))
-        assert sim.tick == 7
+        # The clock stays at the start, only the attacker waits for the windup.
+        assert (sim.tick, sim.lane_ticks) == (0, {Actor.BLUE: 7, Actor.RED: 0})
         assert list(sim.queue.keys())[0] == 7
         # The queued attack launches then and carries its cast instance (the first cast of the simulation).
         assert list(sim.queue.values())[0][0] == AttackLaunch(hit=replace(action_effect_aa.rule_events[0], cast=1))

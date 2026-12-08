@@ -19,7 +19,9 @@ class Action(BaseModel):
     action_type: ActionType
     outcome: str | None = None
     crit: bool | None = None  # for attacks: True/False picks it, None uses the expected value
-    delay: float = Field(0, ge=0)  # seconds to wait after the previous action before this one may start (Urgot's Purge)
+    # Seconds to wait after the end of the actor's own previous action before this one may start (Urgot's Purge); the
+    # first action of a champion waits from the fight's start. Each champion's actions run in their order, both at once.
+    delay: float = Field(0, ge=0)
     params: dict[str, float] = {}  # values of the ability's per-cast inputs (Bushwhack's step-in time)
 
 

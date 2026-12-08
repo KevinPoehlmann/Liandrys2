@@ -298,7 +298,7 @@ Pages: Cast_time, Channel (both marked partly outdated)
 | Jinx E | thrown while running, chompers leave in the first frame, land 0.4 s later | none ✓ | InstantCast ✓ (`mCastTime` 0.25 is no delay) |
 | Zhonya's, Exhaust, Heal | instant | | InstantCast ✓ (`castFrame` 25 / 10 is animation) |
 
-**Simulation:** `cast_time` is a formula (so attack-speed scaling works) and locks the caster until the rules land. ✓ `cooldown_starts_on_cast` covers the exception list. ✓ `Stage.cast_time` for recasts, `cooldown_from` (first/each/last) for recast cooldowns. ✓ ⚠ A cooldown restart by an effect (Shyvana Q) has no action yet. ⚠ No effects before the end of the cast time (rule delays only go forward). ⚠ No channels (Katarina R, Karthus R): needs interrupt handling once the enemy acts in the combo.
+**Simulation:** `cast_time` is a formula (so attack-speed scaling works) and locks the caster until the rules land. ✓ `cooldown_starts_on_cast` covers the exception list. ✓ `Stage.cast_time` for recasts, `cooldown_from` (first/each/last) for recast cooldowns. ✓ ⚠ A cooldown restart by an effect (Shyvana Q) has no action yet. ⚠ No effects before the end of the cast time (rule delays only go forward). ✓ The cast locks only its caster: the enemy acts meanwhile (one lane per champion, decisions "Timeline"). ⚠ CC during a cast doesn't interrupt it (as the wiki says; the owner suspects it does, to measure), and CC during a windup doesn't cancel the attack. ⚠ No channels (Katarina R, Karthus R): need interrupt handling, now that the enemy acts during them.
 
 ## Summoned units (pets)
 Pages: Champion_summoned_units (wiki marks it outdated, last updated V14.22)

@@ -251,7 +251,8 @@ class TestSanguinePool():
         sim = Simulation(vladimir(load_champion), darius)
 
         # Darius' attack puts his bleed on Vladimir before the pool starts.
-        sim.do_combo([red(ActionType.BA), *combo(ActionType.W)])
+        pool_after_the_hit = Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.W, delay=0.5)
+        sim.do_combo([red(ActionType.BA), pool_after_the_hit])
 
         [attack] = hits_on_vladimir(sim, ActionType.BA)
         bleed = hits_on_vladimir(sim, ActionType.PASSIVE)
@@ -264,7 +265,7 @@ class TestSanguinePool():
 
         # Tibbers comes at the end of Annie's R; Vladimir pools in the same tick.
         sim.do_combo([Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.R),
-                      Action(actor=Actor.RED, target=Actor.BLUE, action_type=ActionType.W)])
+                      Action(actor=Actor.RED, target=Actor.BLUE, action_type=ActionType.W, delay=0.25)])
 
         pool_end = CAST_TICKS + POOL_TICKS
         tibbers = [
