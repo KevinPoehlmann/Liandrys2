@@ -1,6 +1,7 @@
 import ast
 import keyword
 import math
+import operator
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
@@ -270,12 +271,52 @@ def is_reserved(name: str) -> bool:
     return keyword.iskeyword(name) or name in RESERVED_NAMES or name.startswith(RESERVED_PREFIXES)
 
 
+def is_equal(first: float, second: float) -> bool:
+    # Heals and regeneration leave float noise: a full-health check must still hold.
+    return math.isclose(first, second, abs_tol=1e-9)
+
+
+COMPARISONS: dict[str, Callable[[float, float], bool]] = {
+    "Lt": operator.lt, "LtE": operator.le, "Gt": operator.gt, "GtE": operator.ge,
+    "Eq": is_equal, "NotEq": lambda first, second: not is_equal(first, second),
+}
+
+
+def _compare(operators: tuple[str, ...], *operands: float) -> bool:
+    return all(COMPARISONS[name](first, second) for name, first, second in zip(operators, operands, operands[1:]))
+
+
+def _table_entry(table: list[float], index: float) -> float:
+    # Python would read a negative index from the end: rank 0 in `[...][rank - 1]` gave the last rank's value.
+    if not 0 <= index < len(table) or index != int(index):
+        raise FormulaError(f"Table index {index:g} is no whole number from 0 to {len(table) - 1}")
+    return table[int(index)]
+
+
+# Names a formula can't write (no `__`), put in by `_Rewrite` after the syntax check.
+TABLE_ENTRY, COMPARE = "__table_entry", "__compare"
+
+
+class _Rewrite(ast.NodeTransformer):
+    """Tables and comparisons run through `_table_entry` and `_compare` instead of Python's own rules."""
+
+    def visit_Subscript(self, node: ast.Subscript) -> ast.Call:
+        self.generic_visit(node)
+        return ast.Call(func=ast.Name(TABLE_ENTRY, ast.Load()), args=[node.value, node.slice], keywords=[])
+
+    def visit_Compare(self, node: ast.Compare) -> ast.Call:
+        self.generic_visit(node)
+        operators = ast.Constant(tuple(type(operator_).__name__ for operator_ in node.ops))
+        return ast.Call(func=ast.Name(COMPARE, ast.Load()), args=[operators, node.left, *node.comparators], keywords=[])
+
+
 CALLABLE_NAMES = FUNCTION_NAMES - {"inf"}
 # No `**`: `9 ** 9 ** 9` on integers runs practically forever.
 ALLOWED_NODES = (ast.Expression, ast.Constant, ast.Name, ast.Load, ast.Attribute, ast.Call, ast.BinOp, ast.UnaryOp,
                  ast.Compare, ast.IfExp, ast.List, ast.Subscript,  # tables like `[0.6, 0.7][stacks_tibbers_enrage]`
                  ast.Add, ast.Sub, ast.Mult, ast.Div, ast.USub, ast.UAdd,
                  ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.Eq, ast.NotEq)
+TABLES_ONLY = "a list is only allowed as a table: [a, b, c][index]"
 
 
 def _syntax_problem(node: ast.AST) -> str | None:
@@ -305,7 +346,16 @@ def compile_formula(formula: str) -> CodeType:
     for node in ast.walk(tree):
         if problem := _syntax_problem(node):
             raise FormulaError(f"Invalid formula '{formula}': {problem}")
-    return compile(tree, "<formula>", "eval")
+    if not _only_tables(tree):
+        raise FormulaError(f"Invalid formula '{formula}': {TABLES_ONLY}")
+    return compile(ast.fix_missing_locations(_Rewrite().visit(tree)), "<formula>", "eval")
+
+
+def _only_tables(tree: ast.AST) -> bool:
+    # Any other list could be repeated: `[0] * 99999999999999` fills the memory.
+    tables = [node.value for node in ast.walk(tree) if isinstance(node, ast.Subscript)]
+    lists = [node for node in ast.walk(tree) if isinstance(node, ast.List)]
+    return all(isinstance(table, ast.List) for table in tables) and len(lists) == len(tables)
 
 
 def evaluate_formula(formula: str, context: FormulaContext) -> float:
@@ -318,6 +368,8 @@ def evaluate_formula(formula: str, context: FormulaContext) -> float:
         "inf": math.inf,
         "by_rank": _by_rank(context),
         "by_level": _by_level(context),
+        TABLE_ENTRY: _table_entry,
+        COMPARE: _compare,
     }
     try:
         result = float(eval(code, functions, FormulaNamespace(context)))
@@ -329,7 +381,7 @@ def evaluate_formula(formula: str, context: FormulaContext) -> float:
         raise FormulaError(f"Unknown variable in formula '{formula}': {error}") from error
     except RecursionError:
         raise FormulaRecursionError(f"Formula '{formula}' reads itself without end (a cooldown that reads `cooldown`?)") from None
-    # floor(inf) is an OverflowError, floor(0 * inf) a ValueError, a table index out of range an IndexError.
+    # floor(inf) is an OverflowError, floor(0 * inf) a ValueError.
     except (TypeError, ArithmeticError, ValueError, LookupError, AttributeError) as error:
         raise FormulaError(f"Invalid formula '{formula}': {type(error).__name__}: {error}") from error
     if math.isnan(result):

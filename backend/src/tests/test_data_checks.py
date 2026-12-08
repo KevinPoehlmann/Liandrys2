@@ -160,7 +160,7 @@ def test_an_extra_ability_runs_every_rank_of_its_rank_from_slot():
     takedown.maxrank = 3
     takedown.stats = [StatModifier(stat=Stat.AD, formula="1 / (rank - 4)")]
 
-    assert dry_run(champion)[takedown.key].startswith("rank 4")
+    assert dry_run(champion)["extra 'takedown'"].startswith("rank 4")
 
 
 def test_an_unranked_ability_runs_once_and_by_rank_fails_there():
@@ -200,10 +200,11 @@ def test_references_that_do_nothing_are_warned():
     assert "'hitt'" in warnings[0] and "'no_such_input'" in warnings[1] and "'no_such_buff'" in warnings[2]
 
 
-def test_a_buff_lasting_0_seconds_is_warned():
+@pytest.mark.parametrize("duration", ["0", "0.0", " 0"])
+def test_a_buff_lasting_0_seconds_is_warned(duration):
     # The old way to write an endless buff; endless is "inf" now.
     champion = riven()
-    champion.r.buffs[0].duration = "0"
+    champion.r.buffs[0].duration = duration
 
     warnings = static_warnings(champion)
 
@@ -277,3 +278,73 @@ def test_a_broken_stage_condition_fails():
     champion.q.stages[0].conditions = [Condition(actor=Target.SELF, key="NoSuchValue", comparison=Comparison.GE, value="1")]
 
     assert "NoSuchValue" in dry_run(champion)["Q"]
+
+
+def test_a_save_that_repairs_a_broken_setup_is_no_error():
+    # The broken stored setup hid how Q did before, so Q's failure can't count as new.
+    stored = riven()
+    stored.passive.stats = [*stored.passive.stats, StatModifier(stat=Stat.HP, formula="BrokenByPatch")]
+    stored.q.stages[0].rules.append(damage("AlsoBroken"))
+    merged = stored.copy(deep=True)
+    merged.passive.stats = merged.passive.stats[:-1]
+
+    found = check(stored, merged)
+
+    assert found.errors == []
+    assert found.warnings[0].startswith("Fails, unknown whether before this save") and "AlsoBroken" in found.warnings[0]
+
+
+def test_an_old_failure_at_another_tick_stays_old():
+    # More attack speed moves the on-hit failure to another tick.
+    stored = riven()
+    stored.q.rules = [*stored.q.rules, damage("OldTypo").copy(update={"trigger": Trigger.ON_HIT})]
+    merged = stored.copy(deep=True)
+    merged.passive.stats = [*merged.passive.stats, StatModifier(stat=Stat.ATTACKSPEED_P, formula="0.5")]
+
+    found = check(stored, merged)
+
+    assert found.errors == [] and "OldTypo" in found.warnings[0]
+
+
+def test_extra_ability_keys_dont_pass_for_the_fixed_labels():
+    # A failing extra keyed "setup" used to stop the check, so the extras after it went unchecked.
+    champion = nidalee()
+    takedown, _, swipe = champion.extra_abilities
+    takedown.key = "setup"
+    for buff in champion.r.buffs:
+        buff.replaces = {slot: "setup" if key == "takedown" else key for slot, key in buff.replaces.items()}
+    for extra in (takedown, swipe):
+        extra.stages[0].rules.append(damage("NoSuchValue"))
+
+    assert list(dry_run(champion)) == ["extra 'setup'", "extra 'swipe'"]
+
+
+def gunblade() -> Item:
+    return load("src/tests/static/test_group/items/hextech_gunblade.json")
+
+
+def test_an_item_cooldown_reading_the_haste_factor_is_not_warned():
+    # Items get no ability haste (cooldown_multiplier is 1 there), so nothing is applied twice.
+    item = gunblade()
+    item.active.cooldown = "Cooldown * cooldown_multiplier"
+
+    assert static_warnings(item) == []
+
+
+def test_item_containers_read_each_others_values():
+    # Like the simulation: one passive reads a value the other passive defines.
+    item = load("src/tests/static/test_group/items/blade_of_the_ruined_king.json")
+    first, second = item.passives
+    first.rules.append(damage("SiblingValue"))
+    second.values = second.values | {"SiblingValue": "stacks_typo"}
+
+    assert static_warnings(item) == [f"{item.name} {first.name}: formulas read buffs nobody here defines "
+                                     "(0 then, a typo?): typo"]
+
+
+def test_a_missile_with_zero_speed_formulas_is_not_warned(load_champion):
+    veigar = load_champion("veigar")
+    veigar.missiles = {"VeigarR": Missile(movement="FixedSpeedMovement", speed=500)}
+    veigar.r.stages[0].rules[0].speed = "0.0"
+
+    assert not any("replaces the rule's speed" in warning for warning in static_warnings(veigar))

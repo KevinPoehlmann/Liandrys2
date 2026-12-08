@@ -235,6 +235,44 @@ class TestLookups():
         assert evaluate_formula("[0.625, 0.739, 1.043][stacks_tumble]", FormulaContext(source=vayne)) == 0.739
 
 
+    @pytest.mark.parametrize("rank", [0, 4])
+    def test_table_index_outside_the_table_is_rejected(self, vayne, rank):
+        # Rank 0 used to read the last value (index -1), like by_level at level 0.
+        with pytest.raises(FormulaError, match="Table index"):
+            evaluate_formula("[0.6, 0.7, 0.8][rank - 1]", FormulaContext(source=vayne, rank=rank))
+
+
+    def test_table_index_takes_whole_floats_only(self, vayne):
+        # Scenario inputs are floats.
+        context = FormulaContext(source=vayne, scenario={"kills": 1.0, "half": 0.5})
+
+        assert evaluate_formula("[10, 20][kills]", context) == 20
+        with pytest.raises(FormulaError, match="Table index 0.5"):
+            evaluate_formula("[10, 20][half]", context)
+
+
+    @pytest.mark.parametrize("formula", ["[0] * 99999999999999", "([0] if 1 else [1]) * 3", "ad[0]", "[[1]][0]"])
+    def test_lists_are_tables_only(self, vayne, formula):
+        # A repeated list fills the memory, like `**` runs forever.
+        with pytest.raises(FormulaError, match="only allowed as a table"):
+            evaluate_formula(formula, FormulaContext(source=vayne))
+
+
+class TestComparisons():
+
+    @pytest.mark.parametrize("formula, expected", [
+        ("1 if 0.1 + 0.2 == 0.3 else 0", 1),
+        ("1 if 0.1 + 0.2 != 0.3 else 0", 0),
+        ("1 if max_hp - 1e-13 == max_hp else 0", 1),
+        ("1 if 1 < 2 < 3 else 0", 1),
+        ("1 if 3 > 2 > 2 else 0", 0),
+        ("1 if 2 >= 2 <= 2 else 0", 1),
+    ])
+    def test_equality_tolerates_float_noise_like_conditions(self, vayne, formula, expected):
+        # Condition EQ uses the same is_equal: after regeneration a full-health check must still hold.
+        assert evaluate_formula(formula, FormulaContext(source=vayne)) == expected
+
+
 @dataclass
 class FakeValues:
     values: dict[ActionType, dict[str, str]]
@@ -347,7 +385,6 @@ class TestErrors():
     @pytest.mark.parametrize("formula, problem", [
         ("floor(inf)", "OverflowError"),
         ("floor(0 * inf)", "ValueError"),
-        ("[1, 2][rank]", "IndexError"),
     ])
     def test_runtime_errors_are_formula_errors(self, vayne, formula, problem):
         with pytest.raises(FormulaError, match=f"Invalid formula '.*': {problem}"):

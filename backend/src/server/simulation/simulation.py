@@ -40,7 +40,7 @@ from src.server.simulation.components import (
 )
 from src.server.simulation.events import AttackLaunch, BuffEnd, BuffTick, DashEnd, PetAttackDue, PetExpire, RuleEvent
 from src.server.simulation.exceptions import ComboError, DataError, NotSupportedError, describe, located
-from src.server.simulation.formula import FormulaContext, evaluate_formula
+from src.server.simulation.formula import FormulaContext, evaluate_formula, is_equal
 from src.server.simulation.pet import PetCharacter
 
 QueueEntry = RuleEvent | AttackLaunch | BuffEnd | BuffTick | DashEnd | PetAttackDue | PetExpire
@@ -399,8 +399,7 @@ class Simulation():
             case Comparison.LT:
                 return key < value
             case Comparison.EQ:
-                # Heals and regeneration leave float noise: a full-health check must still hold.
-                return math.isclose(key, value, abs_tol=1e-9)
+                return is_equal(key, value)  # the same as `==` in a formula
             case Comparison.GE:
                 return key >= value
             case Comparison.LE:
@@ -887,7 +886,7 @@ class Simulation():
         owner_character = self.actors[owner]
         definition, slot = owner_character.pet_definition(name)
         pet = PetCharacter(definition, owner_character, slot)
-        pet.current_tick = tick
+        pet.current_tick = pet.last_regen_tick = tick  # its regeneration starts with it, not with the fight
         pet_id = self._new_pet_id(owner, name)
         self.actors[pet_id] = pet
         pet.end = tick + to_ticks(max(evaluate_formula(definition.duration, pet.formula_context(ActionType.PASSIVE)), 0))

@@ -1,7 +1,7 @@
 from dataclasses import replace
 import math
 
-from src.server.models.enums import ActionType, CostResource, DamageSubType, RuleActionType, Stat, Target
+from src.server.models.enums import ActionType, AdaptiveType, CostResource, DamageSubType, RuleActionType, Stat, Target
 from src.server.models.result import Origin
 from src.server.models.missile import Missile
 from src.server.models.pet import Pet, PetRecord
@@ -20,12 +20,18 @@ class OwnerSnapshot:
     def __init__(self, owner: Character) -> None:
         self._owner = owner
         self.level: int = owner.level
-        self.current_hp: float = owner.current_hp
-        self.hp_before_hit: float = owner.current_hp
         self.is_champion: bool = owner.is_champion
         self.is_ranged: bool = owner.is_ranged
         self._stats = {stat: owner.get_stat(stat) for stat in Stat}
         self._base_stats = {stat: owner.get_base_stat(stat) for stat in Stat}
+
+    @property
+    def current_hp(self) -> float:
+        return self._owner.current_hp
+
+    @property
+    def hp_before_hit(self) -> float:
+        return self._owner.hp_before_hit
 
     def get_stat(self, stat: Stat) -> float:
         return self._stats[stat]
@@ -144,6 +150,10 @@ class PetCharacter(Character):
 
     def resolve_damage_sub_type(self, sub_type: DamageSubType) -> DamageSubType:
         return self.owner.resolve_damage_sub_type(sub_type)
+
+    def _adaptive_type(self, purpose: str) -> AdaptiveType:
+        # A pet has no champion record; its bonus AD and AP usually tie at 0, so the owner's type decides.
+        return self.owner._adaptive_type(purpose)
 
     def crit_source(self) -> Character:
         return self.owner

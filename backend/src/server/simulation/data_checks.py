@@ -20,7 +20,7 @@ from src.server.models.rule import DamageAction, DamageProps, Rule, Stage
 from src.server.models.rune import NewRune
 from src.server.models.summonerspell import NewSummonerspell
 from src.server.simulation.character import EXTRA_SLOTS, ITEM_SLOTS, SUMMONER_SLOTS, Character
-from src.server.simulation.exceptions import located
+from src.server.simulation.exceptions import SimulationError, describe, located
 from src.server.simulation.formula import (BUFF_PREFIXES, COOLDOWN_MULTIPLIER, MAX_LEVEL, OWNER_PREFIX, TARGET_PREFIX,
                                           evaluate_formula)
 from src.server.simulation.simulation import Simulation
@@ -45,20 +45,44 @@ class CheckResult:
     warnings: list[str] = field(default_factory=list)
 
 
+@dataclass
+class Failure:
+    where: str
+    error: SimulationError
+
+    def __str__(self) -> str:
+        return f"{self.where + ': ' if self.where else ''}{self.error}"
+
+    @property
+    def identity(self) -> tuple:
+        # Without tick and action number: an edit to attack speed or a cast time moves an old error, it stays old.
+        error = self.error
+        origin = describe(error.origin) if error.origin else None
+        return (self.where, type(error).__name__, error.phase, error.action_type, error.actor, error.champion, origin,
+                error.rule, error.message)
+
+
 def check(stored: BaseModel, merged: BaseModel) -> CheckResult:
     """Failures the save brings in are errors; failures the stored document had already are only warnings, so an
     ability a patch broke doesn't block saving another one."""
     failures = _all_failures(merged)
     failed_before = _all_failures(stored, only=set(failures)) if failures else {}
-    new, old = {}, {}
+    # A broken stored setup hides how the other containers did before, so their failures can't count as new.
+    setup_hid_them = SETUP in failed_before
+    new, old, unknown = {}, {}, {}
     for label, errors in failures.items():
-        # Compared by message, not by label: a save that fixes one error but adds another in the same container is new.
-        fresh = [error for error in errors if error not in failed_before.get(label, [])]
-        if fresh:
-            new[label] = fresh[0]
+        # Compared by error, not by label: a save that fixes one error but adds another in the same container is new.
+        before = {failure.identity for failure in failed_before.get(label, [])}
+        fresh = [str(failure) for failure in errors if failure.identity not in before]
+        if not fresh:
+            old[label] = str(errors[0])
+        elif setup_hid_them and label != SETUP:
+            unknown[label] = fresh[0]
         else:
-            old[label] = errors[0]
-    warnings = [f"Fails already before this save: {line}" for line in _grouped(old)] + static_warnings(merged)
+            new[label] = fresh[0]
+    warnings = ([f"Fails already before this save: {line}" for line in _grouped(old)]
+                + [f"Fails, unknown whether before this save (its setup failed): {line}" for line in _grouped(unknown)]
+                + static_warnings(merged))
     return CheckResult(errors=_grouped(new), warnings=warnings)
 
 
@@ -72,15 +96,15 @@ def _grouped(failures: dict[str, str]) -> list[str]:
 
 def dry_run(document: BaseModel, only: set[str] | None = None) -> dict[str, str]:
     """Container label -> the first error of its runs."""
-    return {label: errors[0] for label, errors in _all_failures(document, only).items()}
+    return {label: str(errors[0]) for label, errors in _all_failures(document, only).items()}
 
 
-def _all_failures(document: BaseModel, only: set[str] | None = None) -> dict[str, list[str]]:
+def _all_failures(document: BaseModel, only: set[str] | None = None) -> dict[str, list[Failure]]:
     failures = {}
     for label, runs in _runs(document):
         if only is not None and label not in only and label != SETUP:
             continue
-        errors = [f"{run.where + ': ' if run.where else ''}{error}" for run in runs if (error := _failure(run))]
+        errors = [Failure(run.where, error) for run in runs if (error := _failure(run))]
         if errors:
             failures[label] = errors
         if SETUP in failures:  # every other run would fail the same way
@@ -88,11 +112,11 @@ def _all_failures(document: BaseModel, only: set[str] | None = None) -> dict[str
     return failures
 
 
-def _failure(run: Run) -> str | None:
+def _failure(run: Run) -> SimulationError | None:
     try:
         Simulation(run.caster(), _dummy_character(), enforce_stage_conditions=False).do_combo(run.combo)
     except Exception as error:
-        return str(located(error))
+        return located(error)
     return None
 
 
@@ -151,7 +175,12 @@ def _champion_runs(champion: NewChampion) -> Iterator[tuple[str, list[Run]]]:
                        for rank in range(1, getattr(max_ranks, rank_slot.value) + 1)]
         runs = [Run(", ".join(filter(None, (label, where))), make_caster, combo + _attacks(2) + _enemy_turn())
                 for label, make_caster in casters for where, combo in _cast_combos(ability, slot)]
-        yield ability.key if slot in EXTRA_SLOTS else slot.value.upper(), runs
+        yield _extra_label(ability.key) if slot in EXTRA_SLOTS else slot.value.upper(), runs
+
+
+def _extra_label(key: str) -> str:
+    # Keys are free text: a bare "setup" or "passive" would pass for the fixed labels.
+    return f"extra '{key}'"
 
 
 def _equipment_runs(name: str, actives: list[tuple[Ability, ActionType]], passives: list[Container],
@@ -231,7 +260,8 @@ def static_warnings(document: BaseModel) -> list[str]:
         def names_read(formula: str) -> Iterator[tuple[str, str]]:
             return _names_read(formula, "", values, slot_values, set())
 
-        if (isinstance(container, Ability) and action_slot is not None
+        # An item's cooldown gets no haste (Character.get_cooldown_multiplier), so nothing is applied twice.
+        if (isinstance(container, Ability) and action_slot is not None and action_slot not in ITEM_SLOTS
                 and any(not slot and name == COOLDOWN_MULTIPLIER for slot, name in names_read(container.cooldown))
                 and _haste_applied_twice(document, container, action_slot)):
             warnings.append(f"{label}: the cooldown uses {COOLDOWN_MULTIPLIER} (directly or through a named value), "
@@ -276,7 +306,7 @@ def _missile_problems(container: Container, document: BaseModel) -> list[str]:
     problems = [f"no missile '{name}' in this patch (only champions have missiles; the simulation stops on it)"
                 for name in sorted(missiles_named(container) - known)]
     doubled = {rule.missile for rule, _ in _rules(container) if rule.missile
-               and (rule.speed, rule.acceleration, rule.min_speed, rule.max_speed) != ("0", "0", "0", "0")}
+               and not all(map(_is_zero, (rule.speed, rule.acceleration, rule.min_speed, rule.max_speed)))}
     problems += [f"missile '{name}' replaces the rule's speed formulas, which are ignored" for name in sorted(doubled)]
     return problems
 
@@ -298,12 +328,15 @@ def _labeled_containers(document: BaseModel) -> Iterator[tuple[str, Container, d
             ability = getattr(document, slot.value)
             yield slot.value.upper(), ability, ability.values, slot
         for slot, extra in zip(EXTRA_SLOTS, document.extra_abilities):
-            yield extra.key, extra, extra.values, slot
+            yield _extra_label(extra.key), extra, extra.values, slot
     elif isinstance(document, NewItem):
-        # An item's active and passives share the item's values.
+        # An item's active and passives share the item's values and each other's, in the Character's order.
+        shared = document.values
+        for container in [*document.passives, *([document.active] if document.active else [])]:
+            shared = shared | container.values
         for container in document.containers:
             slot = ITEM_SLOTS[0] if container is document.active else None
-            yield f"{document.name} {container.name}", container, document.values | container.values, slot
+            yield f"{document.name} {container.name}", container, shared, slot
     elif isinstance(document, NewSummonerspell):
         yield document.name, document.ability, document.ability.values, SUMMONER_SLOTS[0]
     else:
@@ -351,13 +384,21 @@ def _dead_references(container: Container, known_buffs: set[str], many_inputs: s
         if rule.for_each is not None and rule.for_each not in many_inputs:
             yield f"for_each '{rule.for_each}' is no `many` input here, so the rule never runs"
     for buff in _buffs(container):
-        if buff.duration.strip() == "0":
+        if _is_zero(buff.duration):
             yield f"{buff.name}: duration 0 ends the buff after the tick it starts in; endless is 'inf'"
         if buff.stack_decay is not None and buff.max_stacks == 1:
             yield f"{buff.name}: stack_decay does nothing with max_stacks 1, the only stack ends with the duration"
         for entry in buff.slowed_while:
             if entry.buff not in known_buffs:
                 yield f"{buff.name}: slowed_while buff '{entry.buff}' is defined nowhere here, so it never slows"
+
+
+def _is_zero(formula: str) -> bool:
+    # A literal only ("0.0", " 0"); "0 * x" stays unknown.
+    try:
+        return float(formula) == 0
+    except ValueError:
+        return False
 
 
 def _rules(container: Container) -> Iterator[tuple[Rule, bool]]:

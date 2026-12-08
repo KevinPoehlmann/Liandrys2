@@ -8,8 +8,9 @@ from src.server.models.pet import Pet, PetRecord
 from src.server.models.request import Action, Rank
 from src.server.models.rule import Rule
 from src.server.routes.helpers import reject_reserved_inputs
-from src.server.simulation.character import Character
+from src.server.simulation.character import REGEN_TICKS, Character
 from src.server.simulation.exceptions import DataError
+from src.server.simulation.formula import evaluate_formula
 from src.server.simulation.pet import PetCharacter
 from src.server.simulation.simulation import MAX_SECONDS_AFTER_LAST_ACTION, Simulation
 
@@ -265,6 +266,19 @@ class TestSummon():
         assert [actor for actor in sim.actors if isinstance(sim.actors[actor], PetCharacter)] == ["blue.dummy", "blue.dummy#2"]
 
 
+    def test_pet_regeneration_starts_at_its_summon(self, annie_with_pet, darius):
+        # A late pet used to make up every regeneration interval since the fight started, all at once.
+        stats = {"hp": "1000", "attackspeed": "1", "hp_regen": "50"}
+        sim = Simulation(annie_with_pet(dummy_pet() | {"stats": stats}), darius)
+        summon = 10 * REGEN_TICKS
+        sim._summon("dummy", Actor.BLUE, summon)
+        pet = sim.actors[DUMMY]
+        pet.current_hp -= 500
+
+        assert pet.regenerate(summon + REGEN_TICKS - 1, DUMMY) == []
+        assert [tick for tick, _ in pet.regenerate(summon + REGEN_TICKS, DUMMY)] == [summon + REGEN_TICKS]
+
+
 class TestPetContext():
     """A pet's formulas, buffs and inputs run as the pet, with its owner's ranks and scenario."""
 
@@ -289,6 +303,27 @@ class TestPetContext():
         sim.do_combo(combo(ActionType.E))
 
         assert darius.get_buff_stacks("frenzy") == 0
+
+    def test_a_snapshot_owner_keeps_its_health_live(self, annie_with_pet):
+        # Only stats and level are frozen at the summon; health is the owner's state.
+        annie = annie_with_pet(dummy_pet() | {"snapshot_owner": True})
+        annie._remember_hp(0)
+        annie.current_hp -= 100
+        definition, slot = annie.pet_definitions["dummy"]
+        context = PetCharacter(definition, annie, slot).formula_context(ActionType.PASSIVE)
+        annie.current_hp -= 50
+
+        assert evaluate_formula("owner_missing_hp", context) == pytest.approx(150)
+        assert evaluate_formula("owner_hp_before_hit", context) == pytest.approx(ANNIE_MAX_HP)
+
+    def test_adaptive_force_on_a_pet_follows_the_owners_type(self, annie_with_pet):
+        # The pet's bonus AD and AP tie at 0, and it has no champion record to break the tie. Annie is magic.
+        annie = annie_with_pet(dummy_pet(stats=[{"stat": "adaptive force", "formula": "10"}]))
+        definition, slot = annie.pet_definitions["dummy"]
+        pet = PetCharacter(definition, annie, slot)
+
+        assert pet.get_stat(Stat.AP) == pytest.approx(10)
+        assert pet.get_stat(Stat.AD) == pytest.approx(pet.get_base_stat(Stat.AD))
 
     def test_pet_formulas_read_the_owners_ranks_and_cooldowns(self, annie_with_pet):
         annie = annie_with_pet(dummy_pet() | {"stats": {"hp": "1000 * rank_r", "armor": "cooldown", "attackspeed": "1"}})
