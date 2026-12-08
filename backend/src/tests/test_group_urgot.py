@@ -9,7 +9,7 @@ from src.server.models.request import Action, Rank
 from src.server.models.rule import AttackProps, Rule
 from src.server.models.rune import Rune
 from src.server.simulation.character import Character
-from src.server.simulation.events import RuleEvent
+from src.server.simulation.events import AttackLaunch, RuleEvent
 from src.server.simulation.exceptions import ComboError
 from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation
 
@@ -143,7 +143,7 @@ class TestShotsAreAttacks():
 
     def test_blinded_shots_miss_and_dont_apply_on_hit(self, load_champion, load_item, darius):
         caster = urgot(load_champion, items=[load_item("sheen")])
-        caster.status_effects[StatusType.BLIND] = [(PURGE_TICKS + 1, 0)]
+        caster.status_effects[StatusType.BLIND] = [(PURGE_TICKS + SHOT_FLIGHT, 0)]  # until the last shot has launched
         sim = Simulation(caster, darius)
 
         sim.do_combo([blue(ActionType.W)])
@@ -160,7 +160,7 @@ class TestShotsAreAttacks():
 
         sim._attack(AttackProps(target=Target.TARGET, amount="10"), trigger, 0)
 
-        [hit] = [entry for entries in sim.queue.values() for entry in entries if isinstance(entry, RuleEvent)]
+        [hit] = [entry.hit for entries in sim.queue.values() for entry in entries if isinstance(entry, AttackLaunch)]
         assert (hit.crit, hit.damage_factor) == (None, 1) and hit.cast != 99
 
 

@@ -38,12 +38,15 @@ from src.server.simulation.components import (
     ProcessedStatusProperties,
     QueueComponent
 )
-from src.server.simulation.events import BuffEnd, BuffTick, DashEnd, PetAttackDue, PetExpire, RuleEvent
+from src.server.simulation.events import AttackLaunch, BuffEnd, BuffTick, DashEnd, PetAttackDue, PetExpire, RuleEvent
 from src.server.simulation.exceptions import ComboError, DataError, NotSupportedError, describe, located
 from src.server.simulation.formula import FormulaContext, evaluate_formula
 from src.server.simulation.pet import PetCharacter
 
-QueueEntry = RuleEvent | BuffEnd | BuffTick | DashEnd | PetAttackDue | PetExpire
+QueueEntry = RuleEvent | AttackLaunch | BuffEnd | BuffTick | DashEnd | PetAttackDue | PetExpire
+
+# A blinded attack misses: no damage, so no on-hit or on-get-hit either (on-attack effects still fire at the launch).
+MISSED_ATTACK = Rule(actions=[])
 
 # Statuses that are crowd control; Grievous Wounds and untargetability aren't.
 CROWD_CONTROL = set(StatusType) - {StatusType.GRIEVOUS_WOUNDS, StatusType.UNTARGETABLE, StatusType.INVULNERABLE, StatusType.REPLACE}
@@ -255,9 +258,10 @@ class Simulation():
             self._fire(Trigger.ON_CAST, action.actor, action.target, action.action_type, start, cast=cast)
         action_effect = character.do_action(action, self.tick, self.actors.get(action.target))
         self.tick = action_effect.tick
+        queue = self._queue_hit if is_attack else self._queue_rule
         for rule_event in action_effect.rule_events:
             rule_event.cast = cast
-            self._queue_rule(rule_event, self.tick)
+            queue(rule_event, self.tick)
         if action_effect.dash:
             action_effect.dash.cast = cast
             for rule_event in action_effect.dash.rule_events:
@@ -382,6 +386,18 @@ class Simulation():
         return next(actor for actor, candidate in self.actors.items() if candidate is character)
 
 
+    def _queue_hit(self, hit: RuleEvent, launch: int) -> None:
+        self.queue.setdefault(launch, []).append(AttackLaunch(hit=hit))
+
+
+    def _launch(self, launch: AttackLaunch, q_tick: int) -> list[RuleEvent]:
+        # Like on-attack, blind counts at the launch: one landing during the windup makes the attack miss.
+        hit = launch.hit
+        if self.actors[hit.owner].is_blinded(q_tick):
+            hit = replace(hit, rule=MISSED_ATTACK)
+        return self._now_or_queued([hit], q_tick)
+
+
     def _queue_rule(self, event: RuleEvent, tick: int) -> None:
         for expanded in self._expanded(event):
             self.queue.setdefault(tick + self._delay_ticks(expanded), []).append(expanded)
@@ -487,6 +503,8 @@ class Simulation():
                     bearer.remove_buff(props.buff, tick)
                 else:
                     bearer.remove_stacks(props.buff, int(evaluate_formula(props.stacks, self._context(event, event.target))), tick)
+                    if props.buff in bearer.active_buffs:  # down to one stack, a decaying end becomes the last
+                        self._schedule_interval(self._actor_of(bearer), bearer.active_buffs[props.buff])
                 self._rescale_slowed_buffs(self._actor_of(bearer), tick)
             case PayCostAction(props=props):
                 cost = ProcessedCostProperties(resource=props.resource, value=evaluate_formula(props.amount, self._context(event, event.owner)))
@@ -575,7 +593,8 @@ class Simulation():
         rhythm_tick = instance.start + to_ticks(k * interval)
         if instance.end is None or rhythm_tick <= instance.end:
             return rhythm_tick
-        ticks_at_end = definition.tick_on_end and (last is None or instance.end > last)
+        # A decaying end isn't the last one, the rhythm goes on after it (rescheduled in _run_endings).
+        ticks_at_end = definition.tick_on_end and not instance.decays and (last is None or instance.end > last)
         return instance.end if ticks_at_end else None
 
 
@@ -604,10 +623,9 @@ class Simulation():
         damage = DamageAction(type_=RuleActionType.DAMAGE, props=DamageProps(
             target=props.target, amount=props.amount, dmg_type=[DamageType.BASIC],
             dmg_sub_type=DamageSubType.PHYSIC, can_crit=props.can_crit))
-        actions = [] if owner.is_blinded(tick) else [damage]  # like a basic attack: a blinded one misses
-        hit = owner.attack_rule(actions, delay=str(windup))
         # A new attack: neither the triggering attack's crit choice nor its on-hit factor carries over.
-        self._queue_rule(replace(event, rule=hit, cast=cast, crit=None, damage_factor=1), tick)
+        hit = replace(event, rule=owner.attack_rule([damage]), cast=cast, crit=None, damage_factor=1)
+        self._queue_hit(hit, tick + to_ticks(windup))
         if not props.on_attack:
             return
         target = self._resolve_target(props.target, event)
@@ -863,7 +881,7 @@ class Simulation():
         action_effect = pet.do_action(Action(actor=pet_id, target=target, action_type=ActionType.BA), tick)
         for rule_event in action_effect.rule_events:
             rule_event.cast = cast
-            self._queue_rule(rule_event, action_effect.tick)
+            self._queue_hit(rule_event, action_effect.tick)
         self._fire(Trigger.ON_ATTACK, pet_id, target, ActionType.BA, action_effect.tick, cast=cast)
         self.queue.setdefault(pet.cooldowns[ActionType.BA], []).append(PetAttackDue(pet=pet_id))
 
@@ -918,7 +936,8 @@ class Simulation():
         interval_events = self._now_or_queued(
             [event for entry in entries if isinstance(entry, BuffTick) for event in self._interval_events(entry)], q_tick)
         arrival_events = [event for entry in entries if isinstance(entry, DashEnd) for event in self._arrival_events(entry, q_tick)]
-        rule_events = [entry for entry in entries if isinstance(entry, RuleEvent)] + interval_events + arrival_events
+        hits = [event for entry in entries if isinstance(entry, AttackLaunch) for event in self._launch(entry, q_tick)]
+        rule_events = [entry for entry in entries if isinstance(entry, RuleEvent)] + interval_events + arrival_events + hits
         self._count_rule_events(rule_events, q_tick)
         for event in rule_events:
             try:
@@ -940,9 +959,12 @@ class Simulation():
         for expire in [entry for entry in endings if isinstance(entry, PetExpire)]:
             self._expire_pet(expire.pet, q_tick)
         for end in [entry for entry in endings if isinstance(entry, BuffEnd)]:
-            next_end = self.actors[end.bearer].expire_buff(end.buff, end.end)
+            bearer = self.actors[end.bearer]
+            next_end = bearer.expire_buff(end.buff, end.end)
             if next_end is not None:
                 self.queue.setdefault(next_end, []).append(BuffEnd(bearer=end.bearer, buff=end.buff, end=next_end))
+                # The interval gave up at the old end; the stacks left keep ticking in the same rhythm.
+                self._schedule_interval(end.bearer, bearer.active_buffs[end.buff])
             self._rescale_slowed_buffs(end.bearer, q_tick)
 
 

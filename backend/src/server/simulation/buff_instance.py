@@ -26,3 +26,8 @@ class BuffInstance:
     values: dict[str, float] = field(default_factory=dict)  # the applying cast's parameters (Tides of Blood's charge)
     against: Actor | None = None  # a damage block works only against whoever triggered it (Bone Plating); None = anyone
     blocked_casts: set[int] = field(default_factory=set)
+
+    @property
+    def decays(self) -> bool:
+        """Its end takes only one stack (`stack_decay`), so it isn't the buff's last."""
+        return self.stacks > 1 and self.definition.stack_decay is not None

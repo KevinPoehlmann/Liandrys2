@@ -23,6 +23,12 @@ class RuleEvent:
 
 
 @dataclass
+class AttackLaunch:
+    """An attack's windup is over: blind decides now whether its hit misses (on-attack fires at the same tick)."""
+    hit: RuleEvent
+
+
+@dataclass
 class BuffTick:
     bearer: Actor
     buff: str

@@ -356,12 +356,6 @@ class TestStatusExpiry():
         assert aatrox_with_items._get_slow_value() == 1
         assert aatrox_with_items._get_cripple_value() == 1
 
-    @pytest.mark.parametrize("blind_end, misses", [(90, True), (60, False)])
-    def test_blind_misses_only_while_it_lasts(self, aatrox_with_items, blind_end, misses):
-        aatrox_with_items.status_effects = defaultdict(list, {StatusType.BLIND: [(blind_end, 0)]})
-        effect = aatrox_with_items._basic_attack(Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.BA), 60)
-        assert (effect.rule_events[0].rule.actions == []) == misses
-
 
 class TestHealth():
 

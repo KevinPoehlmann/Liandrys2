@@ -1,7 +1,7 @@
 import pytest
 
 from src.server.models.champion import Champion
-from src.server.models.enums import ActionType, Actor, EffectType, Stat, StatMode, to_ticks
+from src.server.models.enums import TICK_SECONDS, ActionType, Actor, EffectType, Stat, StatMode, to_ticks
 from src.server.models.request import Action, Rank
 from src.server.models.rule import Buff, Input, StatModifier
 from src.server.simulation.character import Character, ShieldInstance
@@ -111,6 +111,81 @@ class TestStackDecay():
         assert vayne.get_buff_stacks("revd_up") == 1
         assert sim.queue[end + STEP] == [BuffEnd(bearer=Actor.BLUE, buff="revd_up", end=end + STEP)]
 
+    @pytest.mark.parametrize("duration, tick_on_end, ticks", [
+        # Ends at 91, 123 and 155: the stacks left keep the rhythm after the first loss.
+        ("3", False, [31, 61, 91, 122, 152]),
+        # Ends at 76, 108 and 140: no extra tick at a decaying end, only at the last one.
+        ("2.5", True, [31, 61, 91, 122, 140]),
+    ])
+    def test_an_interval_ticks_until_the_last_stack_falls(self, load_champion, duration, tick_on_end, ticks):
+        ticking = REVD_UP.copy(update={"duration": duration, "interval": "1", "tick_on_end": tick_on_end})
+        vayne = vayne_with(load_champion("vayne"), ticking)
+        sim = Simulation(vayne, Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+        instance = vayne.apply_buff("revd_up", vayne, 3, 0)
+        sim.queue.setdefault(instance.end, []).append(BuffEnd(bearer=Actor.BLUE, buff="revd_up", end=instance.end))
+        sim._schedule_interval(Actor.BLUE, instance)
+
+        assert interval_ticks(sim) == ticks
+        assert "revd_up" not in vayne.active_buffs
+
+    def test_a_snapshot_follows_the_stacks_lost(self, load_champion):
+        snapshot = StatModifier(stat=Stat.AD, formula="10 * stacks", snapshot=True)
+        vayne = vayne_with(load_champion("vayne"), REVD_UP.copy(update={"stats": [snapshot]}))
+        instance = vayne.apply_buff("revd_up", vayne, 3, 0)
+        assert instance.snapshots == {0: 30}
+
+        vayne.expire_buff("revd_up", instance.end)
+        assert instance.snapshots == {0: pytest.approx(20)}
+        vayne.remove_stacks("revd_up", 1, instance.end)
+        assert instance.snapshots == {0: pytest.approx(10)}
+
+    def test_the_step_sees_the_applying_casts_parameters(self, load_champion):
+        charged = REVD_UP.copy(update={"stack_decay": "charge"})
+        vayne = vayne_with(load_champion("vayne"), charged)
+        end = vayne.apply_buff("revd_up", vayne, 3, 0, values={"charge": 2.0}).end
+        assert vayne.expire_buff("revd_up", end) == end + 64  # 2 s = 61 ticks, rounded up to 8 updates
+
+    def test_remaining_and_blocks_last_until_the_last_stack(self, load_champion):
+        blocking = REVD_UP.copy(update={"blocks": [ActionType.Q]})
+        vayne = vayne_with(load_champion("vayne"), blocking)
+        end = vayne.apply_buff("revd_up", vayne, 3, 0).end
+        last = end + 2 * STEP
+
+        assert vayne.get_buff_remaining("revd_up") == pytest.approx(last * TICK_SECONDS)
+        assert vayne._action_delay(ActionType.Q, 0) == last
+
+    def test_a_deferred_cooldown_waits_for_the_applied_buff(self, load_champion):
+        # Its stack losses move the end past the estimate from the cast, so the removal decides.
+        vayne = vayne_with(load_champion("vayne"), REVD_UP.copy())
+        vayne._defer_cooldown("revd_up", ActionType.Q, 30, 10, {})
+        assert vayne.cooldowns[ActionType.Q] == 10 + to_ticks(2.5) + 30
+
+        instance = vayne.apply_buff("revd_up", vayne, 3, 10)
+        assert vayne.cooldowns[ActionType.Q] == float("inf")
+        vayne.remove_buff("revd_up", instance.end + STEP)
+        assert vayne.cooldowns[ActionType.Q] == instance.end + STEP + vayne._cooldown_ticks(ActionType.Q)
+
+    def test_the_cooldown_estimate_sees_the_casts_parameters(self, load_champion):
+        vayne = vayne_with(load_champion("vayne"), REVD_UP.copy(update={"duration": "charge"}))
+        vayne._defer_cooldown("revd_up", ActionType.Q, 30, 10, {"charge": 2.0})
+        assert vayne.cooldowns[ActionType.Q] == 10 + to_ticks(2) + 30
+
+
+def interval_ticks(sim: Simulation) -> list[int]:
+    """Runs the queue and returns the ticks the buff's interval fired at."""
+    ticks, run = [], sim._interval_events
+
+    def recording(buff_tick):
+        instance = sim.actors[buff_tick.bearer].active_buffs.get(buff_tick.buff)
+        if instance is not None and instance.next_interval == buff_tick.tick:
+            ticks.append(buff_tick.tick)
+        return run(buff_tick)
+
+    sim._interval_events = recording
+    while sim.queue:
+        sim._run_tick(min(sim.queue))
+    return ticks
+
 
 def shield(value: float, duration: int, stack: bool = False, cap: float = float("inf"),
            source: ActionType = ActionType.W) -> QueueComponent:
@@ -172,3 +247,39 @@ class TestInputBounds():
         with pytest.raises(ComboError, match="between -inf and 2"):
             vayne._cast_params(champion.q, Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.Q,
                                                   params={"distance": 3}))
+
+    def test_the_shape_fails_before_the_setup_reads_the_input(self, load_champion):
+        champion = load_champion("vayne")
+        champion.passive.inputs.append(Input(name="feast_stacks"))
+        champion.passive.stats.append(StatModifier(stat=Stat.HP, formula="feast_stacks * 80"))
+        with pytest.raises(ComboError, match="takes one value"):
+            Character(champion, 6, Rank(q=1, w=1, e=1, r=1), [], {"feast_stacks": [1, 2]})
+
+
+class TestModifyCooldown():
+
+    def test_an_empty_summoner_or_item_slot_is_left_alone(self, load_champion):
+        vayne = vayne_with(load_champion("vayne"))
+        vayne.modify_cooldown(ActionType.S1, 0, 5, False, None)
+        vayne.modify_cooldown(ActionType.I1, 0, 5, False, None)
+        assert ActionType.S1 not in vayne.cooldowns and ActionType.I1 not in vayne.cooldowns
+
+    def test_a_slot_without_cooldown_is_a_data_error(self, load_champion):
+        # A rune or passive rule without `slot` would modify its own slot, which has no cooldown.
+        vayne = vayne_with(load_champion("vayne"))
+        with pytest.raises(DataError, match="RUNE1 has no cooldown"):
+            vayne.modify_cooldown(ActionType.RUNE1, 0, 5, False, None)
+
+
+def test_a_debuffs_conversion_ignores_its_sources_conversions(load_champion):
+    # The debuff reads its source's AD; the source's own conversion (+100 AD) must not feed it.
+    enemy_champion = load_champion("darius")
+    enemy_champion.passive.stats.append(StatModifier(stat=Stat.AD, formula="100", conversion=True))
+    enemy_champion.passive.buffs.append(Buff(name="sunder", stats=[StatModifier(stat=Stat.ARMOR, formula="ad", conversion=True)]))
+    enemy = Character(enemy_champion, 6, Rank(q=1, w=1, e=1, r=1), [])
+    vayne = vayne_with(load_champion("vayne"))
+    armor = vayne.get_stat(Stat.ARMOR)
+
+    vayne.apply_buff("sunder", enemy, 1, 0)
+
+    assert vayne.get_stat(Stat.ARMOR) - armor == pytest.approx(enemy.get_stat(Stat.AD) - 100)

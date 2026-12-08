@@ -32,6 +32,17 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-3-loader-with-little-manua
 
 Done, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-complete). The pilot's format gaps that only Aphelios or 2v2 need went to the backlog; reviewing the re-drafted pilot objects moved to Phase 5, to test them with the UI.
 
+## Review at the end of Phase 4
+
+`/code-review xhigh <path>`, one piece per fresh chat, most risky first. Baseline: the last review's fixes end at `59b96e9` (2026-12-01); everything after it is unreviewed. Findings get fixed with a regression test, or moved to Phase 5 / the backlog.
+
+- [x] `simulation/character.py` (~450 changed lines: damage modifiers, triggers, attacks, casts/stages/locks, DoT ticks)
+- [ ] `simulation/simulation.py` + `events.py` + `components.py`
+- [ ] `simulation/pet.py` + `formula.py` + `data_checks.py`
+- [ ] Saving path: `routes/helpers.py`, the type routes, `routes/patch_history.py`, `database.py`, `migrations.py`, `models/ownership.py` (ETag, copy forward, migrations on the real DB)
+- [ ] Loader: `champion_builder.py`, `patchloader.py`, `cdragon.py`, `champion_patcher.py`, `wiki_text.py`
+- [ ] Optional, lower priority: admin editor (`utils/schema.ts`, `PatchLoader.vue`, `Migration.vue`) and the user app's `fetch.ts`/`errors.ts`
+
 ## Phase 5: User side V1
 
 Passing the build into the simulation and the error display moved before the Phase 4 pilot.
@@ -106,6 +117,9 @@ Ideas collected for later; mostly frontend.
   - `on_takedown`, together with 2v2 (docs/ability-system.md, "Deferred"): Lux R's refund, Ahri's passive and R extension, Jinx' passive, Dark Harvest's cooldown reset, Darius R's reset. A new trigger, not a format change, so only these abilities get re-entered then
   - Off-hand attacks: an ability attacking with another weapon's effects and missile (today Aphelios copies only marks, slows and chakrams)
 
+- From the `character.py` review, both need a design decision first:
+  - Two copies of an item whose non-unique passive or active defines a buff fail with "Buff is defined twice" (DataError); the same summoner spell in S1 and S2 too. Decide: one definition per document, or duplicate equipment is a `ComboError`
+  - A stacking shield (`Shield.stack`) adds onto any shield of the same slot and actor, so an item's active and passive shields (both I1) or a buff rule's shield merge. Needs a shield identity (origin or rule), maybe a format change
 - Pydantic v2, only once everything else is polished
 - Validating across patches backward: also copy a save into older patches as long as the slot had no `changes` in between (a first entry in 26.30 also fills 26.29, … until the patch after which a change appears)
 - Mechanics per patch (decided: exact only for the previous live patch, the current one and the PBE preview; older patches run with current mechanics and are marked approximate, since hardly anyone looks further back). The simulation gets its patch; a frozen `GameRules` dataclass with one field per changed mechanic and a `rules_for(patch)` table of `(since_patch, changes)`. Add a field only when a change lands inside that window (e.g. damage dealt modifiers additive since 16.9), and remove its old branch once the old patch leaves it, so at most two versions of a mechanic live in the code. A full overhaul (e.g. New Dawn) gets an engine version on `Patch` and swappable parts (e.g. mitigation) instead of `if`s; decide when its details are known

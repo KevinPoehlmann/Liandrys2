@@ -68,8 +68,6 @@ EXTRA_SLOTS = tuple(ActionType(f"x{n}") for n in range(1, 10))
 CHAMPION_SLOTS = {ActionType.PASSIVE, ActionType.Q, ActionType.W, ActionType.E, ActionType.R, *EXTRA_SLOTS}
 ADAPTIVE_AD_RATIO = 0.6  # one adaptive force is 0.6 bonus AD or 1 AP
 ITEM_SLOTS = (ActionType.I1, ActionType.I2, ActionType.I3, ActionType.I4, ActionType.I5, ActionType.I6)
-# A blinded attack misses: no damage, so no on-hit or on-get-hit either (on-attack effects still fire at the launch).
-MISSED_ATTACK = Rule(actions=[])
 
 
 class Recast(NamedTuple):
@@ -222,6 +220,10 @@ class Character():
         return slot
 
     def modify_cooldown(self, slot: ActionType, tick: int, amount: float, reset: bool, at_most: float | None) -> None:
+        if slot not in self.cooldowns:
+            if slot in SUMMONER_SLOTS or slot in ITEM_SLOTS:
+                return  # an empty slot of the build has no cooldown to change
+            raise DataError(f"{slot.value.upper()} has no cooldown to modify; give the rule a slot")
         ready = self.cooldowns[slot]
         if reset:
             ready = tick
@@ -285,6 +287,9 @@ class Character():
         unknown = set(given) - set(inputs)
         if unknown:
             raise ComboError(f"Unknown scenario inputs for {self.name}: {sorted(unknown)}")
+        # The shape before the setup, whose stat formulas would fail on it; the bounds after (_check_scenario).
+        for name, value in given.items():
+            self._check_shape(inputs[name], value)
         return {name: given.get(name, declared.default) for name, declared in inputs.items()}
 
     def _check_scenario(self, given: dict[str, float]) -> None:
@@ -293,9 +298,13 @@ class Character():
             if declared.name in given:
                 self._check_input(declared, given[declared.name], slot)
 
-    def _check_input(self, declared: Input, value: float | list[float], slot: ActionType) -> None:
+    @staticmethod
+    def _check_shape(declared: Input, value: float | list[float]) -> None:
         if declared.many != isinstance(value, list):
             raise ComboError(f"Input '{declared.name}' takes {'a list of values' if declared.many else 'one value'}, got {value}")
+
+    def _check_input(self, declared: Input, value: float | list[float], slot: ActionType) -> None:
+        self._check_shape(declared, value)
         low, high = self._input_bound(declared.min, slot, -math.inf), self._input_bound(declared.max, slot, math.inf)
         for single in value if isinstance(value, list) else [value]:
             if not low <= single <= high:
@@ -361,13 +370,14 @@ class Character():
         return min(max(self._buff_clock(instance) / instance.duration, 0.0), 1.0)
 
     def get_buff_remaining(self, buff: str) -> float:
-        """Seconds until the buff ends: 0 if it isn't active, inf if it is endless."""
+        """Seconds until the buff is gone (with `stack_decay` its last stack): 0 if it isn't active, inf if it is endless."""
         instance = self.active_buffs.get(buff)
         if instance is None:
             return 0.0
-        if instance.end is None:
+        end = self.final_end(instance)
+        if end is None:
             return math.inf
-        return max(instance.end - self.current_tick, 0) * TICK_SECONDS
+        return max(end - self.current_tick, 0) * TICK_SECONDS
 
     @property
     def hp_before_hit(self) -> float:
@@ -469,6 +479,9 @@ class Character():
         if values:
             instance.values = values
         instance.against = against
+        if name in source.pending_cooldowns:
+            # Its removal starts the cooldown (start_pending_cooldown), whenever that is.
+            source.cooldowns[source.pending_cooldowns[name]] = math.inf
         self._take_snapshots(instance)
         self.follow_max_hp()
         return instance
@@ -512,11 +525,19 @@ class Character():
         instance = self.active_buffs.get(name)
         if instance is None:
             return
-        instance.stacks -= stacks
+        self._lose_stacks(instance, stacks)
         if instance.stacks <= 0:
             self.remove_buff(name, tick)
         else:
             self.follow_max_hp()
+
+    @staticmethod
+    def _lose_stacks(instance: BuffInstance, count: int) -> None:
+        # A snapshot keeps the stats it fixed but follows the stack count (taken as linear in the stacks).
+        remaining = instance.stacks - count
+        if remaining > 0 and instance.stacks > 0:
+            instance.snapshots = {index: value * remaining / instance.stacks for index, value in instance.snapshots.items()}
+        instance.stacks = remaining
 
     def expire_buff(self, name: str, end: int) -> int | None:
         """Ends the buff, or with `stack_decay` only one of its stacks; then returns the new end to schedule."""
@@ -524,15 +545,27 @@ class Character():
         instance = self.active_buffs.get(name)
         if instance is None or instance.end != end:
             return None
-        if instance.stacks > 1 and instance.definition.stack_decay is not None:
+        if instance.decays:
             return self._decay_stack(instance, end)
         self.remove_buff(name, end)
         return None
 
+    @staticmethod
+    def _decay_step(instance: BuffInstance) -> float:
+        # Like the duration, the step sees the applying cast's parameters.
+        context = replace(instance.source.formula_context(instance.slot, stacks=instance.stacks), event_values=instance.values)
+        return evaluate_formula(instance.definition.stack_decay, context)
+
+    def final_end(self, instance: BuffInstance) -> int | None:
+        """The tick the buff is gone: with `stack_decay` the stacks left fall one step after another from `end`."""
+        if instance.end is None or not instance.decays:
+            return instance.end
+        step = self._decay_end(self._decay_step(instance), 0)
+        return None if step is None else instance.end + (instance.stacks - 1) * step
+
     def _decay_stack(self, instance: BuffInstance, tick: int) -> int | None:
-        context = instance.source.formula_context(instance.slot, stacks=instance.stacks)
-        step = evaluate_formula(instance.definition.stack_decay, context)
-        instance.stacks -= 1
+        step = self._decay_step(instance)
+        self._lose_stacks(instance, 1)
         instance.end = self._decay_end(step, tick)
         instance.rate = 1.0
         instance.duration = instance.end - tick if instance.end is not None else 0
@@ -830,11 +863,16 @@ class Character():
         if not modifier.conversion:
             return evaluate_formula(modifier.formula, context)
         # A conversion only sees stats without conversions, so two of them can't feed each other (Vladimir's passive).
-        outer, self.ignoring_conversions = self.ignoring_conversions, True
+        # The formula reads its source's (and target's) stats, which may be another character than the bearer (a debuff).
+        readers = [reader for reader in {self, context.source, context.target} if isinstance(reader, Character)]
+        outer = [reader.ignoring_conversions for reader in readers]
+        for reader in readers:
+            reader.ignoring_conversions = True
         try:
             return evaluate_formula(modifier.formula, context)
         finally:
-            self.ignoring_conversions = outer
+            for reader, flag in zip(readers, outer):
+                reader.ignoring_conversions = flag
 
 
     def get_stat(self, stat: Stat) -> float:
@@ -1151,7 +1189,8 @@ class Character():
                 tick = max(tick, until)
         for instance in self.active_buffs.values():
             if self.slot_matches(action_type, instance.definition.blocks):
-                tick = max(tick, math.inf if instance.end is None else instance.end)
+                end = self.final_end(instance)
+                tick = max(tick, math.inf if end is None else end)
 
         tick = self._wait_out((StatusType.STASIS, StatusType.SUPPRESSION), tick)
         if self._usable_during_cc(action_type):
@@ -1198,7 +1237,7 @@ class Character():
         self.cooldowns[ActionType.BA] = tick + to_ticks(attack_time)
         self.attack_start = tick
         windup_ticks = to_ticks(self.windup_time(attack_time))
-        event = self._basic_attack_event(action, blinded=self.is_blinded(tick))
+        event = self._basic_attack_event(action)
         return ActionEffect(tick=tick + windup_ticks, rule_events=[event], windup_cancel=self._windup_cancels())
 
     def windup_time(self, attack_time: float) -> float:
@@ -1218,13 +1257,13 @@ class Character():
             for slot in instance.definition.windup_cancel
         }
 
-    def _basic_attack_event(self, action: Action, blinded: bool) -> RuleEvent:
-        event = RuleEvent(rule=MISSED_ATTACK, slot=ActionType.BA, owner=action.actor, target=action.target, crit=action.crit)
-        if blinded:
-            return event
+    def _basic_attack_event(self, action: Action) -> RuleEvent:
+        # The damage is chosen at the start, blind at the launch (Simulation._launch).
+        event = RuleEvent(rule=self._default_attack_rule(), slot=ActionType.BA, owner=action.actor, target=action.target,
+                          crit=action.crit)
         replaced = self._attack_damage_override()
         if replaced is None:
-            return replace(event, rule=self._default_attack_rule())
+            return event
         instance, attack_damage = replaced
         # The event keeps the `ba` slot (on-hit source, results), its formulas read the buff (Sylas' PassiveDamage).
         return replace(event, rule=self._attack_damage_rule(attack_damage), bearer=action.actor,
@@ -1268,10 +1307,10 @@ class Character():
             self.recasts[slot] = Recast(stage=index + 1, previous_cast=tick, first_cast=first_cast)
         else:
             self.recasts.pop(slot, None)
-        if index == 0 or ability.cooldown_from != CooldownStage.FIRST:
-            self._start_cooldown(ability, slot, tick, cast_ticks)
-        outcome = self._outcome(action, stage)
         params = self._cast_params(ability, action)
+        if index == 0 or ability.cooldown_from != CooldownStage.FIRST:
+            self._start_cooldown(ability, slot, tick, cast_ticks, params)
+        outcome = self._outcome(action, stage)
         events = [RuleEvent(rule=rule, slot=slot, owner=action.actor, target=action.target, values=params)
                   for rule in stage.rules if rule.outcome in (None, outcome)]
         on_cast_end = [event for event in events if event.rule.trigger != Trigger.ON_DASH_END]
@@ -1281,7 +1320,7 @@ class Character():
         cost = self._cost_event(action) if index == 0 else []
         return ActionEffect(tick=cast_end, rule_events=cost + on_cast_end, dash=dash)
 
-    def _start_cooldown(self, ability: Ability, slot: ActionType, tick: int, cast_ticks: int) -> None:
+    def _start_cooldown(self, ability: Ability, slot: ActionType, tick: int, cast_ticks: int, params: dict[str, float]) -> None:
         # Only the first cast pays; a recast with a cost of its own pays it with a PayCost rule.
         cooldown_ticks = self._cooldown_ticks(slot)
         start = tick if ability.cooldown_starts_on_cast else tick + cast_ticks
@@ -1291,7 +1330,7 @@ class Character():
             start = max(start, recast[1])
         self.cooldowns[slot] = start + cooldown_ticks
         if ability.cooldown_starts_after:
-            self._defer_cooldown(ability.cooldown_starts_after, slot, cooldown_ticks, tick + cast_ticks)
+            self._defer_cooldown(ability.cooldown_starts_after, slot, cooldown_ticks, tick + cast_ticks, params)
 
     def _start_dash(self, action: Action, stage: Stage, start: int, on_arrival: list[RuleEvent],
                     target: "Character | None") -> DashEnd:
@@ -1337,10 +1376,12 @@ class Character():
         reduction = 1 - (self.get_stat(SLOT_COOLDOWN_REDUCTION[slot]) if slot in SLOT_COOLDOWN_REDUCTION else 0)
         return haste * reduction
 
-    def _defer_cooldown(self, buff: str, slot: ActionType, cooldown_ticks: int, cast_end: int) -> None:
-        # Until the buff is gone the cooldown can't start; its latest possible start is the end of the buff's full duration.
+    def _defer_cooldown(self, buff: str, slot: ActionType, cooldown_ticks: int, cast_end: int, params: dict[str, float]) -> None:
+        # Until the buff is gone the cooldown can't start. Until it is applied, the bound is its full duration from the
+        # cast's end; once applied it waits for the real end (apply_buff), which stack losses or a late apply can move.
         definition, buff_slot = self.buff_definition(buff)
-        buff_end = self._buff_end(evaluate_formula(definition.duration, self.formula_context(buff_slot)), cast_end)
+        context = replace(self.formula_context(buff_slot), event_values=params)
+        buff_end = self._buff_end(evaluate_formula(definition.duration, context), cast_end)
         self.pending_cooldowns[buff] = slot
         # Without a duration (Purge at rank 5) the cooldown waits until the buff is removed.
         self.cooldowns[slot] = math.inf if buff_end is None else buff_end + cooldown_ticks

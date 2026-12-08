@@ -642,3 +642,17 @@ The pilot's remaining pain point: scrolling through four lists to find one objec
 - ✅ **Accents, case, apostrophes and spaces don't count** (`utils/search.ts`): "kaisa" finds Kai'Sa, "liandrys" Liandry's Torment. Substring, not fuzzy: with a few hundred names a typo-tolerant match would mostly add noise
 - ✅ **Pilot format gaps sorted out:** what only Aphelios needs (a `TriggerFilter` by extra-ability key, off-hand attacks) and `on_takedown` (only matters with more than one enemy; a new trigger, so no migration later) moved to the backlog; the rest was already in Phase 5
 
+### Review of `character.py` (end of Phase 4)
+
+`/code-review xhigh` found 11 points; 9 are fixed with regression tests (`test_buffs_stats_formulas.py`, `test_simulation.py`), 2 moved to the backlog.
+
+- ✅ **`stack_decay` and intervals:** after a stack loss `Simulation._run_endings` schedules the interval again, so the stacks left keep ticking in the first stack's rhythm. A decaying end isn't the last one, so `tick_on_end` waits for the real end (`BuffInstance.decays`). `RemoveBuff` down to one stack schedules again too
+- ✅ **A snapshot follows the stacks lost** (owner): it scales by stacks left / stacks before, so the stats it fixed stay fixed. Assumes the formula is linear in `stacks`, true for every case known. Rejected: evaluating it anew (would undo the snapshot)
+- ✅ **The decay step sees the applying cast's parameters**, like the duration and the interval
+- ✅ **`remaining_<buff>` and `Buff.blocks` count until the last stack falls** (owner), `end + (stacks - 1) × step` (`Character.final_end`). Before, both stopped at the next stack loss. A changed meaning, but no stored data reads `remaining_` of a decaying buff (only Jinx' Rev'd up decays), so no migration
+- ✅ **A deferred cooldown waits for the applied buff:** the estimate from the cast (now with the cast's parameters) only holds until the buff is applied; from then on the cooldown is `inf` until the removal starts it. Stack losses, a duration override, a delayed or missile apply, a dash before the apply and `slowed_while` all move the end past the estimate, so a fixed upper bound let the ability be recast too early. Rejected: listing those cases (a new one would slip through again). The estimate still covers a buff that is never applied
+- ✅ **Blind is checked at the launch:** an attack's hit waits in the queue as `AttackLaunch` until its windup is over, then misses if the attacker is blinded (basic attacks, pets, the `Attack` action). The damage (`Buff.attack_damage`) is still chosen at the start. Before, a blind landing during the windup didn't count and one running out during it still did
+- ✅ **`ModifyCooldown` on a slot without a cooldown:** an empty summoner or item slot is left alone (the build lacks it, not a data error); any other slot (passive, rune without `slot`) is a `DataError` instead of a `KeyError`
+- ✅ **A conversion ignores the conversions of everyone its formula reads**, not only the bearer's: a debuff's formula reads its source's stats (and its target's)
+- ✅ **A scenario value of the wrong shape is a `ComboError` before the setup**, whose stat formulas would fail on it first; the bounds are still checked after the setup
+- Backlog: two copies of an item with a non-unique buff, and stacking shields from the same slot (see ROADMAP)

@@ -2,11 +2,11 @@ from dataclasses import replace
 
 import pytest
 
-from src.server.models.enums import ActionType, Actor, Comparison, DamageSubType, EffectType, Stat, Target, to_ticks
+from src.server.models.enums import ActionType, Actor, Comparison, DamageSubType, EffectType, Stat, StatusType, Target, to_ticks
 from src.server.models.request import Action, Rank
 from src.server.models.rule import Buff, Condition, Input, Rule
 from src.server.simulation.character import Character
-from src.server.simulation.events import RuleEvent
+from src.server.simulation.events import AttackLaunch, RuleEvent
 from src.server.simulation.exceptions import ComboError
 from src.server.simulation.simulation import Simulation
 from src.tests.helpers import regenerated_health
@@ -18,8 +18,20 @@ class TestSimulation():
         sim._cast(Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.BA))
         assert sim.tick == 7
         assert list(sim.queue.keys())[0] == 7
-        # The queued attack carries its cast instance (the first cast of the simulation).
-        assert list(sim.queue.values())[0][0] == replace(action_effect_aa.rule_events[0], cast=1)
+        # The queued attack launches then and carries its cast instance (the first cast of the simulation).
+        assert list(sim.queue.values())[0][0] == AttackLaunch(hit=replace(action_effect_aa.rule_events[0], cast=1))
+
+
+    @pytest.mark.parametrize("blind_end, misses", [(8, True), (7, False)])
+    def test_blind_counts_at_the_launch(self, sim: Simulation, blind_end, misses):
+        # Blind lands during the windup: the attack misses; it ran out by the launch (tick 7): it hits.
+        sim._cast(Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.BA))
+        sim.actors[Actor.BLUE].status_effects[StatusType.BLIND] = [(blind_end, 0)]
+        launch = next(entry for entry in sim.queue[7] if isinstance(entry, AttackLaunch))
+
+        [hit] = sim._launch(launch, 7)
+
+        assert (hit.rule.actions == []) == misses
 
 
     @pytest.mark.parametrize("input, output", [
