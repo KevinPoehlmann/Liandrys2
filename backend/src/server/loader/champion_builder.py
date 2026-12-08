@@ -160,6 +160,7 @@ class LoadedSpell:
     wiki: WikiTemplate | None
     dash_hint: DashHint | None = None
     cast_time: str = "0"  # only a new ability's default, hand-owned afterwards
+    from_document: bool = False  # rebuilt from a stored document: no untranslated names, no calculations
 
 
 def loaded_spells(raw: RawChampion, max_ranks: dict[str, int],
@@ -208,7 +209,8 @@ def spell_sources(raw: RawChampion, extras: Sequence[ExtraAbility] = ()) -> dict
 
 def spell_icons(raw: RawChampion) -> dict[str, str]:
     """The game asset of each slot's icon. Some spells list more (Nidalee R: both forms, Darius' passive: its buff); the first is the spell's own."""
-    return {slot: record["mSpell"].get("mImgIconName", [""])[0] for slot, record in _spell_records(raw.cdragon).items()}
+    return {slot: ((record.get("mSpell") or {}).get("mImgIconName") or [""])[0]
+            for slot, record in _spell_records(raw.cdragon).items()}
 
 
 def own_icons(raw: RawChampion) -> list[str]:

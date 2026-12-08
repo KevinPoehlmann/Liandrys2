@@ -186,4 +186,4 @@ def _position_lines(rune: NewRune, entry: RuneEntry) -> list[str]:
 def rune_from_document(rune: NewRune) -> LoadedSpell:
     """The fallback when the old patch has no raw data: only the stored values, so structure changes stay unseen."""
     return LoadedSpell(script_name=str(rune.rune_id), name="", tooltip=rune.passive.tooltip,
-                       values=SpellValues(values=dict(rune.passive.values)), wiki=None)
+                       values=SpellValues(values=dict(rune.passive.values)), wiki=None, from_document=True)

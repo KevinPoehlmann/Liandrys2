@@ -186,6 +186,8 @@ def _add(result: SpellValues, name: str, translate) -> None:
         result.values[name] = translate()
     except UnsupportedCalculation as error:
         result.unsupported[name] = str(error)
+    except (KeyError, TypeError) as error:  # Riot leaves out fields that hold their default
+        result.unsupported[name] = f"unexpected data ({type(error).__name__}: {error})"
 
 
 def value_name(name: str) -> str | None:
@@ -307,10 +309,14 @@ def _rank_value(values: list[float], max_rank: int, first_rank: int = 1) -> str:
     if not values:
         return "0"
     ranked = values[first_rank:first_rank + max_rank] if max_rank else values
+    if not ranked:
+        raise UnsupportedCalculation(f"no values from rank {first_rank} on: {values}")
     if len(set(format_number(value) for value in ranked)) == 1:
         return format_number(ranked[0])
     if not max_rank:
         raise UnsupportedCalculation("values differ by rank, but the container has no ranks")
+    if len(ranked) < max_rank:
+        raise UnsupportedCalculation(f"only {len(ranked)} values for {max_rank} ranks")
     return f"by_rank({', '.join(format_number(value) for value in ranked)})"
 
 

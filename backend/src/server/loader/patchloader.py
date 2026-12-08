@@ -25,10 +25,10 @@ from src.server.loader.item_builder import (build_item, item_from_document, load
 from src.server.loader.item_builder import wiki_mismatches as item_wiki_mismatches
 from src.server.loader.item_source import fetch_item_data, fetch_item_list, fetch_items_bin, load_raw_item
 from src.server.loader.names import DDragonName, NameDictionary, ddragon_notes, load_name_dictionaries
-from src.server.loader.patch_notes import fetch_hotfix_dates, fetch_patch_page, hotfix_notes, notes_with_hotfixes
+from src.server.loader.patch_notes import fetch_patch_page, hotfix_dates, hotfix_notes, notes_with_hotfixes
 from src.server.loader.patch_source import (fetch_patch_list, is_complete, is_newer, new_on_pbe, patches_to_load,
                                             preview_is_current, preview_name)
-from src.server.loader.patchexceptions import LoadError, PatcherError
+from src.server.loader.patchexceptions import LoadError, PatcherError, ScrapeError
 from src.server.loader.rune_builder import (SHARD_TREE_ID, RuneEntry, build_rune, loaded_rune, patch_rune,
                                             rune_from_document, shard_entries, tree_entries, unknown_shard)
 from src.server.loader.rune_builder import wiki_mismatches as rune_wiki_mismatches
@@ -110,6 +110,10 @@ class Hotfix:
     build: str
     build_changed: bool
     wiki_dates: list[datetime] = field(default_factory=list)
+    wiki_read: bool = True  # False: the wiki was down, so its hotfixes wait for a run that reads them
+
+
+PatchKeys = dict[str, list]  # per type, the keys of the objects the patch's lists hold (db.count_patch_documents)
 
 
 async def load_data() -> None:
@@ -171,17 +175,21 @@ async def load_live() -> NewPatch | None:
         await load_fresh_database(patches[-1])
         return None
     if not is_complete(latest):
-        # Newer patches build on this one, so they wait until it is complete. Its hotfix check comes with the next run.
+        # Newer patches build on this one, so they wait until it is complete.
         latest = await resume(latest)
         if not is_complete(latest):
             load_logger.error(f"[LOAD] Patch {latest.patch} is still incomplete, newer patches wait until it is.")
             return None
         patches = [patch for patch in patches if patch != latest.patch]
+        # The resumed patch kept the build of its first run, so a hotfix since then shows now.
+        hotfix = await check_hotfix(latest)
     if not patches and not hotfix:
         load_logger.info("[LOAD] Patch is up to date, no new data to load.")
     # The hotfix comes first, so the next patch starts from the corrected data.
-    if hotfix:
-        latest = await load_hotfix(latest, hotfix)
+    if hotfix and not await load_hotfix(latest, hotfix):
+        if patches:
+            load_logger.error(f"[LOAD] Newer patches wait until the hotfix of {latest.patch} is complete.")
+        return None
     if patches:
         latest = await load_patches(patches, latest)
     return latest
@@ -195,20 +203,46 @@ async def check_updates() -> tuple[list[str], Hotfix | None]:
         return patches, await pending_hotfix(session, latest) if is_complete(latest) else None
 
 
+async def check_hotfix(patch: NewPatch) -> Hotfix | None:
+    async with aiohttp.ClientSession(timeout=TIMEOUT) as aio_session:
+        return await pending_hotfix(SafeSession(aio_session), patch)
+
+
 async def pending_hotfix(session: SafeSession, patch: NewPatch) -> Hotfix | None:
-    """A new CommunityDragon build, or a wiki hotfix from a later day than the last load or hotfix run."""
+    """A new CommunityDragon build, or a wiki hotfix from a later day than the last load or hotfix run. The wiki is
+    only the second net: while it is down, a new build still counts."""
     build = await fetch_build(session, cdragon_folder(patch))
     # Wiki hotfixes only carry a day; one added later on the day of a run is missed (CDragon's build still catches it).
     last_run = (patch.updated_at or patch.timestamp).date()
-    dates = [date for date in await fetch_hotfix_dates(session, patch.patch) if date.date() > last_run]
-    if build == patch.build and not dates:
+    dates = await _wiki_hotfix_dates(session, patch.patch)
+    new_dates = [date for date in dates or [] if date.date() > last_run]
+    if build == patch.build and not new_dates:
         return None
-    return Hotfix(build, build != patch.build, dates)
+    return Hotfix(build, build != patch.build, new_dates, wiki_read=dates is not None)
+
+
+async def _wiki_hotfix_dates(session: SafeSession, patch_name: str) -> list[datetime] | None:
+    if (page := await _patch_page_or_nothing(session, patch_name)) is None:
+        return None
+    try:
+        return hotfix_dates(page)
+    except ScrapeError as e:
+        patch_logger.warning(f"[PATCH] [WIKI] Hotfixes of {patch_name} not readable: {e}")
+        return None
+
+
+async def _patch_page_or_nothing(session: SafeSession, patch_name: str) -> str | None:
+    try:
+        return await fetch_patch_page(session, riot_to_wiki_patch(patch_name))
+    except (LoadError, RuntimeError) as e:
+        patch_logger.warning(f"[PATCH] [WIKI] Patch page of {patch_name} not loaded, no wiki hotfixes: {e}")
+        return None
 
 
 async def resume(patch: Patch) -> NewPatch:
     """An unfinished patch is finished the way it started: patched forward from the live patch before it, so the
-    missing objects get their hand-made part, or loaded fresh if it is the first. Stored objects are skipped."""
+    missing objects get their hand-made part, or loaded fresh if it is the first. Stored objects are skipped, and the
+    patch keeps the timestamp and build of its first run: those objects came from that build."""
     previous = await db.fetch_patch_before(patch.patch)
     if previous is None:
         return await load_fresh_database(patch.patch)
@@ -230,9 +264,9 @@ async def load_fresh_database(patch_name: str) -> NewPatch:
         sources = await item_sources(session, cdragon_version(patch_name))
         items = rift_items(items, sources.item_data)
         rune_data = await rune_sources(session, cdragon_version(patch_name), runes, names["runes"])
-        patch = await _resumed_or_new_patch(patch_name, NewPatch(
-            patch=patch_name, champion_count=len(champions), item_count=len(items),
-            rune_count=len(rune_data.entries), summonerspell_count=len(summonerspells)))
+        keys = _patch_keys(champions, items, rune_data.entries, summonerspells)
+        patch = await _resumed_or_new_patch(patch_name, NewPatch(patch=patch_name))
+        _set_totals(patch, keys)
         _set_progress(Progress(patch, "load"))
 
         results = await asyncio.gather(
@@ -246,7 +280,7 @@ async def load_fresh_database(patch_name: str) -> NewPatch:
     for result in results:
         if isinstance(result, Exception):
             _log_error("PATCH", patch_name, result)
-    await _store_patch(patch)
+    await _store_patch(patch, keys)
     load_logger.info(f"[LOAD] Loaded {patch.loaded_total_count} / {patch.total_count} objects "
                      f"in {time.monotonic() - start:.2f} seconds")
     return patch
@@ -260,10 +294,32 @@ async def _resumed_or_new_patch(patch_name: str, new_patch: NewPatch) -> NewPatc
     return new_patch
 
 
-async def _store_patch(patch: NewPatch) -> None:
-    # Counted from the documents, not per stored object: objects of a killed run count too.
-    for counter, count in (await db.count_patch_documents(patch.patch)).items():
+def _patch_keys(champions: list[ChampionJson], items: list[ItemEntry], runes: list[RuneEntry],
+                summonerspells: list[SummonerspellJson]) -> PatchKeys:
+    return {"champion": [entry.id_ for entry in champions], "item": [item_id for item_id, _ in items],
+            "rune": [entry.key for entry in runes], "summonerspell": [entry.id_ for entry in summonerspells]}
+
+
+def _set_totals(patch: NewPatch, keys: PatchKeys) -> None:
+    for type_, type_keys in keys.items():
+        setattr(patch, f"{type_}_count", len(type_keys))
+
+
+async def _store_patch(patch: NewPatch, keys: PatchKeys) -> None:
+    # Counted from the documents, not per stored object: objects of a killed run count too. Only the objects of this
+    # run's lists count, against totals from the same lists, so leftovers of a run with other lists can't block it.
+    _set_totals(patch, keys)
+    for counter, count in (await db.count_patch_documents(patch.patch, keys)).items():
         setattr(patch, counter, count)
+    patch.update_totals()
+    await db.upsert_patch(patch)
+
+
+async def _store_hotfixed_patch(patch: NewPatch) -> None:
+    # A hotfix adds no objects: only the changed counters move, the loaded ones stay as its load counted them.
+    for counter, count in (await db.count_patch_documents(patch.patch)).items():
+        if counter.startswith("changed_"):
+            setattr(patch, counter, count)
     patch.update_totals()
     await db.upsert_patch(patch)
 
@@ -297,7 +353,8 @@ async def name_dictionaries(session: SafeSession, champions: list[ChampionJson],
 async def load_all_champions(champions: list[ChampionJson], session: SafeSession, patch: NewPatch,
                              names: NameDictionary = NameDictionary()) -> None:
     version = cdragon_folder(patch)
-    build = patch.build = await fetch_build(session, version)
+    build = await fetch_build(session, version)
+    _keep_first_build(patch, build)
     strings = await fetch_strings(session, version)
     champion_data = await _champion_data_or_nothing(session)
 
@@ -306,6 +363,11 @@ async def load_all_champions(champions: list[ChampionJson], session: SafeSession
                             names.wiki_name(entry.id_, entry.name))
 
     await _each_champion(champions, load, "load")
+
+
+def _keep_first_build(patch: NewPatch, build: str) -> None:
+    # A resumed patch keeps the build its first run loaded: a hotfix since then must still show (pending_hotfix).
+    patch.build = patch.build or build
 
 
 async def _each_champion(champions: list[ChampionJson], load: Callable[[ChampionJson], Awaitable[None]],
@@ -329,7 +391,7 @@ async def _champion_data_or_nothing(session: SafeSession) -> dict[str, dict]:
     # Only a cross-check and the last change; champions load without it.
     try:
         return await fetch_champion_data(session)
-    except (LoadError, ValueError, KeyError) as e:
+    except (LoadError, RuntimeError, ValueError, KeyError) as e:
         patch_logger.warning(f"[CHAMPION] [WIKI] Module:ChampionData not loaded, no cross-check: {e}")
         return {}
 
@@ -369,12 +431,17 @@ async def _downloaded_raw_champion(entry: ChampionJson, session: SafeSession, pa
 
 
 async def _store_champion(champion: NewChampion, raw: RawChampion, session: SafeSession, patch: NewPatch) -> None:
+    await _check_champion(champion, raw, session, patch)
+    await db.add_champion(champion)
+
+
+async def _check_champion(champion: NewChampion, raw: RawChampion, session: SafeSession, patch: NewPatch) -> None:
+    """Missing cooldowns, the wiki cross-check and the images, on a first load, a patch and a hotfix."""
     _warn_missing_cooldowns(champion)
     for mismatch in wiki_mismatches(champion, raw.champion_data):
         patch_logger.warning(f"[CHAMPION] [WIKI] [{champion.name}] {mismatch}")
     for failure in await load_champion_images(session, champion, raw, cdragon_folder(patch)):
         patch_logger.warning(f"[CHAMPION] [IMAGE] [{champion.name}] {failure}")
-    await db.add_champion(champion)
 
 
 def _warn_missing_cooldowns(champion: NewChampion) -> None:
@@ -420,7 +487,8 @@ async def load_patch(patch_name: str, old_patch: NewPatch) -> NewPatch:
     async with aiohttp.ClientSession(timeout=TIMEOUT) as aio_session:
         session = SafeSession(aio_session)
         notes = notes_with_hotfixes(await fetch_patch_page(session, riot_to_wiki_patch(patch_name)))
-        return await _patch_forward(session, _next_patch(patch_name, old_patch), old_patch, notes)
+        patch = await _resumed_or_new_patch(patch_name, _next_patch(patch_name, old_patch))
+        return await _patch_forward(session, patch, old_patch, notes)
 
 
 def _next_patch(patch_name: str, old_patch: NewPatch, preview: bool = False) -> NewPatch:
@@ -444,13 +512,14 @@ async def _patch_forward(session: SafeSession, patch: NewPatch, old_patch: NewPa
         await _log_new_on_pbe(session, champions)
     await patch_all_champions(champions, notes.get("champions", {}), session, patch, old_patch, names["champions"])
     sources = await item_sources(session, folder)
-    await patch_all_items(rift_items(items, sources.item_data), notes.get("items", {}), session, patch, old_patch,
-                          sources)
-    await patch_all_runes(notes.get("runes", {}), session, patch, old_patch,
-                          await rune_sources(session, folder, runes, names["runes"]))
-    await patch_all_summonerspells(rift_spells(summonerspells), notes.get("summonerspells", {}), session, patch,
-                                   old_patch, names["summonerspells"])
-    await _store_patch(patch)
+    items = rift_items(items, sources.item_data)
+    await patch_all_items(items, notes.get("items", {}), session, patch, old_patch, sources)
+    rune_data = await rune_sources(session, folder, runes, names["runes"])
+    await patch_all_runes(notes.get("runes", {}), session, patch, old_patch, rune_data)
+    summonerspells = rift_spells(summonerspells)
+    await patch_all_summonerspells(summonerspells, notes.get("summonerspells", {}), session, patch, old_patch,
+                                   names["summonerspells"])
+    await _store_patch(patch, _patch_keys(champions, items, rune_data.entries, summonerspells))
     load_logger.info(f"[LOAD] Patched {patch.loaded_total_count} / {patch.total_count} objects "
                      f"in {time.monotonic() - start:.2f} seconds")
     return patch
@@ -486,7 +555,10 @@ async def load_preview(session: SafeSession, patch_name: str, live: NewPatch) ->
 
 
 async def _log_new_on_pbe(session: SafeSession, champions: list[ChampionJson]) -> None:
-    summary = await session.get_json(PBE_CHAMPIONS)
+    try:
+        summary = await session.get_json(PBE_CHAMPIONS)
+    except (LoadError, RuntimeError):
+        summary = None
     if not isinstance(summary, list):
         patch_logger.warning("[CHAMPION] [PREVIEW] The PBE's champion list didn't load, new champions stay unseen")
         return
@@ -500,7 +572,8 @@ async def patch_all_champions(champions: list[ChampionJson], notes: dict, sessio
     """Champions of the old patch are patched forward, new ones get a first load.
     `notes` are the patch notes' {"changed": {champion: {ability: [lines]}}}, with Data Dragon's names."""
     version = cdragon_folder(patch)
-    build = patch.build = await fetch_build(session, version)
+    build = await fetch_build(session, version)
+    _keep_first_build(patch, build)
     strings = await fetch_strings(session, version)
     champion_data = await _champion_data_or_nothing(session)
     previous = {champion.champion_id: champion
@@ -534,14 +607,17 @@ async def patch_one_champion(entry: ChampionJson, old_champion: Champion, notes:
     load_logger.info(f"[CHAMPION] {entry.name} ✔ Patched successfully")
 
 
-async def load_hotfix(patch: Patch, hotfix: Hotfix) -> Patch:
-    """Overwrites the patch: champions are compared with their own raw data, the other types get the wiki's lines."""
+async def load_hotfix(patch: Patch, hotfix: Hotfix) -> bool:
+    """Overwrites the patch: champions are compared with their own raw data, the other types get the wiki's lines.
+    Returns whether every object took it."""
     _log_section(f"Hotfix for patch {patch.patch}: build {hotfix.build}, wiki hotfixes {hotfix.wiki_dates}")
     start, hotfixed_at = time.monotonic(), datetime.now()
     _set_progress(Progress(patch, "hotfix"))
     async with aiohttp.ClientSession(timeout=TIMEOUT) as aio_session:
         session = SafeSession(aio_session)
-        wikitext = await fetch_patch_page(session, riot_to_wiki_patch(patch.patch))
+        wikitext = await _patch_page_or_nothing(session, patch.patch)
+        if wikitext is None:
+            hotfix.wiki_read, hotfix.wiki_dates, wikitext = False, [], ""
         champions = await fetch_champion_list(session, patch.patch)
         items = await fetch_item_list(session, patch.patch)
         summonerspells = await fetch_summonerspell_list(session, patch.patch)
@@ -564,15 +640,18 @@ async def load_hotfix(patch: Patch, hotfix: Hotfix) -> Patch:
         failed += await hotfix_all_items(items, item_notes, session, patch, hotfixed_at, sources)
         rune_count, failed_runes = await hotfix_runes(runes, notes.get("runes", {}).get("changed", {}), session, patch,
                                                       hotfix, hotfixed_at, names["runes"])
-    if failed + failed_runes:
+    complete = not failed + failed_runes
+    if not complete:
         # Without the new build and run date the next run repeats the hotfix; what worked now gives no new lines then.
         load_logger.error(f"[LOAD] Hotfix incomplete: {failed + failed_runes} object(s) failed, the next run repeats it.")
     else:
-        patch.build, patch.updated_at = hotfix.build, hotfixed_at
-    await _store_patch(patch)
+        patch.build = hotfix.build
+        if hotfix.wiki_read:  # the run date hides the wiki's hotfixes up to today from the next check
+            patch.updated_at = hotfixed_at
+    await _store_hotfixed_patch(patch)
     load_logger.info(f"[LOAD] Hotfixed {len(champions)} champions, {len(summonerspells)} summoner spells, "
                      f"{len(items)} items and {rune_count} runes in {time.monotonic() - start:.2f} seconds")
-    return patch
+    return complete
 
 
 async def hotfix_all_champions(champions: list[ChampionJson], notes: dict, session: SafeSession, patch: Patch,
@@ -604,8 +683,8 @@ async def hotfix_one_champion(entry: ChampionJson, current: Champion, notes: dic
     result = patch_champion(current, old_spells, raw, entry, _unrecorded_notes(notes, recorded_changes(current)))
     for name, reasons in result.unvalidated.items():
         patch_logger.info(f"[CHAMPION] [HOTFIX] [{entry.name}] {name} unvalidated: {'; '.join(reasons)}")
-    _warn_missing_cooldowns(result.champion)
     keep_earlier_changes(result.champion, current, hotfixed_at)
+    await _check_champion(result.champion, raw, session, patch)
     await db.update_champion(Champion(id=current.id, **result.champion.dict()))
     # Stored last: if anything before fails, the old raw data stays and the retried hotfix still sees the diff.
     await db.upsert_raw_champion(raw)
@@ -645,7 +724,7 @@ async def _spell_data_or_nothing(session: SafeSession) -> dict[str, dict]:
     # Only a cross-check; summoner spells load without it.
     try:
         return await fetch_spell_data(session)
-    except (LoadError, ValueError, KeyError) as e:
+    except (LoadError, RuntimeError, ValueError, KeyError) as e:
         patch_logger.warning(f"[SUMMONERSPELL] [WIKI] Module:SpellData not loaded, no cross-check: {e}")
         return {}
 
@@ -795,7 +874,7 @@ async def _item_data_or_nothing(session: SafeSession) -> dict[str, dict]:
     # Items load without it, but get no class, effects or limitations, and the Rift filter falls back to Data Dragon.
     try:
         return await fetch_item_data(session)
-    except (LoadError, ValueError, KeyError) as e:
+    except (LoadError, RuntimeError, ValueError, KeyError) as e:
         patch_logger.warning(f"[ITEM] [WIKI] Module:ItemData not loaded, no classes, effects or cross-check: {e}")
         return {}
 

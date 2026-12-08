@@ -112,4 +112,4 @@ def spell_from_document(summonerspell: NewSummonerspell) -> LoadedSpell:
     """The fallback when the old patch has no raw data: only the stored values, so structure changes stay unseen."""
     ability = summonerspell.ability
     return LoadedSpell(script_name="", name=ability.name, tooltip=ability.tooltip,
-                       values=SpellValues(values=dict(ability.values)), wiki=None)
+                       values=SpellValues(values=dict(ability.values)), wiki=None, from_document=True)

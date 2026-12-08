@@ -107,6 +107,15 @@ def test_a_recasts_template_is_labeled_with_its_name():
                                                          WikiText(label="Abduct: Description", text="Pull.")]
 
 
+def test_a_followers_name_with_a_slash_stays_whole():
+    own = WikiTemplate(title="Template:Data Elise/Neurotoxin", revision_id=1, text="|description = Bite.\n}}")
+    form = WikiTemplate(title="Template:Data Elise/Spider Form / Human Form", revision_id=1,
+                        text="|description = Transform.\n}}")
+
+    assert wiki_texts(RawSource(wiki=[own, form]))[1] == WikiText(label="Spider Form / Human Form: Description",
+                                                                   text="Transform.")
+
+
 def test_a_per_level_value_keeps_its_formula():
     pp = "{{pp|type=his '''missing''' health|key=%|0 to 100 for 11|key1=%|0 to 60|formula=1% per 0.6% of '''Sylas'''' missing health}}"
 

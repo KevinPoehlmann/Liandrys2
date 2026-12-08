@@ -8,7 +8,7 @@ import pytest
 
 import src.server.loader.patchloader as loader
 from src.server.loader.names import DDragonName, NameDictionary
-from src.server.loader.patchexceptions import LoadError, PatcherError
+from src.server.loader.patchexceptions import LoadError, PatcherError, ScrapeError
 from src.server.loader.rune_builder import RuneEntry
 from src.server.models.change import patch_note
 from src.server.models.champion import Champion, RawChampion
@@ -164,6 +164,27 @@ class TestLoadAllChampions():
         await loader.load_all_champions([veigar_entry()], session, patch)
 
         assert patch.build and patch.build == database.upsert_raw_champion.call_args.args[0].build
+
+
+    @pytest.mark.asyncio
+    async def test_a_resumed_patch_keeps_the_build_of_its_first_run(self, session, patch, database):
+        # Its stored objects came from that build; a newer one must still show as a hotfix.
+        patch.build = "first run"
+
+        await loader.load_all_champions([veigar_entry()], session, patch)
+
+        assert patch.build == "first run"
+        assert database.upsert_raw_champion.call_args.args[0].build == BUILD
+
+
+    @pytest.mark.asyncio
+    async def test_an_unreachable_module_is_only_a_warning(self, session, patch, database, loggers, monkeypatch):
+        # SafeSession gives up on 5xx and timeouts with a RuntimeError.
+        monkeypatch.setattr(loader, "fetch_champion_data", AsyncMock(side_effect=RuntimeError("Max retry attempts")))
+
+        await loader.load_all_champions([veigar_entry()], session, patch)
+
+        database.add_champion.assert_called_once()
 
 
     @pytest.mark.asyncio
@@ -345,6 +366,9 @@ class TestLoadFreshDatabase():
                 patch.total_count) == (1, 1, 1, 2, 5)
         assert patch.loaded_total_count == 1
         loader.load_all_items.assert_called_once()
+        # Only the objects of the lists count.
+        keys = database.count_patch_documents.call_args.args[1]
+        assert (keys["champion"], keys["item"], keys["summonerspell"]) == (["Veigar"], ["1001"], ["SummonerFlash"])
 
 
     @pytest.mark.asyncio
@@ -370,14 +394,29 @@ class TestLoadFreshDatabase():
         assert unfinished.loaded_champion_count == 1
 
 
+    @pytest.mark.asyncio
+    async def test_a_resumed_load_counts_against_this_runs_lists(self, database, lists, champions):
+        # The first run had other lists (Module:ItemData up, Ornn's items in); its leftovers can't block the patch.
+        unfinished = NewPatch(patch="16.23.1", build="first run", item_count=3, champion_count=1)
+        database.fetch_patch_latest.return_value = unfinished
+        database.count_patch_documents.return_value = {"loaded_champion_count": 1, "loaded_item_count": 1,
+                                                       "loaded_rune_count": 2, "loaded_summonerspell_count": 1}
+
+        await loader.load_fresh_database("16.23.1")
+
+        assert (unfinished.item_count, unfinished.total_count, unfinished.loaded_total_count) == (1, 5, 5)
+        assert unfinished.build == "first run"
+
+
 class TestPendingHotfix():
 
     @pytest.fixture
-    def sources(self, monkeypatch) -> AsyncMock:
-        wiki = AsyncMock(return_value=[])
+    def sources(self, monkeypatch) -> Mock:
+        dates = Mock(return_value=[])
         monkeypatch.setattr(loader, "fetch_build", AsyncMock(return_value=BUILD))
-        monkeypatch.setattr(loader, "fetch_hotfix_dates", wiki)
-        return wiki
+        monkeypatch.setattr(loader, "fetch_patch_page", AsyncMock(return_value="wikitext"))
+        monkeypatch.setattr(loader, "hotfix_dates", dates)
+        return dates
 
 
     @pytest.mark.asyncio
@@ -400,6 +439,25 @@ class TestPendingHotfix():
         hotfix = await loader.pending_hotfix(session, patch)
 
         assert (hotfix.build_changed, hotfix.wiki_dates) == (False, [datetime(2026, 11, 22)])
+
+
+    @pytest.mark.asyncio
+    async def test_a_new_build_counts_while_the_wiki_is_down(self, session, sources, loggers):
+        loader.fetch_patch_page.side_effect = RuntimeError("Max retry attempts exceeded.")
+
+        hotfix = await loader.pending_hotfix(session, NewPatch(patch="16.23.1", build="16.23.1000"))
+
+        assert (hotfix.build_changed, hotfix.wiki_dates, hotfix.wiki_read) == (True, [], False)
+        assert await loader.pending_hotfix(session, NewPatch(patch="16.23.1", build=BUILD)) is None
+
+
+    @pytest.mark.asyncio
+    async def test_an_unreadable_hotfix_title_doesnt_stop_the_build_check(self, session, sources):
+        sources.side_effect = ScrapeError("Unexpected date format: 'Hotfix'", "Patch", "Hotfix")
+
+        hotfix = await loader.pending_hotfix(session, NewPatch(patch="16.23.1", build="16.23.1000"))
+
+        assert (hotfix.build_changed, hotfix.wiki_read) == (True, False)
 
 
     @pytest.mark.asyncio
@@ -479,6 +537,18 @@ class TestHotfixOneChampion():
 
 
     @pytest.mark.asyncio
+    async def test_images_and_the_wiki_cross_check_come_along(self, session, patch, database, veigar, stored_raw,
+                                                              images, loggers, monkeypatch):
+        monkeypatch.setattr(loader, "wiki_mismatches", Mock(return_value=["hp: 600 here, 550 in the wiki"]))
+
+        await loader.hotfix_one_champion(veigar_entry(), veigar, {}, session, patch, datetime(2026, 11, 22), BUILD,
+                                         fixture("veigar.strings.json")["entries"], {})
+
+        images.assert_awaited_once()
+        loggers["patch"].warning.assert_any_call("[CHAMPION] [WIKI] [Veigar] hp: 600 here, 550 in the wiki")
+
+
+    @pytest.mark.asyncio
     async def test_lines_an_earlier_run_recorded_are_not_judged_again(self, session, patch, database, veigar):
         # The retried hotfix finds "Damage increased" again, but its numbers already came with the first run.
         line = patch_note("Damage increased")
@@ -516,7 +586,9 @@ class TestLoadHotfix():
 
     @pytest.mark.asyncio
     async def test_a_complete_hotfix_takes_the_new_build(self, database, steps, loggers):
-        patch = await loader.load_hotfix(NewPatch(patch="16.23.1", build="old"), loader.Hotfix(BUILD, True))
+        patch = NewPatch(patch="16.23.1", build="old")
+
+        assert await loader.load_hotfix(patch, loader.Hotfix(BUILD, True))
 
         assert patch.build == BUILD and patch.updated_at is not None
         database.upsert_patch.assert_called_once_with(patch)
@@ -525,11 +597,35 @@ class TestLoadHotfix():
     @pytest.mark.asyncio
     async def test_a_failed_object_keeps_the_old_build_so_the_next_run_repeats_it(self, database, steps, loggers):
         steps["hotfix_all_items"].return_value = 1
+        patch = NewPatch(patch="16.23.1", build="old")
 
-        patch = await loader.load_hotfix(NewPatch(patch="16.23.1", build="old"), loader.Hotfix(BUILD, True))
+        assert not await loader.load_hotfix(patch, loader.Hotfix(BUILD, True))
 
         assert (patch.build, patch.updated_at) == ("old", None)
         assert "Hotfix incomplete: 1 object(s) failed" in loggers["load"].error.call_args.args[0]
+
+
+    @pytest.mark.asyncio
+    async def test_without_the_wiki_the_build_is_hotfixed_and_its_hotfixes_wait(self, database, steps, loggers):
+        loader.fetch_patch_page.side_effect = LoadError(404, "No patch page", "url", "Patch", "V26.23")
+        patch = NewPatch(patch="16.23.1", build="old")
+
+        assert await loader.load_hotfix(patch, loader.Hotfix(BUILD, True, [datetime(2026, 11, 22)]))
+
+        # No run date: the next check still sees the wiki's hotfixes.
+        assert (patch.build, patch.updated_at) == (BUILD, None)
+        loader.hotfix_notes.assert_called_once_with("", [])
+
+
+    @pytest.mark.asyncio
+    async def test_a_hotfix_keeps_the_loaded_counters(self, database, steps):
+        # Only the changed ones move; the loaded ones counted the load's lists, which a hotfix doesn't know.
+        database.count_patch_documents.return_value = {"loaded_item_count": 9, "changed_item_count": 2}
+        patch = NewPatch(patch="16.23.1", build="old", item_count=7, loaded_item_count=7)
+
+        await loader.load_hotfix(patch, loader.Hotfix(BUILD, True))
+
+        assert (patch.loaded_item_count, patch.changed_item_count, patch.loaded_total_count) == (7, 2, 7)
 
 
 class TestLoadLive():
@@ -537,6 +633,7 @@ class TestLoadLive():
     @pytest.fixture
     def steps(self, monkeypatch) -> dict[str, AsyncMock]:
         steps = {name: AsyncMock() for name in ("load_fresh_database", "load_patches", "load_hotfix")}
+        steps["check_hotfix"] = AsyncMock(return_value=None)
         for name, mock in steps.items():
             monkeypatch.setattr(loader, name, mock)
         return steps
@@ -560,6 +657,37 @@ class TestLoadLive():
         assert steps["load_patches"].call_args_list[1].args == (["16.24.1"], finished)
         steps["load_fresh_database"].assert_not_called()
         assert latest.patch == "16.24.1"
+
+
+    @pytest.mark.asyncio
+    async def test_a_hotfix_since_the_first_run_comes_before_the_newer_patches(self, database, monkeypatch, steps):
+        database.fetch_patch_latest.return_value = NewPatch(patch="16.23.1", champion_count=2, loaded_champion_count=1)
+        database.fetch_patch_before.return_value = NewPatch(patch="16.22.1")
+        monkeypatch.setattr(loader, "check_updates", AsyncMock(return_value=(["16.23.1", "16.24.1"], None)))
+        finished = NewPatch(patch="16.23.1", build="first run")
+        hotfix = loader.Hotfix(BUILD, True)
+        steps["check_hotfix"].return_value = hotfix
+        steps["load_patches"].side_effect = [finished, NewPatch(patch="16.24.1")]
+        steps["load_hotfix"].return_value = True
+
+        await loader.load_live()
+
+        steps["check_hotfix"].assert_awaited_once_with(finished)
+        steps["load_hotfix"].assert_awaited_once_with(finished, hotfix)
+        assert steps["load_patches"].call_args_list[1].args == (["16.24.1"], finished)
+
+
+    @pytest.mark.asyncio
+    async def test_newer_patches_wait_while_the_hotfix_is_incomplete(self, database, monkeypatch, steps, loggers):
+        # The next run repeats the hotfix only while its patch is the latest one.
+        database.fetch_patch_latest.return_value = NewPatch(patch="16.23.1")
+        monkeypatch.setattr(loader, "check_updates", AsyncMock(return_value=(["16.24.1"], loader.Hotfix(BUILD, True))))
+        steps["load_hotfix"].return_value = False
+
+        assert await loader.load_live() is None
+
+        steps["load_patches"].assert_not_called()
+        assert "Newer patches wait until the hotfix of 16.23.1" in loggers["load"].error.call_args.args[0]
 
 
     @pytest.mark.asyncio
@@ -600,12 +728,11 @@ class TestLoadData():
     @pytest.mark.asyncio
     async def test_the_hotfix_comes_before_the_next_patch_and_the_preview_last(self, database, monkeypatch, preview):
         latest = NewPatch(patch="16.22.1")
-        hotfixed = NewPatch(patch="16.22.1", build=BUILD)
         newest = NewPatch(patch="16.23.1")
         hotfix = loader.Hotfix(BUILD, True)
         database.fetch_patch_latest.return_value = latest
         monkeypatch.setattr(loader, "check_updates", AsyncMock(return_value=(["16.23.1"], hotfix)))
-        load_hotfix = AsyncMock(return_value=hotfixed)
+        load_hotfix = AsyncMock(return_value=True)
         load_patches = AsyncMock(return_value=newest)
         monkeypatch.setattr(loader, "load_hotfix", load_hotfix)
         monkeypatch.setattr(loader, "load_patches", load_patches)
@@ -613,7 +740,7 @@ class TestLoadData():
         await loader.load_data()
 
         load_hotfix.assert_called_once_with(latest, hotfix)
-        load_patches.assert_called_once_with(["16.23.1"], hotfixed)
+        load_patches.assert_called_once_with(["16.23.1"], latest)
         preview.assert_called_once_with(newest)
 
 
@@ -700,6 +827,32 @@ class TestLoadProgress():
         assert await loader.load_progress() is None
 
 
+class TestLoadPatch():
+
+    @pytest.fixture(autouse=True)
+    def steps(self, monkeypatch) -> None:
+        monkeypatch.setattr(loader, "fetch_patch_page", AsyncMock(return_value=""))
+        monkeypatch.setattr(loader, "notes_with_hotfixes", Mock(return_value={}))
+        monkeypatch.setattr(loader, "_patch_forward", AsyncMock(side_effect=lambda session, patch, old, notes: patch))
+
+
+    @pytest.mark.asyncio
+    async def test_a_resumed_patch_keeps_its_timestamp_and_build(self, database):
+        unfinished = NewPatch(patch="16.23.1", build="first run", timestamp=datetime(2026, 11, 20))
+        database.fetch_patch_latest.return_value = unfinished
+
+        assert await loader.load_patch("16.23.1", NewPatch(patch="16.22.1")) is unfinished
+
+
+    @pytest.mark.asyncio
+    async def test_a_new_patch_starts_without_a_build(self, database):
+        database.fetch_patch_latest.return_value = NewPatch(patch="16.22.1", build=BUILD)
+
+        patch = await loader.load_patch("16.23.1", NewPatch(patch="16.22.1", champion_count=172))
+
+        assert (patch.patch, patch.build, patch.champion_count) == ("16.23.1", None, 172)
+
+
 class TestLoadPatches():
 
     @pytest.mark.asyncio
@@ -769,14 +922,26 @@ class TestUpdatePreview():
         load_preview.assert_not_called()
 
 
+class TestLogNewOnPbe():
+
+    @pytest.mark.asyncio
+    async def test_an_unreachable_pbe_list_is_only_a_warning(self, loggers):
+        session = Mock(get_json=AsyncMock(side_effect=RuntimeError("Max retry attempts exceeded.")))
+
+        await loader._log_new_on_pbe(session, [veigar_entry()])
+
+        assert "PBE's champion list didn't load" in loggers["patch"].warning.call_args.args[0]
+
+
 class TestLoadPreview():
 
     @pytest.fixture
     def steps(self, monkeypatch) -> None:
-        for name in ("fetch_champion_list", "fetch_item_list", "fetch_summonerspell_list", "fetch_rune_entries",
-                     "rune_sources", "patch_all_champions", "patch_all_items", "patch_all_runes",
-                     "patch_all_summonerspells"):
+        for name in ("fetch_item_list", "fetch_summonerspell_list", "fetch_rune_entries", "patch_all_champions",
+                     "patch_all_items", "patch_all_runes", "patch_all_summonerspells"):
             monkeypatch.setattr(loader, name, AsyncMock(return_value=[]))
+        monkeypatch.setattr(loader, "fetch_champion_list", AsyncMock(return_value=[veigar_entry()]))
+        monkeypatch.setattr(loader, "rune_sources", AsyncMock(return_value=SimpleNamespace(entries=[])))
         monkeypatch.setattr(loader, "item_sources", AsyncMock(return_value=SimpleNamespace(item_data={})))
         monkeypatch.setattr(loader, "name_dictionaries", AsyncMock(return_value={
             type_: NameDictionary() for type_ in ("champions", "items", "runes", "summonerspells")}))
@@ -794,6 +959,7 @@ class TestLoadPreview():
         assert loader.item_sources.call_args.args[1] == "pbe"
         assert loader.rune_sources.call_args.args[1] == "pbe"
         assert loader.patch_all_champions.call_args.args[3:5] == (patch, live)
-        assert (patch.patch, patch.preview, patch.champion_count) == ("16.24.1", True, 172)
+        # The live patch's lists, so its counts too.
+        assert (patch.patch, patch.preview, patch.champion_count) == ("16.24.1", True, 1)
         # Marked as a preview before its first document is stored; the build only comes with the finished load.
         assert (stored[0].preview, stored[0].build) == (True, None)

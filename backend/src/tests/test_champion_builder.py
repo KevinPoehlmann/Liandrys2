@@ -7,7 +7,7 @@ import pytest
 from src.server.loader.champion_builder import (SLOTS, add_missing_values, apply_loader_part, build_champion,
                                                 champion_stats, default_cast_time, default_cost_resource, extra_spells,
                                                 initial_structure, loaded_spells, missiles, missing_cooldowns, pet_characters,
-                                                pet_records, spell_choices, spell_sources, wiki_mismatches)
+                                                pet_records, spell_choices, spell_icons, spell_sources, wiki_mismatches)
 from src.server.loader.champion_source import champion_strings, parse_champion_data, parse_wiki_templates
 from src.server.models.ability import ExtraAbility
 from src.server.models.champion import RawChampion, WikiTemplate
@@ -645,3 +645,12 @@ def test_raw_strings_are_filtered_like_the_loader_does():
 
     assert champion_strings(darius.strings, darius.cdragon) == darius.strings
     assert "spell_dariusq_tooltip" in darius.strings
+
+
+def test_a_spell_without_icon_names_has_no_icon():
+    raw = raw_champion("Veigar")
+    record = next(record for record in raw.cdragon.values()
+                  if isinstance(record, dict) and record.get("mScriptName") == "VeigarBalefulStrike")
+    record["mSpell"]["mImgIconName"] = []
+
+    assert spell_icons(raw)["q"] == ""

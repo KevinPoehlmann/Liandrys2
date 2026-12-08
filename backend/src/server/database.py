@@ -208,15 +208,28 @@ CHAMPION_CHANGED = {"$or": [{f"{field}.0": {"$exists": True}} for field in (
 CHANGED = {"changes.0": {"$exists": True}}
 
 
-async def count_patch_documents(patch: str) -> dict[str, int]:
-    """The patch's loaded and changed counters, counted from its documents: a resumed or killed run counts right."""
+async def count_patch_documents(patch: str, keys: dict[str, list] | None = None) -> dict[str, int]:
+    """The patch's loaded and changed counters, counted from its documents: a resumed or killed run counts right.
+    With `keys` (per type: champion ids, item ids, summoner spell keys, rune (id, shard row) pairs) only those
+    objects count; an earlier run of the patch with other lists (Module:ItemData down) may have left others."""
     collections = {"champion": (champion_collection, CHAMPION_CHANGED), "item": (item_collection, CHANGED),
                    "rune": (rune_collection, CHANGED), "summonerspell": (summonerspell_collection, CHANGED)}
     counts = {}
     for type_, (collection, changed) in collections.items():
-        counts[f"loaded_{type_}_count"] = await collection.count_documents({"patch": patch})
-        counts[f"changed_{type_}_count"] = await collection.count_documents({"patch": patch} | changed)
+        query = {"$and": [{"patch": patch}, _keys_query(type_, keys[type_])]} if keys else {"patch": patch}
+        counts[f"loaded_{type_}_count"] = await collection.count_documents(query)
+        counts[f"changed_{type_}_count"] = await collection.count_documents({"$and": [query, changed]})
     return counts
+
+
+def _keys_query(type_: str, keys: list) -> dict:
+    if type_ == "rune":
+        # A stat shard has one document per row; a tree rune has one, whatever its row.
+        trees = [rune_id for rune_id, row in keys if row is None]
+        return {"$or": [{"rune_id": {"$in": trees}}]
+                       + [{"rune_id": rune_id, "row": row} for rune_id, row in keys if row is not None]}
+    field = {"champion": "champion_id", "item": "item_id", "summonerspell": "key"}[type_]
+    return {field: {"$in": list(keys)}}
 
 
 async def fetch_live_patch_names() -> list[str]:

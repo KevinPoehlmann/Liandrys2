@@ -264,4 +264,4 @@ def _gold_lines(old: int, new: int) -> list[str]:
 def item_from_document(item: NewItem) -> LoadedSpell:
     """The fallback when the old patch has no raw data: only the stored values, so structure changes stay unseen."""
     return LoadedSpell(script_name=item.item_id, name="", tooltip=item.tooltip,
-                       values=SpellValues(values=dict(item.values)), wiki=None)
+                       values=SpellValues(values=dict(item.values)), wiki=None, from_document=True)

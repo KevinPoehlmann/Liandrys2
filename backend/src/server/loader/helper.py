@@ -86,7 +86,8 @@ def wiki_release_to_datetime(wiki_release: str) -> datetime:
 
 
 def wiki_to_datetime(wiki_hotfix: str, release_date: datetime) -> datetime:
-    cleaned = _remove_day_suffixes(wiki_hotfix.replace("Hotfix", "")).strip()
+    # A planned hotfix carries a remark: "November 23rd Hotfix (Estimated)".
+    cleaned = _remove_day_suffixes(re.sub(r"\(.*?\)", "", wiki_hotfix.replace("Hotfix", ""))).strip()
     try:
         hotfix_date = datetime.strptime(f"{cleaned} {release_date.year}", "%B %d %Y")
     except ValueError:

@@ -74,6 +74,21 @@ class TestRankValues():
         assert "no ranks" in result.unsupported["Damage"]
 
 
+    def test_too_short_lists_are_reported(self):
+        spell = {"DataValues": [{"name": "Short", "values": [0, 8, 9]}, {"name": "Constant", "values": [0, 8, 8]}]}
+
+        result = spell_values(spell, max_rank=5)
+
+        assert result.unsupported["Short"] == "only 2 values for 5 ranks"
+        assert result.values["Constant"] == "8"  # equal values hold for every rank
+
+
+    def test_no_values_for_the_ranks_are_reported(self):
+        result = spell_values({"DataValues": [{"name": "Damage", "values": [8.0]}]}, max_rank=5)
+
+        assert "no values from rank 1" in result.unsupported["Damage"]
+
+
     def test_cooldown_starts_at_rank_zero_and_mana_at_rank_one(self):
         values = spell_values(load_spell("veigar", "VeigarBalefulStrike"), max_rank=5).values
 
@@ -607,3 +622,15 @@ class TestHashedFields():
     def test_guessed_part_type_names(self):
         assert part_type({"__type": "{4ce08984}"}) == "ByCharLevelNamedDataValueBreakpointsCalculationPart"
         assert part_type({"__type": "NumberCalculationPart"}) == "NumberCalculationPart"
+
+
+def test_a_left_out_field_is_reported_instead_of_failing_the_spell():
+    # Riot leaves out fields that hold their default; one calculation must not fail the champion.
+    spell = {"DataValues": [{"name": "Damage", "values": [0, 1, 2, 3, 4, 5, 6]}],
+             "mSpellCalculations": {"Calc": {"__type": "GameCalculation", "mFormulaParts": [
+                 {"__type": "StatBySubPartCalculationPart", "mStat": 2}]}}}
+
+    result = spell_values(spell, max_rank=5)
+
+    assert "KeyError" in result.unsupported["Calc"]
+    assert result.values["Damage"] == "by_rank(1, 2, 3, 4, 5)"

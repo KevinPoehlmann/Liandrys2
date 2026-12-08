@@ -11,7 +11,7 @@ from datetime import datetime
 from urllib.parse import urlencode
 
 from src.server.loader.champion_source import WIKI_API
-from src.server.loader.helper import (SafeSession, datetime_to_wiki, riot_to_wiki_patch, wiki_release_to_datetime,
+from src.server.loader.helper import (SafeSession, datetime_to_wiki, wiki_release_to_datetime,
                                       wiki_to_datetime)
 from src.server.loader.patchexceptions import LoadError, ScrapeError
 from src.server.models.change import Change, patch_note
@@ -49,10 +49,6 @@ async def fetch_patch_page(session: SafeSession, wiki_patch: str) -> str:
     if text is None:
         raise LoadError(404, "No patch page", url, "Patch", wiki_patch)
     return text
-
-
-async def fetch_hotfix_dates(session: SafeSession, riot_patch: str) -> list[datetime]:
-    return hotfix_dates(await fetch_patch_page(session, riot_to_wiki_patch(riot_patch)))
 
 
 def parse_patch_notes(wikitext: str, hotfix: datetime | None = None) -> dict[str, dict]:
@@ -100,11 +96,16 @@ def _merge_changes(notes: dict[str, dict], other: dict[str, dict]) -> None:
 
 
 def hotfix_dates(wikitext: str) -> list[datetime]:
-    titles = list(_hotfix_sections(wikitext))
-    if not titles:
-        return []
+    """The days of the page's hotfixes, up to today: a planned one ("(Estimated)") counts once its day has come."""
+    return [date for date in _dated_hotfix_sections(wikitext) if date <= datetime.now()]
+
+
+def _dated_hotfix_sections(wikitext: str) -> dict[datetime, str]:
+    sections = _hotfix_sections(wikitext)
+    if not sections:
+        return {}
     release = release_date(wikitext)
-    return [wiki_to_datetime(title, release) for title in titles]
+    return {wiki_to_datetime(title, release): body for title, body in sections.items()}
 
 
 def release_date(wikitext: str) -> datetime:
@@ -116,10 +117,9 @@ def release_date(wikitext: str) -> datetime:
 
 def _hotfix_notes(wikitext: str, hotfix: datetime) -> dict[str, dict]:
     notes = {type_: _empty_notes() for type_ in SECTIONS}
-    title = datetime_to_wiki(hotfix)
-    body = _hotfix_sections(wikitext).get(title)
+    body = _dated_hotfix_sections(wikitext).get(hotfix)
     if body is None:
-        patch_logger.error(f"[HOTFIX] [SCRAPE] [{hotfix}] Hotfix '{title}' not found on the patch page")
+        patch_logger.error(f"[HOTFIX] [SCRAPE] [{hotfix}] Hotfix '{datetime_to_wiki(hotfix)}' not found on the patch page")
         return notes
     for type_, name, _, lines in _entries(body):
         # Hotfixes mix all types in one list, so the entry's template tells the type; lines like ";Client" are skipped.

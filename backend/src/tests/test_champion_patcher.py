@@ -9,7 +9,7 @@ from src.server.loader.champion_patcher import (_calculation_names, _note_lines,
                                                 patch_champion, recorded_changes, spells_from_document, used_names)
 from src.server.models.ability import ExtraAbility
 from src.server.models.change import Change, patch_note
-from src.server.models.enums import ChangeSource
+from src.server.models.enums import ChangeSource, ResourceType
 from src.server.models.json_validation import ChampionJson
 from src.server.models.pet import PetRecord
 from src.server.models.rule import Buff
@@ -291,6 +291,33 @@ class TestValidation():
         assert _note_lines(notes, "Takedown / Javelin Toss", owned) == [patch_note("Cooldown reduced")]
 
 
+    def test_a_wiki_hotfix_is_backed_by_the_numbers_an_earlier_hotfix_run_recorded(self, veigar, old_raw):
+        # Day 1: the build brought Q's new damage. Day 2: the wiki names it, but the build is the same, so no diff.
+        same_build = copy.deepcopy(old_raw)
+        same_build.patch = veigar.patch
+        veigar.q.changes = [Change(source=ChangeSource.DATA, text="BaseDamage: 80 ⇒ 90", hotfix=HOTFIXED_AT)]
+
+        result = patch(veigar, old_raw, same_build, {"Baleful Strike": [patch_note("Damage increased")]})
+
+        assert result.champion.q.validated
+
+
+    def test_numbers_the_patch_itself_brought_dont_back_a_later_wiki_hotfix(self, veigar, old_raw):
+        same_build = copy.deepcopy(old_raw)
+        same_build.patch = veigar.patch
+        veigar.q.changes = [Change(source=ChangeSource.DATA, text="BaseDamage: 80 ⇒ 90")]
+
+        result = patch(veigar, old_raw, same_build, {"Baleful Strike": [patch_note("Now pierces")]})
+
+        assert result.unvalidated["Baleful Strike"] == ["named in the patch notes only"]
+
+
+    def test_a_bar_splits_two_part_names_too(self):
+        notes = {"Arc of Judgment": [patch_note("Damage increased")]}
+
+        assert _note_lines(notes, "Arc of Judgment | Arc of Ruin") == [patch_note("Damage increased")]
+
+
     def test_two_part_abilities_match_either_name(self):
         # 26.21: Lee Sin's "Safeguard / Iron Will" appears as "Safeguard"
         notes = {"Safeguard": [patch_note("Cooldown increased")], "Iron Will": [patch_note("Bug fix")], "Tempest": [patch_note("Other")]}
@@ -505,4 +532,41 @@ def test_named_level_parts_reference_their_data_values():
     part = {"{91d404a5}": "Level1MS", "{bbd778a2}": "PerLevel", "__type": "{4ce08984}",
             "{9823b29a}": [{"level": 6, "{ae9b464d}": "Bonus", "{b0d8b2ac}": "PerLevel", "__type": "{0333530c}"}]}
 
-    assert _calculation_names({"mFormulaParts": [part]}) == {"Level1MS", "PerLevel", "Bonus"}
+    assert _calculation_names({"mFormulaParts": [part]}, set()) == {"Level1MS", "PerLevel", "Bonus"}
+
+
+def test_without_old_raw_data_untranslated_values_are_not_new(veigar, old_raw, new_raw):
+    # The document only holds translated values, so an untranslated one was there before too.
+    old_q = loaded_spells(old_raw, VEIGAR_RANKS)["q"]
+    veigar.q.values = {name: formula for name, formula in old_q.values.values.items() if name != "TotalDamage"}
+    veigar.q.tooltip = old_q.tooltip
+    total = spell(new_raw.cdragon, "VeigarBalefulStrike")["mSpellCalculations"]["TotalDamage"]
+    total["mFormulaParts"].append({"__type": "SomethingNewCalculationPart"})
+
+    result = patch(veigar, old_raw, new_raw, old_spells=spells_from_document(veigar))
+
+    assert result.champion.q.validated
+    assert texts(result.champion.q) == []
+
+
+def test_data_dragons_name_and_resource_reach_the_champion(veigar, old_raw, new_raw):
+    entry = ChampionJson(**fixture("veigar.ddragon.json") | {"name": "Veigar the Tiny", "partype": "Energy"})
+
+    champion = patch_champion(veigar, loaded_spells(old_raw, VEIGAR_RANKS), new_raw, entry, {}).champion
+
+    assert (champion.name, champion.resource_type) == ("Veigar the Tiny", ResourceType.ENERGY)
+    assert {"name: Veigar ⇒ Veigar the Tiny", "resource_type: Mana ⇒ Energy"} <= set(texts(champion))
+
+
+def test_conditional_calculations_reference_both_sides():
+    conditional = {"__type": "GameCalculationConditional", "mConditionalGameCalculation": "EmpoweredDamage",
+                   "mDefaultGameCalculation": "NormalDamage"}
+
+    assert _calculation_names(conditional, {"EmpoweredDamage", "NormalDamage"}) == {"EmpoweredDamage", "NormalDamage"}
+
+
+def test_references_resolve_to_the_spells_own_value_names():
+    # Riot refers by the hash of the lowercased name: a bare hash, or Fiora's BADRatio for her bADRatio.
+    parts = [{"mDataValue": f"{{{field_hash('basedamage')}}}"}, {"mDataValue": "BADRatio"}]
+
+    assert _calculation_names({"mFormulaParts": parts}, {"BaseDamage", "bADRatio"}) == {"BaseDamage", "bADRatio"}

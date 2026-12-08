@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 
 from src.server.loader import patch_notes
-from src.server.loader.patch_notes import (fetch_hotfix_dates, hotfix_dates, hotfix_notes, notes_with_hotfixes, page_text,
+from src.server.loader.patch_notes import (fetch_patch_page, hotfix_dates, hotfix_notes, notes_with_hotfixes, page_text,
                                            parse_patch_notes, wikitext_to_text)
 from src.server.loader.patchexceptions import LoadError
 from src.server.models.change import patch_note
@@ -116,18 +116,42 @@ def test_hotfix_dates(load_wikitext):
 
 
 @pytest.mark.asyncio
-async def test_fetch_hotfix_dates_reads_the_wiki_patch_page(load_wikitext):
+async def test_fetch_patch_page_reads_the_wiki_patch_page(load_wikitext):
     page = {"query": {"pages": [{"revisions": [{"slots": {"main": {"content": load_wikitext("V26.21")}}}]}]}}
 
-    assert await fetch_hotfix_dates(FakeSession({"titles=V26.21": page}), "16.21.1") == [datetime(2026, 10, 22)]
+    assert await fetch_patch_page(FakeSession({"titles=V26.21": page}), "V26.21") == load_wikitext("V26.21")
 
 
 @pytest.mark.asyncio
-async def test_fetch_hotfix_dates_without_a_patch_page_is_an_error():
+async def test_fetch_patch_page_without_a_patch_page_is_an_error():
     missing = {"query": {"pages": [{"title": "V26.21", "missing": True}]}}
 
     with pytest.raises(LoadError):
-        await fetch_hotfix_dates(FakeSession({"titles=V26.21": missing}), "16.21.1")
+        await fetch_patch_page(FakeSession({"titles=V26.21": missing}), "V26.21")
+
+
+ESTIMATED = """== League of Legends V26.24 ==
+{{Infobox patch
+| Release = November 19th, 2026
+}}
+== Hotfixes ==
+=== November 23rd Hotfix (Estimated) ===
+;{{ci|Ahri}}
+* {{ai|Orb of Deception|Ahri}}
+** Damage increased.
+=== December 24th Hotfix (Estimated) ===
+;{{ci|Zed}}
+* Stats
+** Armor increased.
+"""
+
+
+def test_a_planned_hotfix_counts_once_its_day_has_come(monkeypatch):
+    monkeypatch.setattr(patch_notes, "datetime", Mock(wraps=datetime, now=Mock(return_value=datetime(2026, 12, 8))))
+
+    assert hotfix_dates(ESTIMATED) == [datetime(2026, 11, 23)]
+    notes = hotfix_notes(ESTIMATED, [datetime(2026, 11, 23)])
+    assert notes["champions"]["changed"]["Ahri"] == {"Orb of Deception": [patch_note("Damage increased.")]}
 
 
 def test_no_hotfixes():

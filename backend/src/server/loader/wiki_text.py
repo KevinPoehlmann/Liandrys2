@@ -53,7 +53,7 @@ def wiki_texts(source: RawSource) -> list[WikiText]:
         elif template == data_templates[0]:
             texts += template_texts(template.text)
         else:  # a recast's or upgrade's template (champion_builder.spell_sources), labeled with its name
-            name = template.title.rsplit("/", 1)[-1]
+            name = template.title.split("/", 1)[-1]  # like champion_builder._wiki_by_name: Elise's "Spider Form / Human Form"
             texts += [text.copy(update={"label": f"{name}: {text.label}"}) for text in template_texts(template.text)]
     return texts
 

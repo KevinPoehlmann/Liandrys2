@@ -11,12 +11,13 @@ from pydantic import BaseModel
 
 from src.server.loader.cdragon import (NAMED_BREAKPOINT, NAMED_BREAKPOINTS, NAMED_INTERPOLATION, NAMED_LINEAR,
                                        SpellValues, field_hash, name_hash, riot_name, value_name)
-from src.server.loader.champion_builder import (SLOTS, LoadedSpell, apply_loader_part, champion_stats, pet_records,
-                                                last_changed_patch, loaded_spells, missiles, own_name, slot_containers)
+from src.server.loader.champion_builder import (NAME_PARTS, SLOTS, LoadedSpell, apply_loader_part, champion_stats,
+                                                last_changed_patch, loaded_spells, missiles, own_name, pet_records,
+                                                slot_containers)
 from src.server.models.ability import Ability, ExtraAbility
 from src.server.models.change import Change, with_hotfix_lines
 from src.server.models.champion import NewChampion, RawChampion
-from src.server.models.enums import ChangeSource
+from src.server.models.enums import ChangeSource, ResourceType
 from src.server.models.json_validation import ChampionJson
 from src.server.models.missile import missiles_named
 from src.server.models.passive import Passive
@@ -31,8 +32,10 @@ NAME = re.compile(r"\b(?:([a-z]\w*)\.)?([A-Za-z_]\w*)\b")
 BUFF_COUNTER = re.compile(rf"\b(?:{'|'.join(BUFF_PREFIXES)})(\w+)")
 # Fields that name another value of the same spell, by hash because some are only known as hashes ({91d404a5}).
 CALCULATION_REFERENCES = {field_hash(name) for name in (
-    "mDataValue", "mModifiedGameCalculation", "mSpellCalculationKey", *NAMED_INTERPOLATION.values(),
-    *NAMED_LINEAR.values(), *NAMED_BREAKPOINTS.values(), *NAMED_BREAKPOINT.values())}
+    "mDataValue", "mModifiedGameCalculation", "mConditionalGameCalculation", "mDefaultGameCalculation",
+    "mSpellCalculationKey", *NAMED_INTERPOLATION.values(), *NAMED_LINEAR.values(), *NAMED_BREAKPOINTS.values(),
+    *NAMED_BREAKPOINT.values())}
+HASHED_VALUE = re.compile(r"^h_([0-9a-f]{8})$")
 
 
 @dataclass
@@ -71,6 +74,8 @@ def patch_champion(old: NewChampion, old_spells: dict[str, LoadedSpell], raw: Ra
                    patch_notes: dict[str, list[Change]]) -> PatchedChampion:
     """`patch_notes` are this champion's patch note changes per ability name; lines under other headings belong to the champion."""
     champion = NewChampion.parse_obj(old.dict(exclude={"id"}))
+    # A hotfix compares within its patch: lines an earlier run of it recorded are already known.
+    hotfixed = dict(slot_containers(old)) if old.patch == raw.patch else {}
     champion.patch = raw.patch
     champion.last_changed = last_changed_patch(raw.champion_data) or old.last_changed
     max_ranks = {slot: spell.maxrank for slot, spell in zip(SLOTS, entry.spells)}
@@ -84,8 +89,8 @@ def patch_champion(old: NewChampion, old_spells: dict[str, LoadedSpell], raw: Ra
     owned = {own_name(container.name) for _, container in slot_containers(champion)}
     owned |= {own_name(spell.name) for spell in new_spells.values() if spell.name}
     unvalidated = {}
-    champion.changes = data_changes(_stat_lines(champion, champion_stats(raw.cdragon)) + _pet_lines(champion, raw)
-                                    + _missile_lines(champion, raw))
+    champion.changes = data_changes(_list_lines(champion, entry) + _stat_lines(champion, champion_stats(raw.cdragon))
+                                    + _pet_lines(champion, raw) + _missile_lines(champion, raw))
     for slot, container in slot_containers(champion):
         diff = diffs.get(slot, SpellDiff())
         lines = _note_lines(notes, container.name, owned)
@@ -101,7 +106,7 @@ def patch_champion(old: NewChampion, old_spells: dict[str, LoadedSpell], raw: Ra
         reasons += [f"missile {name} is gone" for name in sorted(missiles_named(container) - set(champion.missiles))]
         if isinstance(container, ExtraAbility) and container.spell and slot not in new_spells:
             reasons.append(f"spell {container.spell} is gone")
-        if lines and not _data_lines_behind(container, diff, diffs):
+        if lines and not _data_lines_behind(slot, container, diffs, hotfixed):
             reasons.append("named in the patch notes only")
         if container.validated and reasons:
             container.validated = False
@@ -113,26 +118,29 @@ def patch_champion(old: NewChampion, old_spells: dict[str, LoadedSpell], raw: Ra
     return PatchedChampion(champion, unvalidated)
 
 
-def _data_lines_behind(container: Ability | Passive, diff: SpellDiff, diffs: dict[str, SpellDiff]) -> list[str]:
-    # An extra ability's damage lives in the spell it ranks with (Nidalee's Pounce damage is R's PounceDamage),
-    # its cooldown in its own.
-    if isinstance(container, ExtraAbility):
-        return diff.lines + diffs.get(container.rank_from.value, SpellDiff()).lines
-    return diff.lines
+def _data_lines_behind(slot: str, container: Ability | Passive, diffs: dict[str, SpellDiff],
+                       hotfixed: dict[str, Ability | Passive]) -> list[str]:
+    """This run's data lines, plus those an earlier hotfix run of the same patch recorded: a wiki hotfix often comes a
+    day after the build that brought its numbers. An extra ability's damage lives in the spell it ranks with
+    (Nidalee's Pounce damage is R's PounceDamage), its cooldown in its own."""
+    slots = [slot] + ([container.rank_from.value] if isinstance(container, ExtraAbility) else [])
+    lines = [line for key in slots for line in diffs.get(key, SpellDiff()).lines]
+    return lines + [change.text for key in slots if key in hotfixed for change in hotfixed[key].changes
+                    if change.source == ChangeSource.DATA and change.hotfix]
 
 
 def _note_lines(notes: dict[str, list[Change]], name: str, owned: set[str] = frozenset()) -> list[Change]:
     """Two-part abilities ("Safeguard / Iron Will") appear in the patch notes under either part, unless the second
     part is another container's own name (Nidalee Q "Javelin Toss / Takedown" and her cougar Q "Takedown")."""
-    parts = [part.strip() for part in name.split(" / ")] if " / " in name else []
-    names = [name] + parts[:1] + [part for part in parts[1:] if part not in owned]
+    parts = [part.strip() for part in NAME_PARTS.split(name)]
+    names = [name] + (parts[:1] + [part for part in parts[1:] if part not in owned] if len(parts) > 1 else [])
     return [line for alias in names for line in notes.pop(alias, [])]
 
 
 def spells_from_document(champion: NewChampion) -> dict[str, LoadedSpell]:
     """The fallback when the old patch has no raw data: only the stored values, so structure changes stay unseen."""
     return {slot: LoadedSpell(script_name="", name=container.name, tooltip=container.tooltip,
-                              values=SpellValues(values=dict(container.values)), wiki=None)
+                              values=SpellValues(values=dict(container.values)), wiki=None, from_document=True)
             for slot, container in slot_containers(champion)
             if slot in LOADED_SLOTS or getattr(container, "spell", None)}
 
@@ -145,6 +153,8 @@ def spell_diff(old: LoadedSpell, new: LoadedSpell) -> SpellDiff:
     diff.lines = [f"{hashed}: renamed to {name}" for hashed, name in sorted(renamed.items())]
     diff.lines += [f"Buff {hashed}: renamed to {name}" for hashed, name in sorted(renamed_buffs.items())]
     old_names, new_names = _names(diff.old), _names(diff.new)
+    if old.from_document:  # the document holds no untranslated names, so they can't count as new
+        new_names -= diff.new.unsupported.keys() - old_names
     diff.added, diff.removed = new_names - old_names, old_names - new_names
     diff.reshaped = {name for name in old_names & new_names
                      if name in diff.old.calculations and name in diff.new.calculations
@@ -257,7 +267,9 @@ def _breaks_rules(name: str, used: set[str], diff: SpellDiff) -> bool:
     # from its parts by hand doesn't.
     if name in used:
         return name in diff.new.unsupported
-    parts = _calculation_names(diff.old.calculations[name]) | _calculation_names(diff.new.calculations[name])
+    names = _names(diff.old) | _names(diff.new)
+    parts = (_calculation_names(diff.old.calculations[name], names)
+             | _calculation_names(diff.new.calculations[name], names))
     return bool(parts & used)
 
 
@@ -309,14 +321,32 @@ def _shape(value):
     return None
 
 
-def _calculation_names(calculation) -> set[str]:
+def _calculation_names(calculation, names: set[str]) -> set[str]:
+    """The spell's value names a calculation refers to. Riot refers by the hash of the lowercased name, so the
+    reference may be a hash ({91d404a5}) or spelled otherwise (Fiora's BADRatio for her bADRatio)."""
     if isinstance(calculation, dict):
-        names = {value_name(value) for key, value in calculation.items()
-                 if name_hash(key) in CALCULATION_REFERENCES and isinstance(value, str)} - {None}
-        return names.union(*(_calculation_names(value) for value in calculation.values()))
+        found = set().union(*(_reference(value, names) for key, value in calculation.items()
+                              if name_hash(key) in CALCULATION_REFERENCES and isinstance(value, str)))
+        return found.union(*(_calculation_names(value, names) for value in calculation.values()))
     if isinstance(calculation, list):
-        return set().union(*(_calculation_names(item) for item in calculation))
+        return set().union(*(_calculation_names(item, names) for item in calculation))
     return set()
+
+
+def _reference(riot_reference: str, names: set[str]) -> set[str]:
+    if (exact := value_name(riot_reference)) in names:
+        return {exact}
+    return {name for name in names if _value_hash(name) == name_hash(riot_reference)} or {exact} - {None}
+
+
+def _value_hash(name: str) -> str:
+    return hashed[1] if (hashed := HASHED_VALUE.match(name)) else field_hash(riot_name(name))
+
+
+def _list_lines(champion: NewChampion, entry: ChampionJson) -> list[str]:
+    """Data Dragon's list data, which only a new name or resource changes (the resume finds a champion by name)."""
+    return _stat_lines(champion, {"name": entry.name, "key": entry.key,
+                                  "resource_type": ResourceType(entry.partype or ResourceType.NONE)})
 
 
 def _set_max_rank(ability, max_rank: int, diff: SpellDiff) -> None:

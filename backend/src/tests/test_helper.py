@@ -95,6 +95,7 @@ def test_wiki_release_to_datetime(wiki_release, expected):
         ("March 20th Hotfix", datetime(2025, 3, 19), datetime(2025, 3, 20)),
         ("August 22nd Hotfix", datetime(2024, 8, 14), datetime(2024, 8, 22)),
         ("January 3rd Hotfix", datetime(2024, 12, 11), datetime(2025, 1, 3)),
+        ("November 23rd Hotfix (Estimated)", datetime(2026, 11, 19), datetime(2026, 11, 23)),
     ]
 )
 def test_wiki_to_datetime(wiki_hotfix, release_date, expected):
