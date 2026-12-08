@@ -203,6 +203,21 @@ async def check_updates() -> tuple[list[str], Hotfix | None]:
         return patches, await pending_hotfix(session, latest) if is_complete(latest) else None
 
 
+async def check_preview() -> str | None:
+    """The PBE preview the next load would (re)build, decided like `update_preview`. Ask it only when no live patch
+    waits: the load builds the preview on top of that new patch, so the stored one would give the wrong answer."""
+    latest = await db.fetch_patch_latest()
+    if latest is None or not is_complete(latest):
+        return None
+    async with aiohttp.ClientSession(timeout=TIMEOUT) as aio_session:
+        build = await fetch_build(SafeSession(aio_session), PBE)
+    name = preview_name(build)
+    if not is_newer(name, latest.patch):
+        return None
+    previews = await db.fetch_previews()
+    return None if any(preview_is_current(preview, name, build, latest) for preview in previews) else name
+
+
 async def check_hotfix(patch: NewPatch) -> Hotfix | None:
     async with aiohttp.ClientSession(timeout=TIMEOUT) as aio_session:
         return await pending_hotfix(SafeSession(aio_session), patch)

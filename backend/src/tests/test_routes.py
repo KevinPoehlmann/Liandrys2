@@ -20,7 +20,9 @@ from src.server.models.enums import Stat
 from src.server.models.rule import Input, StatModifier
 from src.server.models.rune import RawRune, Rune
 from src.server.models.summonerspell import RawSummonerspell, Summonerspell
+from src.admin import UncachedStaticFiles
 from src.server.routes import champion, item, rune, summonerspell
+from src.server.routes import patch as patch_routes
 from src.tests.test_champion_builder import cougar_reading_takedown, raw_champion
 
 
@@ -666,3 +668,43 @@ def test_missing_raw_data_is_a_404(monkeypatch, module, prefix, path, model, fet
 
     assert response.status_code == 404
     assert document.patch in response.json()["detail"]
+
+
+def get_status(monkeypatch, patches: list[str], preview: str | None):
+    monkeypatch.setattr(patch_routes, "check_updates", AsyncMock(return_value=(patches, None)))
+    monkeypatch.setattr(patch_routes, "check_preview", AsyncMock(return_value=preview))
+    app = FastAPI()
+    app.include_router(patch_routes.admin, prefix="/admin/patch")
+
+    async def send():
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            return await client.get("/admin/patch/status")
+    return asyncio.run(send()).json()
+
+
+def test_the_status_reports_a_pending_preview(monkeypatch):
+    status = get_status(monkeypatch, [], "16.24.1")
+
+    assert status["preview"] == "16.24.1"
+    assert status["msg"] == "Updates available!"
+
+
+def test_the_status_skips_the_preview_check_while_a_live_patch_waits(monkeypatch):
+    status = get_status(monkeypatch, ["16.24.1"], "16.25.1")
+
+    assert status["preview"] is None
+    patch_routes.check_preview.assert_not_called()
+
+
+def test_logs_are_never_cached(tmp_path):
+    (tmp_path / "load_current.log").write_text("line", encoding="utf-8")
+    app = FastAPI()
+    app.mount("/logs", UncachedStaticFiles(directory=tmp_path), name="logs")
+
+    async def send():
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            return await client.get("/logs/load_current.log")
+    response = asyncio.run(send())
+
+    assert response.text == "line"
+    assert response.headers["cache-control"] == "no-store"

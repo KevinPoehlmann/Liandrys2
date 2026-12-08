@@ -922,6 +922,53 @@ class TestUpdatePreview():
         load_preview.assert_not_called()
 
 
+class TestCheckPreview():
+
+    @pytest.fixture(autouse=True)
+    def pbe(self, monkeypatch, database) -> None:
+        monkeypatch.setattr(loader, "fetch_build", AsyncMock(return_value=PBE_BUILD))
+        database.fetch_patch_latest = AsyncMock(return_value=NewPatch(patch="16.23.1"))
+        database.fetch_previews = AsyncMock(return_value=[])
+
+
+    @pytest.mark.asyncio
+    async def test_a_new_pbe_build_is_pending(self, database):
+        database.fetch_previews.return_value = [NewPatch(patch="16.24.1", preview=True, build="16.24.1000+main")]
+
+        assert await loader.check_preview() == "16.24.1"
+
+
+    @pytest.mark.asyncio
+    async def test_a_current_preview_is_not_pending(self, database):
+        database.fetch_previews.return_value = [NewPatch(patch="16.24.1", preview=True, build=PBE_BUILD)]
+
+        assert await loader.check_preview() is None
+
+
+    @pytest.mark.asyncio
+    async def test_a_hotfix_since_the_preview_makes_it_pending(self, database):
+        database.fetch_previews.return_value = [NewPatch(patch="16.24.1", preview=True, build=PBE_BUILD,
+                                                         timestamp=datetime(2026, 12, 1))]
+        database.fetch_patch_latest.return_value = NewPatch(patch="16.23.1", timestamp=datetime(2026, 11, 20),
+                                                            updated_at=datetime(2026, 12, 2))
+
+        assert await loader.check_preview() == "16.24.1"
+
+
+    @pytest.mark.asyncio
+    async def test_nothing_pending_while_the_pbe_shows_the_live_patch(self, database):
+        database.fetch_patch_latest.return_value = NewPatch(patch="16.24.1")
+
+        assert await loader.check_preview() is None
+
+
+    @pytest.mark.asyncio
+    async def test_nothing_pending_without_a_live_patch(self, database):
+        database.fetch_patch_latest.return_value = None
+
+        assert await loader.check_preview() is None
+
+
 class TestLogNewOnPbe():
 
     @pytest.mark.asyncio

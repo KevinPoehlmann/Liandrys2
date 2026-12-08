@@ -36,6 +36,7 @@
         <ul class="list-disc ml-6">
           <li v-if="available?.hotfix"><strong>Hotfix for {{ currentPatch?.patch }}</strong> – {{ hotfixLabel(available.hotfix) }}</li>
           <li v-for="patch in available?.patches" :key="patch"><strong>{{ patch }}</strong></li>
+          <li v-if="available?.preview"><strong>PBE preview {{ available.preview }}</strong></li>
         </ul>
       </div>
       <p v-else-if="available">No updates available.</p>
@@ -108,6 +109,7 @@ interface Hotfix {
 interface Available {
   patches: string[]
   hotfix: Hotfix | null
+  preview: string | null
 }
 
 interface Count {
@@ -137,7 +139,7 @@ const KIND_LABELS: Record<Progress['kind'], string> = {
 const currentPatch = ref<Patch | null>(null)
 const patchLoadStatus = ref("")
 const available = ref<Available | null>(null)
-const hasUpdates = computed(() => Boolean(available.value?.patches.length || available.value?.hotfix))
+const hasUpdates = computed(() => Boolean(available.value?.patches.length || available.value?.hotfix || available.value?.preview))
 const checking = ref(false)
 const log = ref("")
 const logBox = ref<HTMLElement | null>(null)

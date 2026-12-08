@@ -9,7 +9,7 @@ from src.server.database import (
     clear_patch 
 )
 
-from src.server.loader.patchloader import check_updates, load_data, load_progress, patch_load_lock
+from src.server.loader.patchloader import check_preview, check_updates, load_data, load_progress, patch_load_lock
 from src.server.models.patch import NewPatch, Patch
 
 
@@ -38,13 +38,15 @@ async def get_all_patches() -> list[Patch]:
 async def get_status() -> dict:
     try:
         patches, hotfix = await check_updates()
+        preview = None if patches else await check_preview()
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Patch check failed: {e}")
 
-    msg = "Updates available!" if patches or hotfix else "Everything is up to date!"
+    msg = "Updates available!" if patches or hotfix or preview else "Everything is up to date!"
     return {
         "patches": patches,
         "hotfix": hotfix,
+        "preview": preview,
         "msg": msg
     }
 
