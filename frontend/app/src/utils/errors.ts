@@ -1,5 +1,22 @@
 import { ref } from 'vue'
-import { ApiError, type ErrorCode } from './fetch'
+
+// The backend's codes (ErrorCode in models/enums.py), plus the failures that never reach it.
+export type ErrorCode =
+  | 'invalid_combo' | 'invalid_data' | 'not_entered' | 'not_supported' | 'internal'
+  | 'network' | 'http'
+
+export class ApiError extends Error {
+  constructor(
+    public what: string,  // what the UI tried, e.g. "load items for patch 25.1"
+    public code: ErrorCode,
+    public detail: string,
+    public status: number | null = null,
+    public errorId: string | null = null
+  ) {
+    super(`Could not ${what}: ${detail}`)
+    this.name = 'ApiError'
+  }
+}
 
 export interface ShownError {
   key: string

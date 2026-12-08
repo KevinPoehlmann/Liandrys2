@@ -41,7 +41,7 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-complete). Th
 - [x] `simulation/pet.py` + `formula.py` + `data_checks.py`
 - [x] Saving path: `routes/helpers.py`, the type routes, `routes/patch_history.py`, `database.py`, `migrations.py`, `models/ownership.py` (ETag, copy forward, migrations on the real DB)
 - [x] Loader: `champion_builder.py`, `patchloader.py`, `cdragon.py`, `champion_patcher.py`, `wiki_text.py`
-- [ ] Optional, lower priority: admin editor (`utils/schema.ts`, `PatchLoader.vue`, `Migration.vue`) and the user app's `fetch.ts`/`errors.ts`
+- [x] Optional, lower priority: admin editor (`utils/schema.ts`, `PatchLoader.vue`, `Migration.vue`) and the user app's `fetch.ts`/`errors.ts`
 
 ## Phase 5: User side V1
 

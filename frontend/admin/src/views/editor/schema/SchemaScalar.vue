@@ -11,7 +11,8 @@
     <option v-for="option in schema.enum" :key="option" :value="option">{{ option }}</option>
   </select>
   <input v-else-if="kind === 'number' || kind === 'integer'" type="number" :value="modelValue" :class="INPUT"
-         :step="kind === 'integer' ? 1 : 'any'" :min="schema.minimum" :max="schema.maximum" @change="setNumber" />
+         :step="kind === 'integer' ? 1 : 'any'" :min="schema.minimum ?? schema.exclusiveMinimum"
+         :max="schema.maximum ?? schema.exclusiveMaximum" @change="setNumber" />
   <input v-else-if="kind === 'string'" :value="modelValue" :class="INPUT"
          @input="emit('update:modelValue', target($event).value)" />
   <SchemaFormula v-else-if="kind === 'formula'" :model-value="String(modelValue ?? '')"

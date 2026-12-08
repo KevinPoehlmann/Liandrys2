@@ -19,6 +19,7 @@
               @click="showConfirm = true">
         {{ running ? "Migrating..." : "Migrate" }}
       </button>
+      <p v-if="statusFailure" class="text-red-700">Could not load the migration status: {{ statusFailure }}</p>
       <p v-if="failure" class="text-red-700">{{ failure }}</p>
     </div>
 
@@ -37,10 +38,10 @@
       <h3 class="font-semibold">Result</h3>
       <p v-for="(count, step) in result.migrated" :key="step">{{ step }}: {{ count }} documents</p>
       <p v-if="!Object.keys(result.migrated).length">Nothing to migrate.</p>
-      <p v-for="error in result.errors" :key="error" class="text-red-700">{{ error }}</p>
+      <p v-for="(error, index) in result.errors" :key="index" class="text-red-700">{{ error }}</p>
       <details v-if="result.warnings.length">
         <summary class="text-yellow-700">{{ result.warnings.length }} warnings</summary>
-        <p v-for="warning in result.warnings" :key="warning">{{ warning }}</p>
+        <p v-for="(warning, index) in result.warnings" :key="index">{{ warning }}</p>
       </details>
     </div>
   </div>
@@ -49,6 +50,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import axios from 'axios'
+import { describeRequestError } from '@/utils/requestError'
 
 interface MigrationStatus {
   versions: Record<string, number>
@@ -64,6 +66,7 @@ interface MigrationResult {
 const status = ref<MigrationStatus | null>(null)
 const result = ref<MigrationResult | null>(null)
 const failure = ref("")
+const statusFailure = ref("")
 const showConfirm = ref(false)
 const running = ref(false)
 
@@ -73,7 +76,12 @@ const outdatedTotal = computed(() =>
 onMounted(fetchStatus)
 
 async function fetchStatus() {
-  status.value = (await axios.get<MigrationStatus>("/admin/migration/")).data
+  try {
+    status.value = (await axios.get<MigrationStatus>("/admin/migration/")).data
+    statusFailure.value = ""
+  } catch (err) {
+    statusFailure.value = describeRequestError(err)
+  }
 }
 
 async function runMigration() {
@@ -83,7 +91,7 @@ async function runMigration() {
   try {
     result.value = (await axios.post<MigrationResult>("/admin/migration/")).data
   } catch (err) {
-    failure.value = axios.isAxiosError(err) ? err.response?.data?.detail ?? err.message : String(err)
+    failure.value = describeRequestError(err)
   } finally {
     running.value = false
     await fetchStatus()

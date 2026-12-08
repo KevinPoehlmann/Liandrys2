@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { ref } from 'vue'
+import { describeRequestError } from './requestError'
 
 const copy = value => JSON.parse(JSON.stringify(value))
 
@@ -28,18 +29,11 @@ export function useSave(url, document, original, tag) {
       copied.value = data.copied
       saved.value = true
     } catch (failure) {
-      error.value = describeError(failure)
+      error.value = describeRequestError(failure)
     } finally {
       saving.value = false
     }
   }
 
   return { save, saving, saved, error, warnings, copied }
-}
-
-function describeError(failure) {
-  const detail = failure.response?.data?.detail
-  // FastAPI's request validation sends a list; our own HTTPExceptions send a string.
-  if (Array.isArray(detail)) return detail.map(({ loc, msg }) => `${loc.join('.')}: ${msg}`).join('\n')
-  return detail ?? failure.message
 }

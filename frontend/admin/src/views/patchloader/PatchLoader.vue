@@ -2,7 +2,6 @@
   <div class="p-6 space-y-4">
     <h1 class="text-2xl font-bold">Patch Loader</h1>
 
-    <!-- Current Patch Info -->
     <div class="bg-white p-4 rounded shadow">
       <h2 class="font-semibold text-lg">Current Patch</h2>
       <p>Patch: {{ currentPatch?.patch || "—" }}</p>
@@ -20,13 +19,13 @@
         {{ outdatedDocuments }} documents need the migration; the loader won't start before it.
         <router-link to="/migration" class="underline">Database Migration</router-link>
       </div>
+      <p v-if="migrationError" class="text-sm text-red-700">Could not check the migration status: {{ migrationError }}</p>
 
       <div v-if="patchLoadStatus === 'unknown-error'" class="rounded-md bg-red-100 p-4 text-red-800 border border-red-300">
         Could not connect to the backend. Please check your setup.
       </div>
     </div>
 
-    <!-- Available Updates -->
     <div class="bg-white p-4 rounded shadow">
       <h2 class="font-semibold text-lg">Available Updates</h2>
       <button @click="fetchAvailable" class="bg-blue-600 text-white py-2 px-4 rounded" :disabled="checking || isLoading">
@@ -40,11 +39,11 @@
         </ul>
       </div>
       <p v-else-if="available">No updates available.</p>
+      <p v-if="checkError" class="mt-2 text-sm text-red-700">{{ checkError }}</p>
     </div>
 
-    <!-- Load Button and Progress -->
     <div class="space-y-2">
-      <button @click="loadPatch" class="bg-green-600 text-white py-2 px-4 rounded" :disabled="isLoading || !hasUpdates">
+      <button @click="loadPatch" class="bg-green-600 text-white py-2 px-4 rounded" :disabled="isLoading || !hasUpdates || outdatedDocuments > 0">
         {{ isLoading ? "Loading Patch..." : "Load New Patch" }}
       </button>
       <div v-if="isLoading" class="bg-white p-4 rounded shadow text-sm space-y-1">
@@ -57,10 +56,10 @@
           <span class="w-24 text-right tabular-nums">{{ count.loaded }} / {{ count.total }}</span>
         </div>
       </div>
+      <p v-if="loadError" class="text-sm text-red-700">Could not start the load: {{ loadError }}</p>
       <p v-if="pollError" class="text-sm text-red-700">{{ pollError }}</p>
     </div>
 
-    <!-- Load Log -->
     <div class="bg-gray-100 p-4 rounded shadow text-sm whitespace-pre-wrap">
       <h2 class="font-semibold text-lg">Loader Log</h2>
       <div class="flex items-center justify-between mb-2">
@@ -86,6 +85,7 @@
         class="bg-black text-green-400 p-2 rounded overflow-y-auto max-h-96 min-h-40"
       >{{ log }}</pre>
       <p v-else class="italic text-gray-500">No log content available yet.</p>
+      <p v-if="logError" class="text-red-700">Could not load the log file: {{ logError }}</p>
     </div>
   </div>
 </template>
@@ -93,6 +93,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import axios from 'axios'
+import { describeRequestError } from '@/utils/requestError'
 
 interface Patch {
   patch: string
@@ -147,8 +148,14 @@ const autoScroll = ref(true)
 const isLoading = ref(false)
 const progress = ref<Progress | null>(null)
 const pollError = ref("")
+const checkError = ref("")
+const loadError = ref("")
+const logError = ref("")
+const migrationError = ref("")
 const outdatedDocuments = ref(0)
 let pollTimer: ReturnType<typeof setTimeout> | null = null
+// A poll still awaiting its requests on unmount finds no timer to clear, so it checks this before scheduling the next.
+let unmounted = false
 
 const progressTitle = computed(() => {
   if (!progress.value) return 'Starting...'
@@ -161,11 +168,19 @@ onMounted(() => {
   poll()
 })
 
-onUnmounted(stopPolling)
+onUnmounted(() => {
+  unmounted = true
+  stopPolling()
+})
 
 async function fetchMigrationStatus() {
-  const { data } = await axios.get<{ outdated: Record<string, number> }>("/admin/migration/")
-  outdatedDocuments.value = Object.values(data.outdated).reduce((sum, count) => sum + count, 0)
+  try {
+    const { data } = await axios.get<{ outdated: Record<string, number> }>("/admin/migration/")
+    outdatedDocuments.value = Object.values(data.outdated).reduce((sum, count) => sum + count, 0)
+    migrationError.value = ""
+  } catch (err) {
+    migrationError.value = describeRequestError(err)
+  }
 }
 
 async function fetchCurrentPatch() {
@@ -185,6 +200,10 @@ async function fetchAvailable() {
   try {
     const { data } = await axios.get<Available>("/admin/patch/status")
     available.value = data
+    checkError.value = ""
+  } catch (err) {
+    available.value = null
+    checkError.value = describeRequestError(err)
   } finally {
     checking.value = false
   }
@@ -202,7 +221,13 @@ function percent(count: Count) {
 }
 
 async function loadPatch() {
-  await axios.post("/admin/patch/")
+  try {
+    await axios.post("/admin/patch/")
+    loadError.value = ""
+  } catch (err) {
+    loadError.value = describeRequestError(err)
+    return
+  }
   // The load takes the lock before the backend answers the next request, so the first poll already sees it.
   isLoading.value = true
   poll()
@@ -217,10 +242,14 @@ async function poll() {
     isLoading.value = data.loading
     progress.value = data.progress
     pollError.value = ""
-  } catch {
-    pollError.value = "Could not check the load status; retrying."
+  } catch (err) {
+    // isLoading keeps its last value, so only a running load is polled again.
+    pollError.value = isLoading.value
+      ? "Could not check the load status; retrying."
+      : `Could not check the load status: ${describeRequestError(err)}`
   }
   await fetchLog()
+  if (unmounted) return
   if (wasLoading && !isLoading.value) {
     await finishLoad()
   }
@@ -246,8 +275,9 @@ async function fetchLog() {
   try {
     const { data } = await axios.get<string>("/logs/load_current.log", { responseType: 'text' })
     log.value = data
-  } catch {
-    pollError.value = "Could not load the log file."
+    logError.value = ""
+  } catch (err) {
+    logError.value = describeRequestError(err)
   }
 }
 

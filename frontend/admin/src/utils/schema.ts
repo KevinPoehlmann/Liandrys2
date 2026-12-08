@@ -27,6 +27,8 @@ export interface SchemaNode {
   readOnly?: boolean
   minimum?: number
   maximum?: number
+  exclusiveMinimum?: number  // Pydantic's gt/lt
+  exclusiveMaximum?: number
 }
 
 export interface RootSchema extends SchemaNode {
@@ -91,7 +93,7 @@ export function defaultFor(node: SchemaNode, root: RootSchema): Json {
       return false
     case 'number':
     case 'integer':
-      return schema.minimum ?? 0
+      return firstNumber(schema)
     case 'string':
     case 'formula':
     case 'buff':
@@ -106,6 +108,16 @@ export function defaultFor(node: SchemaNode, root: RootSchema): Json {
     default:
       return {}
   }
+}
+
+// A start of 0 would fail an exclusive bound (`SlowedWhile.rate`: 0 < rate < 1), so the PUT refused it.
+function firstNumber(schema: SchemaNode): number {
+  if (schema.minimum !== undefined) return schema.minimum
+  const low = schema.exclusiveMinimum
+  if (low === undefined) return 0
+  const high = schema.exclusiveMaximum ?? schema.maximum
+  const step = schema.type === 'integer' || high === undefined ? 1 : Math.min(1, (high - low) / 2)
+  return low + step
 }
 
 export const unionTypes = (schema: SchemaNode): string[] => Object.keys(schema.discriminator!.mapping)

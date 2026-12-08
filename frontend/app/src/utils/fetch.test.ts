@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, getJson, postJson } from './fetch'
-import { describeError, reportError, shownErrors } from './errors'
+import { getJson, postJson } from './fetch'
+import { ApiError, describeError, reportError, shownErrors } from './errors'
 
 function respond(status: number, body: unknown, statusText = '') {
   const text = typeof body === 'string' ? body : JSON.stringify(body)
@@ -46,10 +46,36 @@ describe('getJson', () => {
     expect(error.detail).toBe('body.distance: value is not a valid float')
   })
 
-  it('survives a body that is not JSON', async () => {
+  it('treats a server error without a JSON body as network', async () => {
     respond(502, '<html>Bad Gateway</html>', 'Bad Gateway')
     const error = await failureOf(getJson('/patch/', 'load the latest patch'))
-    expect(error).toMatchObject({ code: 'http', detail: '502 Bad Gateway' })
+    expect(error).toMatchObject({ code: 'network', detail: '502 Bad Gateway' })
+  })
+
+  it('reports the empty 500 of the Vite proxy for a stopped backend as network', async () => {
+    respond(500, '', 'Internal Server Error')
+    const error = await failureOf(getJson('/patch/', 'load the latest patch'))
+    expect(error.code).toBe('network')
+  })
+
+  it('keeps a client error without a JSON body as http', async () => {
+    respond(404, 'Not Found', 'Not Found')
+    const error = await failureOf(getJson('/patch/', 'load the latest patch'))
+    expect(error).toMatchObject({ code: 'http', detail: '404 Not Found' })
+  })
+
+  it('reports a good response that is not JSON as an ApiError', async () => {
+    respond(200, '<html>index</html>')
+    const error = await failureOf(getJson('/patch/', 'load the latest patch'))
+    expect(error).toMatchObject({ what: 'load the latest patch', code: 'http', detail: 'the answer was not JSON' })
+  })
+
+  it('clears the error of an earlier failed try once the request succeeds', async () => {
+    reportError(new ApiError('load the item classes', 'network', 'down'))
+    reportError(new ApiError('load the maps', 'network', 'down'))
+    respond(200, [])
+    await getJson('/item/itemclass/', 'load the item classes')
+    expect(shownErrors.value.map(e => e.key)).toEqual(['load the maps'])
   })
 
   it('reports an unreachable server as network', async () => {

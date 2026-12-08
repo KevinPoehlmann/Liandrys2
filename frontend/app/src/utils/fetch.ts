@@ -1,3 +1,5 @@
+import { ApiError, clearError, type ErrorCode } from './errors'
+
 export function buildUrl(base: string, patch: string, params: Record<string, string | undefined> = {}) {
   const searchParams = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
@@ -6,24 +8,6 @@ export function buildUrl(base: string, patch: string, params: Record<string, str
     }
   }
   return `${base}/${patch}?${searchParams.toString()}`
-}
-
-// The backend's codes (ErrorCode in models/enums.py), plus the failures that never reach it.
-export type ErrorCode =
-  | 'invalid_combo' | 'invalid_data' | 'not_entered' | 'not_supported' | 'internal'
-  | 'network' | 'http'
-
-export class ApiError extends Error {
-  constructor(
-    public what: string,  // what the UI tried, e.g. "load items for patch 25.1"
-    public code: ErrorCode,
-    public detail: string,
-    public status: number | null = null,
-    public errorId: string | null = null
-  ) {
-    super(`Could not ${what}: ${detail}`)
-    this.name = 'ApiError'
-  }
 }
 
 export async function getJson<T = any>(url: string, what: string): Promise<T> {
@@ -46,13 +30,25 @@ async function requestJson<T>(url: string, what: string, init?: RequestInit): Pr
     throw new ApiError(what, 'network', 'the server is not reachable')
   }
   if (!res.ok) throw await errorFromResponse(res, what)
-  return res.json()
+  let body: T
+  try {
+    body = await res.json()
+  } catch {
+    throw new ApiError(what, 'http', 'the answer was not JSON', res.status)
+  }
+  clearError(what)
+  return body
 }
 
 export async function errorFromResponse(res: Response, what: string): Promise<ApiError> {
   const body = await res.json().catch(() => null)
-  const code = isBackendCode(body?.code) ? body.code : 'http'
-  return new ApiError(what, code, detailOf(body, res), res.status, body?.error_id ?? null)
+  return new ApiError(what, codeOf(body, res), detailOf(body, res), res.status, body?.error_id ?? null)
+}
+
+// Every backend error has a JSON body. The Vite dev proxy answers 500 with an empty one while the backend is down.
+function codeOf(body: any, res: Response): ErrorCode {
+  if (isBackendCode(body?.code)) return body.code
+  return body === null && res.status >= 500 ? 'network' : 'http'
 }
 
 function isBackendCode(code: unknown): code is ErrorCode {
@@ -64,6 +60,5 @@ function detailOf(body: any, res: Response): string {
   const detail = body?.detail
   if (typeof detail === 'string') return detail
   if (Array.isArray(detail)) return detail.map(d => `${(d.loc ?? []).join('.')}: ${d.msg}`).join('; ')
-  // The Vite proxy answers 502/504 without a JSON body while the backend is down.
   return `${res.status} ${res.statusText}`.trim()
 }

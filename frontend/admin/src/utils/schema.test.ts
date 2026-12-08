@@ -95,6 +95,12 @@ describe('defaultFor', () => {
   it('starts a number at its minimum', () => {
     expect(defaultFor({ type: 'integer', minimum: 1 }, root)).toBe(1)
   })
+
+  it('starts a number inside its exclusive bounds', () => {
+    expect(defaultFor({ type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 1 }, root)).toBe(0.5)
+    expect(defaultFor({ type: 'number', exclusiveMinimum: 0 }, root)).toBe(1)
+    expect(defaultFor({ type: 'integer', exclusiveMinimum: 0, exclusiveMaximum: 10 }, root)).toBe(1)
+  })
 })
 
 describe('matchingOption', () => {
