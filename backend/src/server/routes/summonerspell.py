@@ -40,8 +40,8 @@ async def get_summonerspell(summoner_id: str, response: Response) -> Summonerspe
 @admin.put("/")
 async def put_summonerspell(summonerspell: Summonerspell, response: Response,
                             if_match: str | None = Header(None)) -> Saved[Summonerspell]:
-    return await save_hand_made(await get_required_summonerspell(summonerspell.id), summonerspell, if_match,
-                                response, update_summonerspell, summonerspell_versions)
+    return await save_hand_made(get_required_summonerspell, summonerspell, if_match, response, update_summonerspell,
+                                summonerspell_versions)
 
 
 async def summonerspell_versions(summonerspell: Summonerspell) -> list[Summonerspell]:

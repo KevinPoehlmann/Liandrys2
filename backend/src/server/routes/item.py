@@ -56,8 +56,7 @@ async def get_item(item_id: str, response: Response) -> Item:
 
 @admin.put("/")
 async def put_item(item: Item, response: Response, if_match: str | None = Header(None)) -> Saved[Item]:
-    return await save_hand_made(await get_required_item(item.id), item, if_match, response, update_item,
-                                item_versions)
+    return await save_hand_made(get_required_item, item, if_match, response, update_item, item_versions)
 
 
 async def item_versions(item: Item) -> list[Item]:

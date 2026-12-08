@@ -39,7 +39,7 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-complete). Th
 - [x] `simulation/character.py` (~450 changed lines: damage modifiers, triggers, attacks, casts/stages/locks, DoT ticks)
 - [x] `simulation/simulation.py` + `events.py` + `components.py`
 - [x] `simulation/pet.py` + `formula.py` + `data_checks.py`
-- [ ] Saving path: `routes/helpers.py`, the type routes, `routes/patch_history.py`, `database.py`, `migrations.py`, `models/ownership.py` (ETag, copy forward, migrations on the real DB)
+- [x] Saving path: `routes/helpers.py`, the type routes, `routes/patch_history.py`, `database.py`, `migrations.py`, `models/ownership.py` (ETag, copy forward, migrations on the real DB)
 - [ ] Loader: `champion_builder.py`, `patchloader.py`, `cdragon.py`, `champion_patcher.py`, `wiki_text.py`
 - [ ] Optional, lower priority: admin editor (`utils/schema.ts`, `PatchLoader.vue`, `Migration.vue`) and the user app's `fetch.ts`/`errors.ts`
 

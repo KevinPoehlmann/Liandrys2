@@ -61,8 +61,8 @@ async def get_champion_by_id(id_: str, response: Response) -> Champion:
 @admin.put("/")
 async def put_champion(champion: Champion, response: Response,
                        if_match: str | None = Header(None)) -> Saved[Champion]:
-    return await save_hand_made(await get_required_champion(champion.id), champion, if_match, response,
-                                update_champion, champion_versions, load_extra_spells)
+    return await save_hand_made(get_required_champion, champion, if_match, response, update_champion,
+                                champion_versions, load_extra_spells)
 
 
 async def champion_versions(champion: Champion) -> list[Champion]:

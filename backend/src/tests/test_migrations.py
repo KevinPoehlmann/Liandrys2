@@ -134,6 +134,19 @@ class TestMigrate():
         assert result.errors == ["patch v1: RuntimeError: boom"]
         assert result.migrated == {"item v1": 4}
 
+    @pytest.mark.asyncio
+    async def test_a_failed_document_is_named(self, database, steps):
+        database.fetch_documents_at_version.return_value = [{"_id": ObjectId(), "name": "Veigar", "patch": "16.22.1"}]
+
+        async def per_document(document: dict) -> dict:
+            raise KeyError("q")
+        steps["champion"] = [Migration("v1", per_document=per_document)]
+
+        result = await migrate()
+
+        assert result.errors == ["champion v1: Veigar (16.22.1): KeyError: 'q'"]
+        database.migrate_each.assert_not_called()
+
 
 class TestDatabase():
 
@@ -160,6 +173,19 @@ class TestDatabase():
         write = collection.bulk_write.call_args.args[0][0]
         assert write._filter == {"_id": id_, "schema_version": 1}
         assert write._doc == {"$set": {"q.cast_time": "0.25", "schema_version": 2}}
+
+    @pytest.mark.asyncio
+    async def test_clearing_a_patch_also_removes_its_raw_data_and_checks_the_patch_itself(self, monkeypatch):
+        for kind in ("champion", "item", "rune", "summonerspell", "raw_champion", "raw_item", "raw_rune",
+                     "raw_summonerspell", "patch"):
+            monkeypatch.setattr(db, f"{kind}_collection", Mock(
+                delete_many=AsyncMock(return_value=Mock(deleted_count=1)),
+                count_documents=AsyncMock(return_value=1 if kind == "patch" else 0)))  # the patch is still there
+
+        result = await db.clear_patch("16.22.1")
+
+        assert result["raw_champions_deleted"] == 1
+        assert not result["cleanup_successful"]
 
     def test_inserted_documents_carry_todays_version(self):
         assert db._versioned("champion", {"name": "Veigar"})["schema_version"] == db.SCHEMA_VERSIONS["champion"]

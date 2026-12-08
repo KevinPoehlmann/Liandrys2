@@ -15,6 +15,10 @@ class SkippedDocument(Exception):
     """The document moves to the next version unchanged; the reason becomes a warning."""
 
 
+class MigrationFailed(Exception):
+    """A document's migration raised; the message names the document."""
+
+
 @dataclass(frozen=True)
 class Migration:
     description: str
@@ -141,6 +145,9 @@ async def migrate() -> MigrationResult:
         for version, migration in enumerate(migrations):
             try:
                 count = await _run(kind, version, migration, result.warnings)
+            except MigrationFailed as e:
+                result.errors.append(f"{kind} v{version + 1}: {e}")
+                break
             except Exception as e:
                 result.errors.append(f"{kind} v{version + 1}: {type(e).__name__}: {e}")
                 break
@@ -160,4 +167,8 @@ async def _run(kind: str, version: int, migration: Migration, warnings: list[str
         except SkippedDocument as e:
             warnings.append(f"{kind} v{version + 1}: {e}")
             changes[document["_id"]] = {}
+        except Exception as e:
+            # The step stops before writing anything, so every rerun fails here; the name says what to fix.
+            raise MigrationFailed(f"{document.get('name', document['_id'])} ({document.get('patch')}): "
+                                  f"{type(e).__name__}: {e}") from e
     return await db.migrate_each(kind, version, changes)

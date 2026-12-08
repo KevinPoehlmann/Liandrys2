@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+from urllib.parse import quote_plus
 
 from bson import ObjectId
 from motor.core import AgnosticCollection, AgnosticDatabase
@@ -36,7 +37,7 @@ def connect_database() -> AgnosticDatabase:
     if not all([host, user, password, port]):
         connection = "mongodb://localhost:27017"
     else:
-        connection = f"mongodb://{user}:{password}@{host}:{port}"
+        connection = f"mongodb://{quote_plus(user)}:{quote_plus(password)}@{host}:{port}"
     
     client = AsyncIOMotorClient(connection)
 
@@ -141,33 +142,21 @@ async def migrate_each(kind: str, version: int, changes: dict[ObjectId, dict]) -
 
 
 
-async def clear_patch(patch: str) -> dict[str, int]:
-    champion_result, item_result, rune_result, spell_result, patch_result = await asyncio.gather(
-        champion_collection.delete_many({"patch": patch}),
-        item_collection.delete_many({"patch": patch}),
-        rune_collection.delete_many({"patch": patch}),
-        summonerspell_collection.delete_many({"patch": patch}),
-        patch_collection.delete_one({"patch": patch})
-    )
-    # Then: double check nothing is left
-    champion_left, item_left, rune_left, spell_left, patch_left = await asyncio.gather(
-        champion_collection.count_documents({"patch": patch}),
-        item_collection.count_documents({"patch": patch}),
-        rune_collection.count_documents({"patch": patch}),
-        summonerspell_collection.count_documents({"patch": patch}),
-        patch_collection.count_documents({"patch": patch})
-    )
+def _patch_collections() -> dict[str, AgnosticCollection]:
+    return {"champions": champion_collection, "items": item_collection, "runes": rune_collection,
+            "summonerspells": summonerspell_collection, "raw_champions": raw_champion_collection,
+            "raw_items": raw_item_collection, "raw_runes": raw_rune_collection,
+            "raw_summonerspells": raw_summonerspell_collection, "patch": patch_collection}
 
-    cleanup_successful = all(x == 0 for x in [champion_left, item_left, rune_left, spell_left])
 
-    return {
-        "champions_deleted": champion_result.deleted_count,
-        "items_deleted": item_result.deleted_count,
-        "runes_deleted": rune_result.deleted_count,
-        "summonerspells_deleted": spell_result.deleted_count,
-        "patch_deleted": patch_result.deleted_count,
-        "cleanup_successful": cleanup_successful,
-    }
+async def clear_patch(patch: str) -> dict[str, int | bool]:
+    """Every document of the patch, its raw data and the patch itself."""
+    collections = _patch_collections()
+    query = {"patch": patch}
+    deleted = await asyncio.gather(*(collection.delete_many(query) for collection in collections.values()))
+    left = await asyncio.gather(*(collection.count_documents(query) for collection in collections.values()))
+    return ({f"{name}_deleted": result.deleted_count for name, result in zip(collections, deleted)}
+            | {"cleanup_successful": not any(left)})
 
 
 #------------------Patch--------------------------------------------------
@@ -194,7 +183,6 @@ async def upsert_patch(patch: NewPatch) -> str:
     if result.upserted_id:
         return result.upserted_id
     else:
-        # Find the existing document to get its _id
         doc = await patch_collection.find_one({"patch": patch.patch})
         assert doc is not None
         return doc["_id"]
@@ -481,9 +469,9 @@ async def fetch_rune_by_id(id_: str) -> Rune | None:
     return None
 
 
-async def fetch_rune_versions(rune_id: int, row: int) -> list[Rune]:
-    # The row too: the stat shards share their rune_id, one document per row.
-    cursor = rune_collection.find({"rune_id": rune_id, "row": row})
+async def fetch_rune_versions(rune_id: int, row: int | None = None) -> list[Rune]:
+    """`row` only for a stat shard, which has one document per row."""
+    cursor = rune_collection.find({"rune_id": rune_id} | ({"row": row} if row is not None else {}))
     return [Rune.parse_obj(document) async for document in cursor]
 
 

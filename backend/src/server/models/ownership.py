@@ -15,7 +15,7 @@ Model = TypeVar("Model", bound=BaseModel)
 def with_hand_made(stored: Model, sent: Model) -> Model:
     """The stored document with only the hand-made fields of the request. What the loader owns stays as stored, so an
     editor opened before a hotfix can't undo it, and an AI draft can't write numbers."""
-    updates = {name: getattr(sent, name) for name in stored.HAND_MADE}
+    updates = {name: _taken_whole(getattr(sent, name)) for name in stored.HAND_MADE}
     updates |= {name: with_hand_made(getattr(stored, name), getattr(sent, name)) for name in stored.NESTED}
     updates |= {name: _merged_by_key(getattr(stored, name), getattr(sent, name), key)
                 for name, key in getattr(stored, "NESTED_BY_KEY", {}).items()}
@@ -86,9 +86,16 @@ def _add_field_hints(model_schema: dict, model: type[BaseModel]) -> None:
 
 
 def _mark_loader_owned(model_schema: dict, model: type[BaseModel], definitions: dict, names: dict) -> None:
-    # Follows the same sets as `with_hand_made`: a field taken whole (Item.active) is editable all the way down.
+    # Follows the same sets as `with_hand_made`: in a container taken whole (Item.active) only the loader data that
+    # the PUT drops is fixed, its required fields (the name) come from the editor.
     for name in model.LOADER_OWNED:
         model_schema["properties"][model.__fields__[name].alias]["readOnly"] = True
+    for name in model.HAND_MADE:
+        whole = model.__fields__[name].type_
+        if _is_container(whole):
+            properties = definitions[names[whole]]["properties"]
+            for field in _loader_data(whole):
+                properties[whole.__fields__[field].alias]["readOnly"] = True
     for name in model.NESTED:
         nested = model.__fields__[name].type_
         _mark_loader_owned(definitions[names[nested]], nested, definitions, names)
@@ -100,8 +107,22 @@ def _mark_loader_owned(model_schema: dict, model: type[BaseModel], definitions: 
         definitions[names[nested]]["properties"][nested.__fields__[key].alias]["readOnly"] = True
 
 
-def _without_loader_data(entry: Model) -> Model:
+def _taken_whole(value):
+    """A container the request brings whole (Item.active, .passives) starts without loader data. The loader keeps an
+    item's numbers on the item, so numbers in there would override them."""
+    if isinstance(value, list):
+        return [_taken_whole(entry) for entry in value]
+    return _without_loader_data(value) if _is_container(type(value)) else value
+
+
+def _is_container(model) -> bool:
+    return isinstance(model, type) and issubclass(model, BaseModel) and hasattr(model, "LOADER_OWNED")
+
+
+def _loader_data(model: type[BaseModel]) -> list[str]:
     # Required loader fields (name, image) can only come from the request; the rest starts empty, as if just loaded.
-    fields = entry.__fields__
-    return entry.copy(update={name: fields[name].get_default() for name in entry.LOADER_OWNED
-                              if not fields[name].required})
+    return [name for name in model.LOADER_OWNED if not model.__fields__[name].required]
+
+
+def _without_loader_data(entry: Model) -> Model:
+    return entry.copy(update={name: entry.__fields__[name].get_default() for name in _loader_data(type(entry))})

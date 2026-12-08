@@ -3,11 +3,12 @@ import pytest
 from src.server.models.ability import Ability, ChampionAbility, ExtraAbility
 from src.server.models.champion import Champion, NewChampion
 from src.server.models.item import Item, NewItem
-from src.server.models.ownership import editor_schema, hand_made_tag
-from src.server.models.passive import ChampionPassive, Passive
+from src.server.models.ownership import editor_schema, hand_made_tag, with_hand_made
+from src.server.models.passive import ChampionPassive, ItemPassive, Passive
 from src.server.models.rule import ApplyBuffProps
 from src.server.models.rune import NewRune
 from src.server.models.summonerspell import NewSummonerspell
+from src.tests.test_routes import load
 
 
 @pytest.mark.parametrize("model", [Ability, NewSummonerspell, Passive, NewRune, NewItem, ChampionAbility, ExtraAbility,
@@ -35,11 +36,27 @@ def test_the_editor_schema_marks_what_the_loader_owns():
     assert not read_only(schema, "Rule")
 
 
-def test_a_field_taken_whole_is_editable_all_the_way_down():
+def test_in_a_container_taken_whole_only_the_dropped_loader_data_is_fixed():
     schema = editor_schema(Item)
 
     assert "values" in read_only(schema)
-    assert not read_only(schema, "ItemActive")  # the editor may add or drop a passive, so nothing in them is fixed
+    # The editor may add or drop a passive and names it; the numbers live on the item.
+    assert read_only(schema, "ItemActive") == {"values", "tooltip", "dash_hint", "raw_stats", "changes"}
+    assert read_only(schema, "ItemPassive") == {"values", "tooltip", "raw_stats", "changes"}
+
+
+def test_a_container_taken_whole_brings_no_loader_data():
+    stored = Item.parse_obj(load("test_group/items/sheen.json"))
+    sent = stored.copy(deep=True)
+    sent.passives[0].values = {"SpellbladeDamage": "999"}
+    sent.passives[0].name = "Spellblade, renamed by hand"
+    sent.passives.append(ItemPassive(name="Added by hand", tooltip="from the request"))
+
+    merged = with_hand_made(stored, sent)
+
+    assert [passive.values for passive in merged.passives] == [{}, {}]
+    assert merged.passives[1].tooltip == ""
+    assert [passive.name for passive in merged.passives] == ["Spellblade, renamed by hand", "Added by hand"]
 
 
 def test_the_editor_schema_adds_what_pydantic_leaves_out():

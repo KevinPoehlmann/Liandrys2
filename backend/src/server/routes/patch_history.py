@@ -12,6 +12,7 @@ from src.server.models.champion import NewChampion
 from src.server.models.ownership import Model, hand_made_part, with_hand_made
 from src.server.models.saved import PatchChanges, SlotHistory
 from src.server.simulation.data_checks import check
+from src.server.utils.logger import alert_logger
 
 
 WHOLE = "document"
@@ -95,20 +96,30 @@ async def copy_forward(stored: Model, saved: Model, versions: list[Model], updat
         open_keys -= stopped.keys()
         if not open_keys:
             break
-        try:
-            merged = await _with_slots(version, saved, open_keys, load_part)
-        except HTTPException as error:
-            warnings.append(f"Not copied to {version.patch} and later: {error.detail}")
+        if problem := await _copied_into(version, saved, open_keys, update, load_part):
+            warnings.append(f"Not copied to {version.patch} and later{problem}")
             break
-        found = check(version, merged)
-        if found.errors:
-            warnings.append(f"Not copied to {version.patch} and later, the simulation fails there: "
-                            + " | ".join(found.errors))
-            break
-        merged.refresh_validated()
-        await update(merged)
         copied.append(f"{version.patch}: {', '.join(names[key] for key in sorted(open_keys))}")
     return copied, warnings
+
+
+async def _copied_into(version: Model, saved: Model, keys: set[str], update: Callable[[Model], Awaitable],
+                       load_part: Callable[[Model], Awaitable[None]] | None) -> str | None:
+    """Writes the saved slots `keys` into `version`, or answers why not. The save itself is already stored, so any
+    failure here may only become a warning: a 500 would hide that save and leave the editor with an old ETag."""
+    try:
+        merged = await _with_slots(version, saved, keys, load_part)
+        found = check(version, merged)
+        if found.errors:
+            return ", the simulation fails there: " + " | ".join(found.errors)
+        merged.refresh_validated()
+        await update(merged)
+    except HTTPException as error:
+        return f": {error.detail}"
+    except Exception as error:
+        alert_logger.error(f"Copying {version.name} forward to {version.patch} failed: {error}", exc_info=error)
+        return f": {type(error).__name__}: {error}"
+    return None
 
 
 def _split(versions: list[Model], patch: str) -> tuple[list[Model], list[Model]]:
@@ -137,17 +148,24 @@ def _stopped(version: Model, keys: set[str], before: dict[str, dict], saved: dic
 
 async def _with_slots(version: Model, saved: Model, keys: set[str],
                       load_part: Callable[[Model], Awaitable[None]] | None) -> Model:
-    """`version` with the saved slots `keys`, merged like a PUT, each keeping the version's validation."""
+    """`version` with the saved slots `keys`, merged like a PUT, each keeping the version's validation: per container
+    where the version has it (an item's active and passives are validated one by one), else the slot's."""
     sent = _sent(version, saved, keys).copy(deep=True)  # deep: the merge shares the sent objects, flags change below
     merged = with_hand_made(version, sent)
-    validated = {key: slot.validated for key, slot in slots(version).items()}
+    version_slots = slots(version)
     for key, slot in slots(merged).items():
         if key in keys:
+            before = version_slots.get(key)
+            flags = {_identity(container): container.validated for container in before.containers} if before else {}
             for container in slot.containers:
-                container.validated = validated.get(key, False)
+                container.validated = flags.get(_identity(container), bool(before and before.validated))
     if load_part:
         await load_part(merged)
     return merged
+
+
+def _identity(container: BaseModel) -> tuple[type, str]:
+    return type(container), container.name
 
 
 def _sent(version: Model, saved: Model, keys: set[str]) -> Model:

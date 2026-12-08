@@ -5,9 +5,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from bson.errors import InvalidId
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
+from src.server.loader.patchloader import patch_load_lock
 from src.server.models.change import Change
 from src.server.models.champion import Champion, RawChampion
 from src.server.models.image import Image
@@ -43,6 +45,7 @@ def no_other_patches(monkeypatch) -> dict:
     for module, fetch in VERSION_FETCHES.items():
         monkeypatch.setattr(module, fetch, fetches[module])
     monkeypatch.setattr("src.server.routes.patch_history.fetch_live_patch_names", AsyncMock(return_value=[]))
+    monkeypatch.setattr("src.server.routes.helpers.count_outdated_documents", AsyncMock(return_value={"item": 0}))
     return fetches
 
 
@@ -413,6 +416,92 @@ class TestChampionPut():
         body.extra_abilities[1].validated = False
 
         assert not put_champion(monkeypatch, stored, body).validated
+
+    @pytest.mark.parametrize("key", ["pounce", "q"])
+    def test_an_extra_ability_key_is_unique_and_no_slot_name(self, monkeypatch, key):
+        stored = Champion.parse_obj(load("test_group/champions/nidalee.json"))
+        body = stored.copy(deep=True)
+        body.extra_abilities[0].key = key
+
+        response, saved = send_champion(monkeypatch, stored, body)
+
+        assert response.status_code == 422 and key in response.json()["detail"]
+        saved.assert_not_called()
+
+
+class TestSaveSafety():
+
+    def test_no_save_while_documents_wait_for_a_migration(self, monkeypatch):
+        # Saving would store today's defaults, and the migration would skip them as already set.
+        monkeypatch.setattr("src.server.routes.helpers.count_outdated_documents",
+                            AsyncMock(return_value={"champion": 3, "item": 0}))
+        stored = Champion.parse_obj(load("test_group/champions/riven.json"))
+
+        response, saved = send_champion(monkeypatch, stored, stored)
+
+        assert response.status_code == 409 and "3 champion" in response.json()["detail"]
+        saved.assert_not_called()
+
+    def test_of_two_saves_with_the_same_tag_only_the_first_wins(self, monkeypatch):
+        stored = Champion.parse_obj(load("test_group/champions/riven.json"))
+        database = {"current": stored}
+
+        async def fetch(_):
+            await asyncio.sleep(0)  # lets the other request run, as a real DB read does
+            return database["current"]
+
+        async def update(document):
+            assert patch_load_lock.locked()  # no load or migration can start meanwhile
+            await asyncio.sleep(0)
+            database["current"] = document
+            return SimpleNamespace(matched_count=1)
+        monkeypatch.setattr("src.server.routes.helpers.fetch_champion_by_id", fetch)
+        monkeypatch.setattr(champion, "update_champion", update)
+        patch_lookup(monkeypatch, preview=False)
+        first, second = stored.copy(deep=True), stored.copy(deep=True)
+        first.q.assumptions, second.q.assumptions = ["first"], ["second"]
+
+        async def both():
+            app = FastAPI()
+            app.include_router(champion.admin, prefix="/admin/champion")
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                return await asyncio.gather(*(client.put("/admin/champion/", content=body.json(by_alias=True),
+                                                         headers=json_headers(stored)) for body in (first, second)))
+        responses = asyncio.run(both())
+
+        assert [response.status_code for response in responses] == [200, 412]
+        assert database["current"].q.assumptions == ["first"]
+
+    def test_the_puts_tag_is_the_one_a_later_get_answers(self, monkeypatch):
+        stored = Champion.parse_obj(load("test_group/champions/riven.json"))
+        body = json.loads(stored.json(by_alias=True))
+        body["q"]["inputs"].append({"name": "chosen_stacks"})  # no default: Pydantic 1 keeps the int 0, a read 0.0
+        saved = saving(monkeypatch, champion, "update_champion")
+        stored_lookup(monkeypatch, "fetch_champion_by_id", stored)
+        patch_lookup(monkeypatch, preview=False)
+
+        response = request(champion, "champion", "PUT", "/admin/champion/", json=body, headers=json_headers(stored))
+
+        read_back = Champion.parse_obj(saved.await_args.args[0].dict(by_alias=True))
+        assert response.headers["ETag"] == hand_made_tag(read_back)
+
+    @pytest.mark.parametrize("module, prefix, path, model, fetch, _", CASES)
+    def test_an_invalid_id_is_a_404(self, monkeypatch, module, prefix, path, model, fetch, _):
+        stored_lookup(monkeypatch, fetch, None)
+        monkeypatch.setattr("src.server.routes.helpers." + fetch, AsyncMock(side_effect=InvalidId("not an id")))
+
+        assert request(module, prefix, "GET", f"/{prefix}/no-id").status_code == 404
+
+
+def test_only_a_stat_shard_finds_its_versions_by_row(no_other_patches):
+    tree_rune = Rune.parse_obj(load("test_group/runes/conqueror.json"))
+    shard = Rune.parse_obj(load("test_group/runes/adaptive_force_flex.json"))
+
+    asyncio.run(rune.rune_versions(tree_rune))
+    asyncio.run(rune.rune_versions(shard))
+
+    assert [call.args for call in no_other_patches[rune].await_args_list] == [(tree_rune.rune_id, None),
+                                                                              (shard.rune_id, shard.row)]
 
 
 def test_a_passive_can_be_removed_by_hand(monkeypatch):

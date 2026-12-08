@@ -53,11 +53,12 @@ async def put_rune(rune: Rune, response: Response, if_match: str | None = Header
     if stored.is_shard:
         raise HTTPException(status_code=409, detail=f"{stored.name} is a stat shard and built by the loader; "
                                                     "add an unknown one to rune_builder.SHARD_STATS instead")
-    return await save_hand_made(stored, rune, if_match, response, update_rune, rune_versions)
+    return await save_hand_made(get_required_rune, rune, if_match, response, update_rune, rune_versions)
 
 
 async def rune_versions(rune: Rune) -> list[Rune]:
-    return await fetch_rune_versions(rune.rune_id, rune.row)
+    # Only the stat shards need their row (one document per row); a tree rune keeps its identity when Riot moves it.
+    return await fetch_rune_versions(rune.rune_id, rune.row if rune.is_shard else None)
 
 
 @admin.get("/schema")

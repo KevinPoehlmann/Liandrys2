@@ -1,12 +1,14 @@
 import asyncio
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 from bson import ObjectId
 
 from src.server.models.change import patch_note
 from src.server.models.champion import Champion
 from src.server.models.item import Item
+from src.server.models.passive import ItemPassive
 from src.server.models.saved import PatchChanges
+from src.server.routes import patch_history
 from src.server.routes.patch_history import _sent, copy_forward, histories
 from src.tests.test_routes import load
 
@@ -154,6 +156,29 @@ class TestCopyForward:
         assert updated.passives[0].assumptions == ["edited"]
         assert not updated.validated
         assert copied == ["16.23.1: Sheen"]
+
+    def test_an_items_containers_keep_their_own_validation(self):
+        stored = version(Item.parse_obj(load("test_group/items/sheen.json")), "16.22.1")
+        stored.passives = [ItemPassive(name="Spellblade", validated=True), ItemPassive(name="Second")]
+        later = version(stored, "16.23.1")
+        saved = stored.copy(deep=True)
+        saved.passives[1].assumptions = ["edited"]
+
+        [updated], _, _ = copied_forward(stored, saved, [later])
+
+        assert [passive.validated for passive in updated.passives] == [True, False]
+
+    def test_a_failure_in_a_later_patch_is_only_a_warning(self, monkeypatch):
+        monkeypatch.setattr(patch_history, "alert_logger", Mock())
+        stored = riven("16.22.1", False)
+        update = AsyncMock(side_effect=OSError("connection lost"))
+
+        copied, warnings = asyncio.run(copy_forward(stored, with_q_edited(stored), [stored, riven("16.23.1", False)],
+                                                    update, None))
+
+        assert copied == []
+        assert warnings == ["Not copied to 16.23.1 and later: OSError: connection lost"]
+        patch_history.alert_logger.error.assert_called_once()
 
 
 def test_extra_abilities_are_added_and_removed_by_key():
