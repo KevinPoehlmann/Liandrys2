@@ -38,7 +38,7 @@ from src.server.models.pet import Pet
 from src.server.models.request import Rank, Action
 from src.server.models.result import EffectResult, Origin
 from src.server.models.rule import (
-    AttackDamage, Buff as BuffDefinition, DamageAction, DamageProps, Input, PayCostAction, PayCostProps, Rule, Stage, StatModifier
+    AttackDamage, Buff as BuffDefinition, DamageAction, DamageProps, Input, is_choice, PayCostAction, PayCostProps, Rule, Stage, StatModifier
 )
 from src.server.models.summonerspell import Summonerspell
 from src.server.simulation.buff_instance import BuffInstance
@@ -317,8 +317,15 @@ class Character():
 
     def _check_input(self, declared: Input, value: float | list[float], slot: ActionType) -> None:
         self._check_shape(declared, value)
+        values = value if isinstance(value, list) else [value]
+        if declared.choices:
+            for single in values:
+                if not is_choice(single, declared.choices):
+                    raise ComboError(f"Input '{declared.name}' takes the index of one of {declared.choices} "
+                                     f"(0 to {len(declared.choices) - 1}), got {single}")
+            return
         low, high = self._input_bound(declared.min, slot, -math.inf), self._input_bound(declared.max, slot, math.inf)
-        for single in value if isinstance(value, list) else [value]:
+        for single in values:
             if not low <= single <= high:
                 raise ComboError(f"Input '{declared.name}' must be between {low:g} and {high:g}, got {single}")
 

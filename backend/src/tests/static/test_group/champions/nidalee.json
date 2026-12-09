@@ -48,10 +48,23 @@
       "h": 48,
       "w": 48
     },
-    "inputs": [],
+    "inputs": [
+      {
+        "name": "start_form",
+        "default": 0,
+        "description": "The form the fight starts in",
+        "choices": ["Human", "Cougar"]
+      }
+    ],
     "stats": [],
     "assumptions": [],
-    "rules": [],
+    "rules": [
+      {
+        "trigger": "on_start",
+        "conditions": [{"actor": "self", "key": "start_form", "comparison": "Equal", "value": "1"}],
+        "actions": [{"type_": "ApplyBuff", "props": {"buff": "cougar", "target": "self", "stacks": "1"}}]
+      }
+    ],
     "buffs": [
       {
         "name": "hunted",
@@ -643,6 +656,7 @@
       11,
       16
     ],
+    "free_rank_levels": [1],
     "image": {
       "full": "RivenTriCleave.png",
       "group": "spell",

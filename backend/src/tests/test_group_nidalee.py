@@ -144,6 +144,26 @@ class TestAspectOfTheCougar():
         assert attack_ticks(sim) == [WINDUP_TICKS + MISSILE_TICKS, ATTACK_TICKS + WINDUP_TICKS]
 
 
+    def test_the_fight_starts_in_the_chosen_form(self, load_champion, darius):
+        champion = load_champion("nidalee")
+        cougar = Character(champion, 6, Rank(q=1, w=0, e=1, r=2), [], {"start_form": 1})
+        sim = Simulation(cougar, darius)
+
+        sim.do_combo([blue(ActionType.Q), blue(ActionType.BA)])
+
+        assert [tick for tick, _ in hits(sim, OriginKind.ABILITY, buff="takedown")] == [WINDUP_TICKS]
+        assert attack_ticks(sim) == [WINDUP_TICKS]
+
+
+    def test_a_cougar_start_turns_human_with_r(self, load_champion, darius):
+        cougar = Character(load_champion("nidalee"), 6, Rank(q=1, w=0, e=1, r=2), [], {"start_form": 1})
+        sim = Simulation(cougar, darius)
+
+        sim.do_combo([blue(ActionType.R), blue(ActionType.BA)])
+
+        assert attack_ticks(sim) == [WINDUP_TICKS + MISSILE_TICKS]
+
+
     def test_turning_human_drops_takedown(self, load_champion, darius):
         sim = Simulation(nidalee(load_champion), darius)
 

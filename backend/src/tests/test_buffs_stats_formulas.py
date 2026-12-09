@@ -1,6 +1,7 @@
 import math
 
 import pytest
+from pydantic import ValidationError
 
 from src.server.models.champion import Champion
 from src.server.models.enums import TICK_SECONDS, ActionType, Actor, EffectType, Stat, StatMode, to_ticks
@@ -285,6 +286,24 @@ class TestInputBounds():
         with pytest.raises(ComboError, match="between -inf and 2"):
             vayne._cast_params(champion.q, Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.Q,
                                                   params={"distance": 3}))
+
+    @pytest.mark.parametrize("value", [2, 0.5, -1])
+    def test_a_choice_is_an_index(self, load_champion, value):
+        champion = load_champion("vladimir")
+        champion.passive.inputs[0] = Input(name="start_form", choices=["Human", "Cougar"])
+        with pytest.raises(ComboError, match=r"one of \['Human', 'Cougar'\] \(0 to 1\)"):
+            Character(champion, 6, Rank(q=1, w=1, e=1, r=1), [], {"start_form": value})
+        Character(champion, 6, Rank(q=1, w=1, e=1, r=1), [], {"start_form": 1})
+
+    @pytest.mark.parametrize("fields, problem", [
+        ({"choices": ["Human"]}, "at least two"),
+        ({"choices": ["Human", "Cougar"], "max": "1"}, "no min or max"),
+        ({"choices": ["Human", "Cougar"], "default": 2}, "no index"),
+        ({"choices": ["Human", "Cougar"], "many": True, "default": [0, 1.5]}, "no index"),
+    ])
+    def test_choices_replace_the_bounds(self, fields, problem):
+        with pytest.raises(ValidationError, match=problem):
+            Input(name="start_form", **fields)
 
     def test_the_shape_fails_before_the_setup_reads_the_input(self, load_champion):
         champion = load_champion("vayne")

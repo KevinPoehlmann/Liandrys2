@@ -53,8 +53,6 @@ Passing the build into the simulation and the error display moved before the Pha
 
 Timing steps first (they touch the same code), then the vocabulary, then the loader formats.
 
-- [ ] Starting form for form champions (Elise, Gnar, Jayce, Kayle, Nidalee): the user picks the form the fight starts in. The champion's stats are the form of its CDragon record (Jayce: hammer, melee, missile 0). The other form's range, range type and missile speed (Jayce's `JayceRangedAttack` 2000, Draven's script missiles `DravenAttackP_*` 1600, Aphelios' weapons: Calibrum 3000, Gravitum 1500, Infernum 1700, Severum none) aren't loaded yet; decide the data format (form stats per champion vs. stages with stat overrides) before
-  - Same step, since it touches the champion stats format anyway (from the backlog): decide champion stats `int` vs `float` (Pydantic v1 silently truncates floats in `int` fields)
 - [ ] Sylas' Hijack: setup hook `custom_setup` (docs/ability-system.md, "Escape hatch") puts the opponent's R into an extra slot (`rank_from: R`), plus an AD-to-AP switch in the `FormulaContext`. Check the stolen ult's cooldown on the wiki first. Oddballs (form-changing ults, Heimerdinger, Karma, Udyr, Kassadin, Kog'Maw) may stay missing. After ability points, since the stolen R takes its rank from them
 - [ ] What the user sees when something can't run (one step, both decide the error responses):
   - Unentered runes, items and summoner spells fail silently: their passives run whether validated or not, so a rune without rules (Bone Plating) just does nothing, while a champion ability without `stages` raises `NotEnteredError`. Make them honest too, e.g. a `NotEnteredError` or a visible warning for an unvalidated or empty passive when `allow_drafts` is off
@@ -107,7 +105,8 @@ Builds on the Phase 4 pilot with what Phase 5 taught. Speeds up Phase 7.
 
 The clock starts here. Enter champions, items and runes, working from the "only show invalid" list.
 
-- Enter the free ranks (decisions "Ability points"): Yuumi W `free_rank_levels: [1]`, Aphelios R `[6, 11, 16]`
+- Enter the free ranks (decisions "Ability points"): Yuumi W `free_rank_levels: [1]`, Aphelios R `[6, 11, 16]`, Nidalee R `[1]`; check Elise, Karma and Jayce R (also "R from 1" in CDragon) on the wiki
+- Forms (decisions "Forms"): Jayce, Elise, Gnar, Kayle (ranged from level 6, no choice) and Draven's attack missile; add `start_form` to Nidalee in the real DB (the test group fixture has it). Check each form's attack windup against the wiki; a different one needs a buff field
 - Re-test Aphelios' Sentry: its first attack came 0.733 / 0.367 / 0.400 s after the spawn at 0.67 / 1.11 / 2.02 AS (entered as 0.37; timelines in Crescendum's `assumptions`). Maybe a coarse target scan; more measurements at the same attack speed would show a spread
 
 ---

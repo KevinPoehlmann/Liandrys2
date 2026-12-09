@@ -86,6 +86,13 @@ class TestCheckAbilityPoints():
         with pytest.raises(ComboError, match="W is rank 1 for free at level 1, not 0"):
             check(yuumi, 1, ranks(1, 0, 0, 0))
 
+    def test_nidalee_starts_with_a_free_r(self, load_champion):
+        nidalee = load_champion("nidalee")
+        check(nidalee, 1, ranks(1, 0, 0, 1))
+        check(nidalee, 6, ranks(3, 1, 1, 2))
+        with pytest.raises(ComboError, match="R is rank 1 for free at level 1, not 0"):
+            check(nidalee, 1, ranks(1, 0, 0, 0))
+
     def test_aphelios_buys_stats_while_his_r_ranks_up_by_itself(self, aphelios):
         check(aphelios, 2, ranks(2, 0, 0, 0))
         check(aphelios, 18, ranks(6, 6, 6, 3))

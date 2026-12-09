@@ -15,21 +15,21 @@ class ChampionsJson(BaseModel):
 
 class StatsJson(BaseModel):
     hp: float
-    hpperlevel: int
+    hpperlevel: float
     mp: float
     mpperlevel: float
-    movespeed: int
-    armor: int
+    movespeed: float
+    armor: float
     armorperlevel: float
     spellblock: float
     spellblockperlevel: float
-    attackrange: int
+    attackrange: float
     hpregen: float
     hpregenperlevel: float
     mpregen: float
     mpregenperlevel: float
-    crit: int
-    critperlevel: int
+    crit: float
+    critperlevel: float
     attackdamage: float
     attackdamageperlevel: float
     attackspeedperlevel: float

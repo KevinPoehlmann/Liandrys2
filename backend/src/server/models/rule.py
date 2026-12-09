@@ -349,6 +349,8 @@ class Input(StrictModel):
     description: str = ""
     per_cast: bool = False  # chosen per cast in Action.params (Riven Q cancel, Tides of Blood charge); the default otherwise
     many: bool = False  # a list of values, used by Rule.for_each (traps placed before the fight)
+    # Names for the values 0, 1, 2, ... (the starting form "Human", "Cougar"); the value is the chosen index.
+    choices: list[str] = []
 
     @validator("name")
     def name_is_identifier(cls, name: str) -> str:
@@ -356,6 +358,23 @@ class Input(StrictModel):
         if not name.isidentifier():
             raise ValueError(f"Input name '{name}' must be a valid identifier, e.g. 'pyromania_start'")
         return name
+
+    @validator("choices")
+    def choices_are_the_bounds(cls, choices: list[str], values: dict) -> list[str]:
+        if not choices:
+            return choices
+        if len(choices) < 2:
+            raise ValueError("An input with choices needs at least two")
+        if values.get("min") is not None or values.get("max") is not None:
+            raise ValueError("An input with choices takes no min or max, its values are the choices' indices")
+        default = values.get("default", 0)
+        if not all(is_choice(value, choices) for value in (default if isinstance(default, list) else [default])):
+            raise ValueError(f"The default {default} is no index of the choices (0 to {len(choices) - 1})")
+        return choices
+
+
+def is_choice(value: float, choices: list[str]) -> bool:
+    return value in range(len(choices))
 
 
 class Dash(StrictModel):
