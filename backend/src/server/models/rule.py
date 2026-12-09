@@ -243,6 +243,8 @@ class Rule(StrictModel):
     conditions: list[Condition] = []
     actions: list[RuleAction] = []
     delay: Formula = "0"
+    # A stage rule's delay counts from the cast start, not its end: effects before the lock ends (Lux W's first shield).
+    from_cast_start: bool = False
     # The flight comes from the champion's missile; the formulas below are for the rest (items, runes, measurements).
     missile: MissileName | None = None
     speed: Formula = "0"  # missile start speed, 0 without acceleration = instant
@@ -257,6 +259,12 @@ class Rule(StrictModel):
     blocked_by_spell_shield: bool | None = None
     # Skipped entirely, the owner's part too, once a spell shield blocked this cast on the target (Sylas E2's pull).
     cancelled_by_block: bool = False
+
+    @validator("from_cast_start")
+    def cast_start_only_for_stage_rules(cls, from_cast_start: bool, values: dict) -> bool:
+        if from_cast_start and values.get("trigger") is not None:
+            raise ValueError("'from_cast_start' only works on a stage's plain rules (no trigger)")
+        return from_cast_start
 
 
 class StatModifier(StrictModel):

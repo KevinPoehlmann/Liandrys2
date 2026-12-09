@@ -61,6 +61,7 @@ Rule:
     conditions: list[Condition]
     actions: list[Action]
     delay: str = "0"            # the rule's actions land together after delay + travel time
+    from_cast_start: bool = False  # stage rules only: delay counts from the cast start, not its end (Lux W's shield)
     missile: str | None         # a key of Champion.missiles (AhriQMissile): the flight comes from CDragon, the formulas below are ignored
     speed: str = "0"            # missile (start) speed, 0 without acceleration = instant
     acceleration: str = "0"     # units/s², 0 = constant speed (Veigar R: 500 -> 4000), negative = slows down (Ahri Q)

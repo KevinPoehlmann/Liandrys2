@@ -396,7 +396,7 @@ class Simulation():
         queue = self._queue_hit if is_attack else self._queue_rule
         for rule_event in action_effect.rule_events:
             rule_event.cast = cast
-            queue(rule_event, end)
+            queue(rule_event, start if rule_event.rule.from_cast_start else end)
         if action_effect.dash:
             self._queue_stage_end(action_effect.dash, cast)
             self.dashes[action.actor] = action_effect.dash
