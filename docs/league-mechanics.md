@@ -31,6 +31,7 @@ Pages: none (practice tool, levels 19/20 exist there)
 
 - Rule of thumb: **what scales linearly with level keeps scaling past 18** at the same step. Measured: Tibbers' HP and Annie E (level 20), Conqueror's adaptive force per stack (tooltip at 19 and 20: 2.5 and 2.6 AD with Aatrox), Electrocute's CDragon curve (250, 260), Barrier's shield (100–460 over 1–18, measured 502 at level 20). The wiki rarely says so; its "1 – 18" ranges end at 18 only because the normal game does.
 - CDragon's level interpolations carry `mScalePastDefaultMaxLevel: false` where they stop at 18; without the field they continue.
+- Levels 19 and 20 give an ability point like every level (owner). With 5/5/5/3 ranks everyone is maxed at 18; only Udyr (4 × 6 ranks) can spend them. Which level each rank needs comes from CDragon (decisions "Ability points").
 
 **Simulation:** the translator continues interpolations past 18 unless `mScalePastDefaultMaxLevel` is false. ✓ Hand-made formulas write level curves as `start + (end - start) * (level - 1) / 17`, without `min(level, 18)`; a cap only where a measurement shows one. Level lists (`values` per level) and breakpoints come from CDragon as they are.
 

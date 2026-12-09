@@ -53,7 +53,6 @@ Passing the build into the simulation and the error display moved before the Pha
 
 Timing steps first (they touch the same code), then the vocabulary, then the loader formats.
 
-- [ ] Ability points: lowering the level should drop excess points. The UI's fixed rules (rank n at level 2n−1, R at 6/11/16) are wrong for 15 champions, and CDragon has their real rules: the character record's `SpellLevelUpInfoList` gives the minimum level per slot and rank (missing for the other 158 = the default). Azir Q/E, Shen/Zilean/Zyra/Yuumi W, Xayah E, Zeri W/E from level 2; R at level 1 for Elise, Karma, Nidalee, Jayce (one rank); Udyr's R like a basic ability (6 ranks); Aphelios' stats rank 6 at level 9 (1/2/3/5/7/9). Loader: store it per ability (format to decide). Not in the data, set by scripts: Yuumi's free W at level 1, Aphelios' R ranks at 6/11/16 on top of a stat point every level (18). Hwei and Viego have buff requirements on top
 - [ ] Starting form for form champions (Elise, Gnar, Jayce, Kayle, Nidalee): the user picks the form the fight starts in. The champion's stats are the form of its CDragon record (Jayce: hammer, melee, missile 0). The other form's range, range type and missile speed (Jayce's `JayceRangedAttack` 2000, Draven's script missiles `DravenAttackP_*` 1600, Aphelios' weapons: Calibrum 3000, Gravitum 1500, Infernum 1700, Severum none) aren't loaded yet; decide the data format (form stats per champion vs. stages with stat overrides) before
   - Same step, since it touches the champion stats format anyway (from the backlog): decide champion stats `int` vs `float` (Pydantic v1 silently truncates floats in `int` fields)
 - [ ] Sylas' Hijack: setup hook `custom_setup` (docs/ability-system.md, "Escape hatch") puts the opponent's R into an extra slot (`rank_from: R`), plus an AD-to-AP switch in the `FormulaContext`. Check the stolen ult's cooldown on the wiki first. Oddballs (form-changing ults, Heimerdinger, Karma, Udyr, Kassadin, Kog'Maw) may stay missing. After ability points, since the stolen R takes its rank from them
@@ -108,6 +107,7 @@ Builds on the Phase 4 pilot with what Phase 5 taught. Speeds up Phase 7.
 
 The clock starts here. Enter champions, items and runes, working from the "only show invalid" list.
 
+- Enter the free ranks (decisions "Ability points"): Yuumi W `free_rank_levels: [1]`, Aphelios R `[6, 11, 16]`
 - Re-test Aphelios' Sentry: its first attack came 0.733 / 0.367 / 0.400 s after the spawn at 0.67 / 1.11 / 2.02 AS (entered as 0.37; timelines in Crescendum's `assumptions`). Maybe a coarse target scan; more measurements at the same attack speed would show a spread
 
 ---

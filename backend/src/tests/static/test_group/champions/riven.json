@@ -166,6 +166,13 @@
     "changes": [],
     "validated": true,
     "maxrank": 5,
+    "rank_levels": [
+      1,
+      3,
+      5,
+      7,
+      9
+    ],
     "image": {
       "full": "RivenTriCleave.png",
       "group": "spell",
@@ -354,6 +361,13 @@
     "changes": [],
     "validated": true,
     "maxrank": 5,
+    "rank_levels": [
+      1,
+      3,
+      5,
+      7,
+      9
+    ],
     "image": {
       "full": "RivenMartyr.png",
       "group": "spell",
@@ -441,6 +455,13 @@
     "changes": [],
     "validated": true,
     "maxrank": 5,
+    "rank_levels": [
+      1,
+      3,
+      5,
+      7,
+      9
+    ],
     "image": {
       "full": "RivenFeint.png",
       "group": "spell",
@@ -515,6 +536,11 @@
     "changes": [],
     "validated": true,
     "maxrank": 3,
+    "rank_levels": [
+      6,
+      11,
+      16
+    ],
     "image": {
       "full": "RivenFengShuiEngine.png",
       "group": "spell",

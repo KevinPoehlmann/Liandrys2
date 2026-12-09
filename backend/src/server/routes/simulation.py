@@ -1,6 +1,8 @@
 from fastapi import APIRouter
 
 from src.server.database import fetch_item_by_id
+from src.server.models.enums import Actor
+from src.server.simulation.ability_points import check_ability_points
 from src.server.simulation.simulation import Simulation
 from src.server.simulation.character import Character
 from src.server.errors import simulation_failed
@@ -18,6 +20,8 @@ router = APIRouter()
 async def v1_simulation(v1_request: V1Request) -> V1Response:
     blue, red = await _load_build(v1_request.blue), await _load_build(v1_request.red)
     try:
+        for actor, build in ((Actor.BLUE, blue), (Actor.RED, red)):
+            check_ability_points(build["champion"], build["lvl"], build["rank"], actor)
         characters = [Character(**build, require_validated=not v1_request.allow_drafts) for build in (blue, red)]
         return Simulation(*characters, distance=v1_request.distance).do_combo(v1_request.combo)
     except Exception as error:

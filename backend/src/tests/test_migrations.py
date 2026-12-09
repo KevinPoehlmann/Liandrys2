@@ -60,6 +60,16 @@ async def test_gameplay_radius_comes_from_the_raw_data(monkeypatch):
     assert changes == {"gameplay_radius": 55}
 
 
+async def test_rank_levels_come_from_the_raw_data(monkeypatch):
+    monkeypatch.setattr(db, "fetch_raw_champion", AsyncMock(return_value=raw_champion("Nidalee")))
+    document = {"champion_id": "Nidalee", "patch": "16.23.1", "name": "Nidalee"}
+    document |= {slot: {"maxrank": rank} for slot, rank in {"q": 5, "w": 5, "e": 5, "r": 4}.items()}
+
+    changes = await MIGRATIONS["champion"][6].per_document(document)
+
+    assert changes["q.rank_levels"] == [1, 3, 5, 7, 9] and changes["r.rank_levels"] == [1, 6, 11, 16]
+
+
 async def test_input_bounds_become_formulas_wherever_inputs_are():
     document = {
         "_id": ObjectId(), "name": "Jinx",

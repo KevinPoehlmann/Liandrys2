@@ -85,6 +85,14 @@ class TestSimulationRoute:
         assert body["code"] == "invalid_combo"
         assert "Vayne has nothing in slot i1" in body["detail"] and "action #1" in body["detail"]
 
+    def test_unlearnable_ability_points_are_a_client_error(self, simulate, loggers):
+        response = simulate([action("ba")], level=5, blue={"ability_points": {"q": 1, "w": 1, "e": 1, "r": 1}})
+
+        body = response.json()
+        assert response.status_code == 400
+        assert body["code"] == "invalid_combo"
+        assert "R rank 1 needs level 6, not 5" in body["detail"] and "by blue" in body["detail"]
+
     def test_broken_data_names_champion_and_rule(self, simulate, loggers, load_champion):
         vayne = load_champion("vayne")
         vayne.passive.rules.append(Rule.parse_obj({"trigger": "on_start", "delay": "1", "actions": [{"type_": "Damage", "props": {

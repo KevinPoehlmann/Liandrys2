@@ -7,7 +7,8 @@ import pytest
 from src.server.loader.champion_builder import (SLOTS, add_missing_values, apply_loader_part, build_champion,
                                                 champion_stats, default_cast_time, default_cost_resource, extra_spells,
                                                 initial_structure, loaded_spells, missiles, missing_cooldowns, pet_characters,
-                                                pet_records, spell_choices, spell_icons, spell_sources, wiki_mismatches)
+                                                pet_records, rank_levels, spell_choices, spell_icons, spell_sources,
+                                                wiki_mismatches)
 from src.server.loader.champion_source import champion_strings, parse_champion_data, parse_wiki_templates
 from src.server.models.ability import ExtraAbility
 from src.server.models.champion import RawChampion, WikiTemplate
@@ -660,3 +661,49 @@ def test_a_spell_without_icon_names_has_no_icon():
     record["mSpell"]["mImgIconName"] = []
 
     assert spell_icons(raw)["q"] == ""
+
+
+def level_up_record(*slots: list[list[dict]]) -> dict:
+    """A character record whose SpellLevelUpInfoList holds these requirement lists per slot and rank."""
+    info = [{"mRequirements": [{"mRequirements": rank} for rank in ranks]} for ranks in slots]
+    return {"Root": {"__type": "CharacterRecord", "SpellLevelUpInfoList": {"List": info}}}
+
+
+def needs_level(level: int | None) -> list[dict]:
+    level_requirement = {"__type": "CharacterLevelRequirement"} | ({"mLevel": level} if level else {})
+    return [{"__type": "HasSkillPointRequirement"}, level_requirement]
+
+
+class TestRankLevels():
+
+    def test_without_a_list_the_default_rules(self):
+        levels = rank_levels(fixture("vayne.bin.json"), {"q": 5, "w": 5, "e": 5, "r": 3})
+
+        assert levels == {"q": [1, 3, 5, 7, 9], "w": [1, 3, 5, 7, 9], "e": [1, 3, 5, 7, 9], "r": [6, 11, 16]}
+
+    def test_the_list_overrides_the_default(self):
+        # Nidalee learns her R at level 1; an empty requirement means no level requirement.
+        assert rank_levels(fixture("nidalee.bin.json"), {"q": 5, "w": 5, "e": 5, "r": 4})["r"] == [1, 6, 11, 16]
+
+    def test_udyrs_six_ranks_in_every_slot(self):
+        udyr = [[]] + [needs_level(level) for level in (3, 5, 7, 9, 11)]
+
+        levels = rank_levels(level_up_record(udyr, udyr, udyr, udyr), {"q": 6, "w": 6, "e": 6, "r": 6})
+
+        assert levels["r"] == [1, 3, 5, 7, 9, 11]
+
+    def test_a_level_requirement_without_a_level_is_level_1(self):
+        # Hwei and Viego: only their buff requirement matters, and that one only in game.
+        hwei = [needs_level(None) + [{"__type": "HasBuffRequirement"}], needs_level(3)]
+
+        assert rank_levels(level_up_record(hwei, hwei, hwei, hwei), {"q": 2, "w": 2, "e": 2, "r": 2})["q"] == [1, 3]
+
+    def test_ranks_the_list_misses_get_the_default(self):
+        azir_q = [needs_level(2)]
+
+        assert rank_levels(level_up_record(azir_q), {"q": 5, "w": 5, "e": 5, "r": 3})["q"] == [2, 3, 5, 7, 9]
+
+    def test_a_new_champion_gets_them(self):
+        champion = build_champion(raw_champion("Veigar", wiki=True), ChampionJson(**fixture("veigar.ddragon.json")))
+
+        assert (champion.q.rank_levels, champion.r.rank_levels) == ([1, 3, 5, 7, 9], [6, 11, 16])

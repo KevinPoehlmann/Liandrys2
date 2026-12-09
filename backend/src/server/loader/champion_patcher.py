@@ -13,7 +13,7 @@ from src.server.loader.cdragon import (NAMED_BREAKPOINT, NAMED_BREAKPOINTS, NAME
                                        SpellValues, field_hash, name_hash, riot_name, value_name)
 from src.server.loader.champion_builder import (NAME_PARTS, SLOTS, LoadedSpell, apply_loader_part, champion_stats,
                                                 last_changed_patch, loaded_spells, missiles, own_name, pet_records,
-                                                slot_containers)
+                                                rank_levels, slot_containers)
 from src.server.models.ability import Ability, ExtraAbility
 from src.server.models.change import Change, with_hotfix_lines
 from src.server.models.champion import NewChampion, RawChampion
@@ -80,6 +80,7 @@ def patch_champion(old: NewChampion, old_spells: dict[str, LoadedSpell], raw: Ra
     champion.last_changed = last_changed_patch(raw.champion_data) or old.last_changed
     max_ranks = {slot: spell.maxrank for slot, spell in zip(SLOTS, entry.spells)}
     new_spells = loaded_spells(raw, max_ranks, champion.extra_abilities)
+    levels = rank_levels(raw.cdragon, max_ranks)
     diffs = {slot: spell_diff(old_spells[slot], spell) for slot, spell in new_spells.items() if slot in old_spells}
     renames = {slot: diff.renamed for slot, diff in diffs.items() if diff.renamed}
     # Buffs belong to the champion, not a slot: Q's values may count a buff the passive applies.
@@ -99,6 +100,7 @@ def patch_champion(old: NewChampion, old_spells: dict[str, LoadedSpell], raw: Ra
             lines += _note_lines(notes, container.name, owned)
         if slot in max_ranks:
             _set_max_rank(container, max_ranks[slot], diff)
+            _set_rank_levels(container, levels[slot], diff)
         container.changes = data_changes(diff.lines) + lines
         if renames or buffs:
             rename_hand_made(container, slot, renames, buffs)
@@ -353,6 +355,17 @@ def _set_max_rank(ability, max_rank: int, diff: SpellDiff) -> None:
     if ability.maxrank != max_rank:
         diff.lines.append(f"Max rank: {ability.maxrank} ⇒ {max_rank}")
         ability.maxrank = max_rank
+
+
+def _set_rank_levels(ability, levels: list[int], diff: SpellDiff) -> None:
+    # An old document without levels (before the migration) gets them silently.
+    if ability.rank_levels and ability.rank_levels != levels:
+        diff.lines.append(f"Rank levels: {_level_list(ability.rank_levels)} ⇒ {_level_list(levels)}")
+    ability.rank_levels = levels
+
+
+def _level_list(levels: list[int]) -> str:
+    return "/".join(map(str, levels))
 
 
 def _stat_lines(stats_owner: BaseModel, stats: dict) -> list[str]:

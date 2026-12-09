@@ -88,7 +88,7 @@ raw_rune_collection: AgnosticCollection = database.raw_runes
 
 SCHEMA_VERSION = "schema_version"
 # What the loader writes today: one higher with every migration in `migrations.py` (a test checks it).
-SCHEMA_VERSIONS = {"patch": 1, "champion": 6, "item": 2, "rune": 2, "summonerspell": 2}
+SCHEMA_VERSIONS = {"patch": 1, "champion": 7, "item": 2, "rune": 2, "summonerspell": 2}
 
 
 def _collection(kind: str) -> AgnosticCollection:
@@ -320,18 +320,26 @@ async def fetch_short_champions_by_patch(patch: str) -> list[ShortChampion]:
             "image": 1,
             "q.name": 1,
             "q.maxrank": 1,
+            "q.rank_levels": 1,
+            "q.free_rank_levels": 1,
             "q.image": 1,
             "q.validated": 1,
             "w.name": 1,
             "w.maxrank": 1,
+            "w.rank_levels": 1,
+            "w.free_rank_levels": 1,
             "w.image": 1,
             "w.validated": 1,
             "e.name": 1,
             "e.maxrank": 1,
+            "e.rank_levels": 1,
+            "e.free_rank_levels": 1,
             "e.image": 1,
             "e.validated": 1,
             "r.name": 1,
             "r.maxrank": 1,
+            "r.rank_levels": 1,
+            "r.free_rank_levels": 1,
             "r.image": 1,
             "r.validated": 1
         }

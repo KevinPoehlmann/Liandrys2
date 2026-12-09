@@ -7,10 +7,10 @@ Level = conint(ge=1, le=MAX_LEVEL)
 
 
 class Rank(BaseModel):
-    q: int
-    w: int
-    e: int
-    r: int
+    q: conint(ge=0)
+    w: conint(ge=0)
+    e: conint(ge=0)
+    r: conint(ge=0)
 
 
 class Action(BaseModel):

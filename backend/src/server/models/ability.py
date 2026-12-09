@@ -63,9 +63,13 @@ class ChampionAbility(Ability):
     image: Image
     # Always rank 1, whatever the points in its slot: Aphelios' points buy stats (`rank_q` = his AD ranks).
     unranked: bool = False
+    # The champion level each rank needs (Q: 1, 3, 5, 7, 9; R: 6, 11, 16). Empty on extra abilities: they use `rank_from`'s.
+    rank_levels: list[int] = []
+    # Levels at which a script grants the next rank without an ability point (Yuumi's W at 1, Aphelios' R at 6/11/16).
+    free_rank_levels: list[int] = []
 
-    HAND_MADE: ClassVar[frozenset[str]] = Ability.HAND_MADE | {"unranked"}
-    LOADER_OWNED: ClassVar[frozenset[str]] = Ability.LOADER_OWNED | {"maxrank", "image"}
+    HAND_MADE: ClassVar[frozenset[str]] = Ability.HAND_MADE | {"unranked", "free_rank_levels"}
+    LOADER_OWNED: ClassVar[frozenset[str]] = Ability.LOADER_OWNED | {"maxrank", "image", "rank_levels"}
 
 
 class ExtraAbility(ChampionAbility):
@@ -97,5 +101,7 @@ class ItemActive(Ability):
 class ShortChampionAbility(BaseModel):
     name: str
     maxrank: int
+    rank_levels: list[int] = []
+    free_rank_levels: list[int] = []
     image: Image
     validated: bool

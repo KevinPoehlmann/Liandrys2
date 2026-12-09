@@ -60,7 +60,9 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+
+import { canChange, fitToLevel } from '@/utils/abilityPoints'
 
 import ActionPanel from './ActionPanel.vue'
 import ChampionSelector from './ChampionSelector.vue'
@@ -102,36 +104,17 @@ const updateItems = (value) => {
 const updateRunes = (value) => {
   props.config.runes = value
 }
-const increaseAbilityPoint = (slot) => {
-  const points = props.config.ability_points
-  const champion = props.config.champion
-  const level = props.config.level
-
-  if (!champion) return
-
-  const maxRank = champion[slot]?.maxrank ?? 5
-  const current = points[slot]
-  const total = Object.values(points).reduce((acc, v) => acc + v, 0)
-
-  if (current >= maxRank || total >= level) return
-
-  if (slot === 'r') {
-    const allowedR = Math.floor((level - 1) / 5) // R at 6,11,16
-    if (current >= allowedR) return
-  }
-  else {
-    const allowedQWE = Math.floor((level - 1) / 2) 
-    if (current > allowedQWE) return
-  }
-
-  points[slot]++
+const changeAbilityPoint = (slot, by) => {
+  const { champion, level, ability_points: points } = props.config
+  if (champion && canChange(champion, points, slot, by, level)) points[slot] += by
 }
-const decreaseAbilityPoint = (slot) => {
-  const points = props.config.ability_points
-  if (points[slot] > 0) {
-    points[slot]--
-  }
-}
+const increaseAbilityPoint = (slot) => changeAbilityPoint(slot, 1)
+const decreaseAbilityPoint = (slot) => changeAbilityPoint(slot, -1)
+
+watch(() => [props.config.champion, props.config.level], () => {
+  const { champion, level, ability_points: points } = props.config
+  if (champion) Object.assign(points, fitToLevel(champion, points, level))
+})
 </script>
 
 <style scoped>

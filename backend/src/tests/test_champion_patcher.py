@@ -456,6 +456,21 @@ def patch_nidalee(nidalee, old_raw, new_raw, notes=None):
     return patch_champion(nidalee, loaded_spells(old_raw, ranks, nidalee.extra_abilities), new_raw, entry, notes or {})
 
 
+class TestRankLevels():
+
+    def test_new_rank_levels_are_a_line_but_keep_the_validation(self, nidalee, nidalee_raw):
+        new_raw = copy.deepcopy(nidalee_raw)
+        record = next(r for r in new_raw.cdragon.values() if isinstance(r, dict) and r.get("__type") == "CharacterRecord")
+        record["SpellLevelUpInfoList"]["List"][3]["mRequirements"][0]["mRequirements"] = [
+            {"__type": "CharacterLevelRequirement", "mLevel": 3}]
+
+        result = patch_nidalee(nidalee, nidalee_raw, new_raw)
+
+        assert result.champion.r.rank_levels == [3, 6, 11, 16]
+        assert texts(result.champion.r) == ["Rank levels: 1/6/11/16 ⇒ 3/6/11/16"]
+        assert result.champion.r.validated
+
+
 class TestExtraSpells():
 
     def test_an_extra_abilitys_spell_is_diffed_like_a_slot(self, nidalee, nidalee_raw):

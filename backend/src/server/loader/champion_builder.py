@@ -43,7 +43,9 @@ def build_champion(raw: RawChampion, entry: ChampionJson) -> NewChampion:
     max_ranks = {slot: spell.maxrank for slot, spell in zip(SLOTS, entry.spells)}
     spells = loaded_spells(raw, max_ranks)
     resource_type = ResourceType(entry.partype or ResourceType.NONE)
-    abilities = {slot: _new_ability(spells[slot], ddragon_spell.name, ddragon_spell.maxrank, ddragon_spell.image, resource_type)
+    levels = rank_levels(raw.cdragon, max_ranks)
+    abilities = {slot: _new_ability(spells[slot], ddragon_spell.name, ddragon_spell.maxrank, levels[slot],
+                                    ddragon_spell.image, resource_type)
                  for slot, ddragon_spell in zip(SLOTS, entry.spells)}
     champion = NewChampion(
         key=entry.key, name=entry.name, champion_id=raw.champion_id, patch=raw.patch,
@@ -108,9 +110,9 @@ def _wiki_windup(stats: dict) -> float | None:
     return None
 
 
-def _new_ability(spell: "LoadedSpell", ddragon_name: str, max_rank: int, image: Image,
+def _new_ability(spell: "LoadedSpell", ddragon_name: str, max_rank: int, levels: list[int], image: Image,
                  resource_type: ResourceType) -> ChampionAbility:
-    ability = ChampionAbility(name=spell.name or ddragon_name, maxrank=max_rank, image=image,
+    ability = ChampionAbility(name=spell.name or ddragon_name, maxrank=max_rank, rank_levels=levels, image=image,
                               blocked_by_spell_shield=_blocked_by_spell_shields(spell), cast_time=spell.cast_time,
                               cost_resource=default_cost_resource(resource_type, spell.values.values))
     initial_structure(ability, spell.values.values)
@@ -371,6 +373,31 @@ def champion_stats(cdragon: dict) -> dict:
         "range_type": _range_type(cdragon, record),
         "adaptive_type": AdaptiveType.MAGIC if record.get("mAdaptiveForceToAbilityPowerWeight") else AdaptiveType.PHYSICAL,
     }
+
+
+def rank_levels(cdragon: dict, max_ranks: dict[str, int]) -> dict[str, list[int]]:
+    """The champion level each rank of Q/W/E/R needs. Riot lists them only where they differ from the default (15
+    champions); a rank without a level requirement is learnable at level 1. Buff requirements (Hwei, Viego) only
+    matter in game, between fights."""
+    listed = _character_record(cdragon).get("SpellLevelUpInfoList", {}).get("List", [])
+    levels = {}
+    for index, slot in enumerate(SLOTS):
+        ranks = listed[index].get("mRequirements", []) if index < len(listed) else []
+        found = [_required_level(rank) for rank in ranks]
+        default = _default_rank_levels(slot, max_ranks[slot])
+        levels[slot] = [found[rank] if rank < len(found) else default[rank] for rank in range(max_ranks[slot])]
+    return levels
+
+
+def _required_level(rank: dict) -> int:
+    requirements = rank.get("mRequirements", [])
+    return max((r.get("mLevel", 1) for r in requirements if r.get("__type") == "CharacterLevelRequirement"), default=1)
+
+
+def _default_rank_levels(slot: str, max_rank: int) -> list[int]:
+    if slot == "r":
+        return [6 + 5 * rank for rank in range(max_rank)]
+    return [1 + 2 * rank for rank in range(max_rank)]
 
 
 def pet_characters(champion: NewChampion) -> frozenset[str]:
