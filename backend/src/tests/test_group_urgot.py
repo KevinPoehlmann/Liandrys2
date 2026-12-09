@@ -11,7 +11,7 @@ from src.server.models.rune import Rune
 from src.server.simulation.character import Character
 from src.server.simulation.events import AttackLaunch, RuleEvent
 from src.server.simulation.exceptions import ComboError
-from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation
+from src.server.simulation.simulation import DEFAULT_DISTANCE, hit_distance, Simulation
 
 
 # Expected values are calculated by hand from the fixture (live wiki values, V25.06).
@@ -24,7 +24,7 @@ DARIUS_MR = 32 + 2.05 * GROWTH_LVL_6
 def shot(k: int) -> int:
     return to_ticks(k / 3)
 PURGE_TICKS = to_ticks(4)  # 122
-MISSILE_TICKS = to_ticks(DEFAULT_DISTANCE / 2500)  # 2
+MISSILE_TICKS = to_ticks(hit_distance(DEFAULT_DISTANCE, 80) / 2500)  # 3
 # A shot is an attack: 15 % windup of the fixed 3.0 attack speed (0.05 s), then the 2500 missile.
 SHOT_FLIGHT = to_ticks(0.15 / 3) + MISSILE_TICKS  # 4
 

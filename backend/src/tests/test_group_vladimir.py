@@ -18,7 +18,7 @@ from src.server.models.item import Item
 from src.server.models.request import Action, Rank
 from src.server.simulation.character import REGEN_TICKS, Character, soft_cap_movespeed
 from src.server.simulation.exceptions import SimulationError
-from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation
+from src.server.simulation.simulation import DEFAULT_DISTANCE, hit_distance, Simulation
 from src.tests.helpers import regenerated_health
 from src.tests.test_runes import load_rune
 
@@ -36,7 +36,7 @@ HP_TO_AP = 1 / 30
 AP_TO_HP = 1.6
 
 CAST_TICKS = to_ticks(0.25)
-E_TRAVEL_TICKS = to_ticks(DEFAULT_DISTANCE / 4000)  # 1 tick
+E_TRAVEL_TICKS = to_ticks(hit_distance(DEFAULT_DISTANCE, 65) / 4000)  # 2 ticks
 Q_RANK_3_DAMAGE = 120
 Q_RANK_3_HEAL = 30
 Q_RANK_3_COOLDOWN_TICKS = to_ticks(6.8)

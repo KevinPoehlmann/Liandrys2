@@ -33,7 +33,7 @@ const CHAMPION_STATS = [
   'range_type', 'adaptive_type', 'resource_type', 'hp', 'hp_per_lvl', 'ad', 'ad_per_lvl', 'mana', 'mana_per_lvl',
   'movementspeed', 'armor', 'armor_per_lvl', 'mr', 'mr_per_lvl', 'attackrange', 'hp_regen', 'hp_regen_per_lvl',
   'mana_regen', 'mana_regen_per_lvl', 'attackspeed', 'attackspeed_ratio', 'attackspeed_per_lvl', 'crit_damage',
-  'attack_windup', 'windup_modifier', 'missile_speed',
+  'attack_windup', 'windup_modifier', 'missile_speed', 'gameplay_radius',
 ]
 
 const objectAt = (document: JsonObject, field: string): JsonObject | null =>

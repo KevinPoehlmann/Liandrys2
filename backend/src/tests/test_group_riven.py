@@ -9,7 +9,7 @@ from src.server.models.request import Action, Rank
 from src.server.models.rule import StatModifier
 from src.server.simulation.character import Character
 from src.server.simulation.exceptions import ComboError
-from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation
+from src.server.simulation.simulation import DEFAULT_DISTANCE, hit_distance, Simulation
 from src.tests.helpers import regenerated_health
 
 
@@ -292,7 +292,7 @@ class TestBladeOfTheExile():
         sim.do_combo(combo(ActionType.R, ActionType.R))
 
         # Wind Slash from 0.5 s after the first cast, 0.25 s cast time, then 2 ticks of travel at 1600 units/s.
-        hit_tick = to_ticks(0.5) + to_ticks(0.25) + to_ticks(DEFAULT_DISTANCE / 1600)
+        hit_tick = to_ticks(0.5) + to_ticks(0.25) + to_ticks(hit_distance(DEFAULT_DISTANCE, 65) / 1600)
         missing_percent = (DARIUS_MAX_HP * missing - regenerated_health(sim, Actor.RED, until=hit_tick)) / DARIUS_MAX_HP
         multiplier = 1 + min(2, 8 / 3 * missing_percent)
         assert hits(sim, ActionType.R) == [(hit_tick, pytest.approx(physical(WIND_SLASH_RANK_1 * multiplier)))]

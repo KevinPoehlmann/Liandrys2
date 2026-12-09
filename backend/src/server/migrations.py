@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 import src.server.database as db
-from src.server.loader.champion_builder import SLOTS, default_cost_resource, loaded_spells, missiles
+from src.server.loader.champion_builder import SLOTS, champion_stats, default_cost_resource, loaded_spells, missiles
 from src.server.models.champion import RawChampion
 from src.server.models.enums import ResourceType
 from src.server.models.migration import MigrationResult
@@ -40,6 +40,11 @@ async def _champion_loader_defaults(document: dict) -> dict:
 async def _champion_missiles(document: dict) -> dict:
     raw = await _raw_champion(document)
     return {"missiles": {name: missile.dict() for name, missile in missiles(raw.cdragon).items()}}
+
+
+async def _champion_gameplay_radius(document: dict) -> dict:
+    raw = await _raw_champion(document)
+    return {"gameplay_radius": champion_stats(raw.cdragon)["gameplay_radius"]}
 
 
 async def _champion_cast_times(document: dict) -> dict:
@@ -130,6 +135,8 @@ MIGRATIONS: dict[str, list[Migration]] = {
                   per_document=_champion_cast_times),
         INPUT_BOUNDS,
         DAMAGE_BLOCK_AGAINST,
+        Migration("`gameplay_radius` from the raw data (decisions \"Distance and hitboxes\")",
+                  per_document=_champion_gameplay_radius),
     ],
     "item": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST],
     "rune": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST],

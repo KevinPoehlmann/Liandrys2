@@ -14,7 +14,7 @@ from src.server.models.request import Action, Rank
 from src.server.simulation.character import Character, soft_cap_movespeed
 from src.server.simulation.formula import evaluate_formula
 from src.server.simulation.pet import PetCharacter
-from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation
+from src.server.simulation.simulation import DEFAULT_DISTANCE, hit_distance, Simulation
 from src.tests.helpers import regenerated_health
 
 
@@ -31,7 +31,8 @@ VAYNE_MR = 33 + 1.1 * GROWTH_LVL_6
 R_RANK_1_MAGIC_PEN = 0.1
 Q_RANK_3 = 170
 CAST_TICKS = to_ticks(0.25)
-Q_TRAVEL_TICKS = to_ticks(DEFAULT_DISTANCE / 1400)  # 3 ticks
+ANNIE_RADIUS = 55  # her gameplay radius; ranges and missiles count from it
+Q_TRAVEL_TICKS = to_ticks(hit_distance(DEFAULT_DISTANCE, ANNIE_RADIUS) / 1400)  # 4 ticks
 STUN_LVL_6 = 1.5
 E_RANK_1_SHIELD = 60
 E_RANK_1_REFLECT = 25

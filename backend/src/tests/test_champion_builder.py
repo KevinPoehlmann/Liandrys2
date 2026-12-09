@@ -557,6 +557,12 @@ class TestChampionStats():
         assert champion_stats(fixture("vladimir.bin.json"))["attack_windup"] == pytest.approx(0.19737, abs=1e-5)
 
 
+    def test_gameplay_radius_or_the_default(self):
+        # Riot leaves out the default 65 (Vladimir); Veigar is one of the small ones.
+        assert champion_stats(fixture("veigar.bin.json"))["gameplay_radius"] == 55
+        assert champion_stats(fixture("vladimir.bin.json"))["gameplay_radius"] == 65
+
+
     def test_missing_cast_offset_is_the_default_zero(self):
         # Riot leaves out default values: Alistar, Fiddlesticks and Volibear have no offset, the wiki says 0.
         cdragon = fixture("veigar.bin.json")

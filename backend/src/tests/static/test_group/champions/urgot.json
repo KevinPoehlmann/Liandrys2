@@ -30,6 +30,7 @@
   "attack_windup": 0.15,
   "windup_modifier": 1.0,
   "missile_speed": 2500,
+  "gameplay_radius": 80,
   "passive": {
     "name": "Echoing Flames",
     "values": {

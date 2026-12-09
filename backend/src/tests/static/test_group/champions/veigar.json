@@ -30,6 +30,7 @@
   "attack_windup": 0.19094,
   "windup_modifier": 1.0,
   "missile_speed": 1500,
+  "gameplay_radius": 55,
   "missiles": {
     "VeigarBalefulStrikeMis": {
       "movement": "FixedSpeedMovement",

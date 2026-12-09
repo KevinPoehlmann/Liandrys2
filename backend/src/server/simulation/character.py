@@ -198,6 +198,10 @@ class Character():
         overrides = [instance.definition.range_type for instance in self.active_buffs.values() if instance.definition.range_type]
         return (overrides[-1] if overrides else self.champion.range_type) == RangeType.RANGED
 
+    @property
+    def gameplay_radius(self) -> float:
+        return self.champion.gameplay_radius
+
     def missile(self, name: str) -> Missile:
         if name not in self.champion.missiles:
             raise DataError(f"{self.champion.name} has no missile '{name}' in this patch")

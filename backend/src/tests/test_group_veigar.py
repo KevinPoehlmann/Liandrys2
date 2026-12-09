@@ -7,7 +7,7 @@ from src.server.models.request import Action, Rank
 from src.server.simulation.character import Character
 from src.server.simulation.exceptions import DataError, NotSupportedError
 from src.server.models.missile import Missile
-from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation, missile_travel_time, travel_time
+from src.server.simulation.simulation import DEFAULT_DISTANCE, hit_distance, Simulation, missile_travel_time, travel_time
 from src.tests.helpers import regenerated_health
 
 
@@ -18,11 +18,12 @@ DARIUS_MR = 32 + 2.05 * GROWTH_LVL_6
 DARIUS_MAX_HP = 652 + 114 * GROWTH_LVL_6
 
 CAST_TICKS = to_ticks(0.25)
-Q_TRAVEL_TICKS = to_ticks(DEFAULT_DISTANCE / 2200)  # 2
+VEIGAR_RADIUS = 55  # his gameplay radius; ranges and missiles count from it
+Q_TRAVEL_TICKS = to_ticks(hit_distance(DEFAULT_DISTANCE, VEIGAR_RADIUS, 70) / 2200)  # 2
 W_DELAY_TICKS = to_ticks(1.221 - 0.25)  # 30, counted from the cast's end
 E_DELAY_TICKS = to_ticks(0.5)
 # s = 500 t + 4000 t² / 2 = 100  ->  t = (-500 + sqrt(500² + 2 * 4000 * 100)) / 4000 = 0.1312 s
-R_TRAVEL_TICKS = to_ticks((-500 + (500 ** 2 + 2 * 4000 * DEFAULT_DISTANCE) ** 0.5) / 4000)  # 4
+R_TRAVEL_TICKS = to_ticks((-500 + (500 ** 2 + 2 * 4000 * hit_distance(DEFAULT_DISTANCE, VEIGAR_RADIUS)) ** 0.5) / 4000)  # 6
 
 
 def magic(raw: float) -> float:

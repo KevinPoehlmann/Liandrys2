@@ -236,6 +236,12 @@ class Condition(StrictModel):
     value: Formula
 
 
+class ReturnFlight(StrictModel):
+    """A missile that turns around and hits again on its way back (Ahri Q): the rule lands when the return hits."""
+    missile: MissileName  # the returning missile, flying from the turning point
+    turn_at: Formula  # units from the caster's center; the outgoing missile object's range is often not it (Ahri Q 900, not 1000)
+
+
 class Rule(StrictModel):
     trigger: Trigger | None = None
     filter: TriggerFilter | None = None
@@ -251,6 +257,7 @@ class Rule(StrictModel):
     acceleration: Formula = "0"  # negative: slows down to min_speed
     min_speed: Formula = "0"
     max_speed: Formula = "0"  # 0 = no cap
+    returning: ReturnFlight | None = None  # needs `missile`, the outgoing one, which flies all the way to the turn
     cooldown: Formula = "0"
     # Seconds before the same cast instance can trigger this rule again on the same target; "inf" = once (Electrocute).
     cast_cooldown: Formula | None = None
@@ -265,6 +272,12 @@ class Rule(StrictModel):
         if from_cast_start and values.get("trigger") is not None:
             raise ValueError("'from_cast_start' only works on a stage's plain rules (no trigger)")
         return from_cast_start
+
+    @validator("returning")
+    def returning_needs_outgoing_missile(cls, returning: ReturnFlight | None, values: dict) -> ReturnFlight | None:
+        if returning is not None and values.get("missile") is None:
+            raise ValueError("'returning' needs the outgoing 'missile'")
+        return returning
 
 
 class StatModifier(StrictModel):

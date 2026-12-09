@@ -52,6 +52,14 @@ async def test_missiles_come_from_the_raw_data(monkeypatch):
     assert changes["missiles"]["VeigarR"]["max_speed"] == 4000
 
 
+async def test_gameplay_radius_comes_from_the_raw_data(monkeypatch):
+    monkeypatch.setattr(db, "fetch_raw_champion", AsyncMock(return_value=raw_champion("Veigar")))
+
+    changes = await MIGRATIONS["champion"][5].per_document({"champion_id": "Veigar", "patch": "16.23.1", "name": "Veigar"})
+
+    assert changes == {"gameplay_radius": 55}
+
+
 async def test_input_bounds_become_formulas_wherever_inputs_are():
     document = {
         "_id": ObjectId(), "name": "Jinx",

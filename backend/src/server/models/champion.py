@@ -12,7 +12,7 @@ from src.server.models.image import Image
 
 from .pydanticid import PydanticObjectId
 
-from src.server.models.enums import AdaptiveType, RangeType, ResourceType
+from src.server.models.enums import DEFAULT_GAMEPLAY_RADIUS, AdaptiveType, RangeType, ResourceType
 
 
 
@@ -50,6 +50,8 @@ class NewChampion(BaseModel):
     attack_windup: float
     windup_modifier: float
     missile_speed: float
+    # Ranges count from this edge (wiki "Unit radius"); a missile hits when it touches it. Most champions have 65.
+    gameplay_radius: float = DEFAULT_GAMEPLAY_RADIUS
 
     passive: ChampionPassive
     q: ChampionAbility
@@ -77,7 +79,7 @@ class NewChampion(BaseModel):
         "ad_per_lvl", "mana", "mana_per_lvl", "movementspeed", "armor", "armor_per_lvl", "mr", "mr_per_lvl",
         "attackrange", "hp_regen", "hp_regen_per_lvl", "mana_regen", "mana_regen_per_lvl", "attackspeed",
         "attackspeed_ratio", "attackspeed_per_lvl", "crit_damage", "attack_windup", "windup_modifier", "missile_speed",
-        "pet_records", "missiles", "validated", "changes", "image", "splash", "icons"})
+        "gameplay_radius", "pet_records", "missiles", "validated", "changes", "image", "splash", "icons"})
 
     @property
     def containers(self) -> list[ChampionAbility | ChampionPassive]:

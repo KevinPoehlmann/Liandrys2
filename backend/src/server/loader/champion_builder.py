@@ -13,7 +13,7 @@ from src.server.loader.patchexceptions import PatcherError
 from src.server.loader.wiki_text import blocked_by_spell_shields, template_params
 from src.server.models.ability import Ability, ChampionAbility, DashHint, ExtraAbility
 from src.server.models.champion import NewChampion, RawChampion, WikiTemplate
-from src.server.models.enums import CASTING_RESOURCES, AdaptiveType, CostResource, RangeType, ResourceType
+from src.server.models.enums import CASTING_RESOURCES, DEFAULT_GAMEPLAY_RADIUS, AdaptiveType, CostResource, RangeType, ResourceType
 from src.server.models.image import Image
 from src.server.models.json_validation import ChampionJson
 from src.server.models.passive import ChampionPassive, Passive
@@ -367,6 +367,7 @@ def champion_stats(cdragon: dict) -> dict:
         "attack_windup": _attack_windup(record.get("basicAttack", {})),
         "windup_modifier": record.get("basicAttack", {}).get("mAttackDelayCastOffsetPercentAttackSpeedRatio", 1.0),
         "missile_speed": _missile_speed(cdragon, record),
+        "gameplay_radius": record.get("overrideGameplayCollisionRadius", DEFAULT_GAMEPLAY_RADIUS),
         "range_type": _range_type(cdragon, record),
         "adaptive_type": AdaptiveType.MAGIC if record.get("mAdaptiveForceToAbilityPowerWeight") else AdaptiveType.PHYSICAL,
     }

@@ -97,6 +97,19 @@ def travel_time(distance: float, speed: float, acceleration: float = 0, max_spee
     return (-speed + math.sqrt(max(speed ** 2 + 2 * acceleration * distance, 0))) / acceleration
 
 
+def hit_distance(distance: float, caster_radius: float, width: float = 0) -> float:
+    """How far a missile flies from the caster's center until its edge touches the target's hitbox. `distance` is edge
+    to edge like attack range, so the centers are both radii further apart, and the target's radius cancels out."""
+    return max(distance + caster_radius - width / 2, 0)
+
+
+def return_distance(distance: float, caster_radius: float, target_radius: float, turn_at: float, width: float) -> float:
+    """How far a returning missile flies from its turning point until its edge touches the far side of the target's
+    hitbox; 0 if the target reaches past the turning point."""
+    far_side = distance + caster_radius + 2 * target_radius + width / 2
+    return max(turn_at - far_side, 0)
+
+
 def missile_travel_time(distance: float, missile: Missile) -> float:
     if missile.movement not in Missile.SIMULATED:
         raise NotSupportedError(f"Missiles with {missile.movement} can't be simulated; use the rule's speed or delay")
@@ -578,13 +591,25 @@ class Simulation():
 
     def _delay_ticks(self, event: RuleEvent) -> int:
         context = self._context(event, event.target)
-        rule = event.rule
+        return to_ticks(evaluate_formula(event.rule.delay, context)) + to_ticks(self._flight_seconds(event, context))
+
+
+    def _flight_seconds(self, event: RuleEvent, context: FormulaContext) -> float:
+        """Every flight starts at the center of the owner's champion and ends at the enemy champion: only they have
+        positions, so a pet flies from its owner."""
+        rule, owner = event.rule, self.actors[event.owner]
+        caster_radius = self.actors[event.owner.team].gameplay_radius
         if rule.missile is None:
             formulas = (rule.speed, rule.acceleration, rule.max_speed, rule.min_speed)
-            seconds = travel_time(self.distance, *(evaluate_formula(f, context) for f in formulas))
-        else:
-            seconds = missile_travel_time(self.distance, self.actors[event.owner].missile(rule.missile))
-        return to_ticks(evaluate_formula(rule.delay, context)) + to_ticks(seconds)
+            return travel_time(hit_distance(self.distance, caster_radius), *(evaluate_formula(f, context) for f in formulas))
+        outgoing = owner.missile(rule.missile)
+        if rule.returning is None:
+            return missile_travel_time(hit_distance(self.distance, caster_radius, outgoing.width), outgoing)
+        back = owner.missile(rule.returning.missile)
+        turn_at = evaluate_formula(rule.returning.turn_at, context)
+        target_radius = self.actors[self._enemy_of(event.owner)].gameplay_radius
+        return (missile_travel_time(turn_at, outgoing)
+                + missile_travel_time(return_distance(self.distance, caster_radius, target_radius, turn_at, back.width), back))
 
 
     def _run_rule(self, event: RuleEvent, tick: int) -> list[QueueComponent]:

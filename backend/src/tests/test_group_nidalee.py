@@ -4,7 +4,7 @@ from src.server.models.enums import ActionType, Actor, EffectType, OriginKind, R
 from src.server.models.missile import Missile
 from src.server.models.request import Action, Rank
 from src.server.simulation.character import Character
-from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation
+from src.server.simulation.simulation import DEFAULT_DISTANCE, hit_distance, Simulation
 from src.tests.helpers import regenerated_health
 
 
@@ -14,7 +14,7 @@ NIDALEE_AD = 58 + 3.5 * GROWTH_LVL_6
 ATTACK_TIME = 1 / (0.638 * (1 + 0.0322 * GROWTH_LVL_6))
 ATTACK_TICKS = to_ticks(ATTACK_TIME)  # 43
 WINDUP_TICKS = to_ticks(0.15 * ATTACK_TIME)  # 7; the same windup in both forms (owner: both attacks come out fast)
-MISSILE_TICKS = to_ticks(DEFAULT_DISTANCE / 2500)  # 2, human form only
+MISSILE_TICKS = to_ticks(hit_distance(DEFAULT_DISTANCE, 65) / 2500)  # 2, human form only
 JAVELIN_CAST = to_ticks(0.25)
 R_COOLDOWN = to_ticks(3)
 DARIUS_ARMOR = 37 + 5.2 * GROWTH_LVL_6
@@ -200,7 +200,7 @@ class TestPounce():
 
 
 DARIUS_MAX_HP = 652 + 114 * GROWTH_LVL_6
-JAVELIN_TRAVEL = to_ticks(DEFAULT_DISTANCE / 1300)  # 3
+JAVELIN_TRAVEL = to_ticks(hit_distance(DEFAULT_DISTANCE, 65) / 1300)  # 4
 JAVELIN_HIT = JAVELIN_CAST + JAVELIN_TRAVEL  # 11: Darius is Hunted from here
 R_AFTER_THE_HIT = 0.1  # seconds after Javelin Toss's cast time, so the form swap comes after the hit
 

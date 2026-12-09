@@ -12,8 +12,10 @@ TICKRATE = 1 / TICK_SECONDS  # about 30.3 ticks per second
 BUFF_UPDATE_TICKS = 8  # buffs update every 8 server ticks (0.264 s); DoT ticks and stack losses wait for one
 # Top laners can reach level 20 on newer patches, so tables always cover 20 levels.
 MAX_LEVEL = 20
-# Close enough for any melee attack; projectiles still need travel time (Vladimir's E lands after a Hemoplague cast at its release).
+# Edge to edge like attack range: close enough for any melee attack; projectiles still need travel time (Vladimir's E
+# lands after a Hemoplague cast at its release).
 DEFAULT_DISTANCE = 100
+DEFAULT_GAMEPLAY_RADIUS = 65
 
 
 def stat_growth(level: int) -> float:

@@ -4,13 +4,13 @@ from src.server.models.enums import ActionType, Actor, EffectType, OriginKind, t
 from src.server.models.result import Origin
 from src.server.models.request import Action, Rank
 from src.server.simulation.character import Character
-from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation
+from src.server.simulation.simulation import DEFAULT_DISTANCE, hit_distance, Simulation
 
 
 # Expected values are calculated by hand from the fixtures. Stat growth at level 6: 3.95
 DARIUS_MR = 32 + 2.05 * 3.95
 Q_RANK_3 = 170
-Q_HIT_TICK = to_ticks(0.25) + to_ticks(DEFAULT_DISTANCE / 1400)
+Q_HIT_TICK = to_ticks(0.25) + to_ticks(hit_distance(DEFAULT_DISTANCE, 55) / 1400)
 
 
 def test_vamp_heals_a_share_of_the_damage_after_mitigation(load_champion):
