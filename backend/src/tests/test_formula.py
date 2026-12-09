@@ -2,15 +2,15 @@ from dataclasses import dataclass, field, replace
 
 import pytest
 
-from src.server.models.enums import ActionType, Stat
-from src.server.simulation.formula import FormulaContext, FormulaError, evaluate_formula, is_reserved
+from src.server.models.enums import ActionType, Stat, UnitKind
+from src.server.simulation.formula import KIND_VARIABLES, FormulaContext, FormulaError, evaluate_formula, is_reserved
 
 
 @dataclass
 class FakeSource:
     level: int = 6
     current_hp: float = 500
-    is_champion: bool = True
+    kind: UnitKind = UnitKind.CHAMPION
     is_ranged: bool = False
     stats: dict[Stat, float] = field(default_factory=dict)
     base_stats: dict[Stat, float] = field(default_factory=dict)
@@ -111,6 +111,29 @@ class TestVariables():
 
         assert evaluate_formula("0.06 * target_max_hp", context) == pytest.approx(72)
         assert evaluate_formula("target_stacks_silver_bolts", context) == 2
+
+
+    @pytest.mark.parametrize("kind, flags", [
+        (UnitKind.CHAMPION, {"is_champion"}),
+        (UnitKind.PET, {"is_pet"}),
+        (UnitKind.MINION, {"is_minion"}),
+        (UnitKind.MONSTER, {"is_monster"}),
+        (UnitKind.LARGE_MONSTER, {"is_monster", "is_large_monster"}),
+        (UnitKind.EPIC_MONSTER, {"is_monster", "is_large_monster", "is_epic_monster"}),
+        (UnitKind.STRUCTURE, {"is_structure"}),
+    ])
+    def test_kind_flags_nest_monster_sizes(self, vayne, kind, flags):
+        context = FormulaContext(source=vayne, target=FakeSource(kind=kind))
+
+        assert {name for name in KIND_VARIABLES if evaluate_formula(f"target_{name}", context) == 1} == flags
+
+
+    def test_kind_flag_picks_a_value(self, vayne):
+        formula = "100 * (3 if target_is_monster else 1)"
+        context = FormulaContext(source=vayne, target=FakeSource(kind=UnitKind.EPIC_MONSTER))
+
+        assert evaluate_formula(formula, context) == 300
+        assert evaluate_formula(formula, replace(context, target=FakeSource())) == 100
 
 
     def test_context_variables(self, vayne):
@@ -413,7 +436,7 @@ class TestErrors():
 
 @pytest.mark.parametrize("name", ["level", "rank", "rank_q", "ap", "bonus_ad", "cooldown", "cooldown_multiplier", "q",
                                   "damage", "each", "tag_basic", "status_stun", "target_hp", "stacks_conqueror",
-                                  "floor", "by_rank", "if"])
+                                  "floor", "by_rank", "if", "is_monster", "is_structure"])
 def test_names_a_scenario_input_would_hide_are_reserved(name):
     assert is_reserved(name)
 

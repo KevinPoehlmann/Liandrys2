@@ -305,6 +305,15 @@ Pages: Cast_time, Channel (both marked partly outdated)
 
 **Simulation:** `cast_time` is a formula (so attack-speed scaling works) and locks the caster until the rules land. ✓ `cooldown_starts_on_cast` covers the exception list. ✓ `Stage.cast_time` for recasts, `cooldown_from` (first/each/last) for recast cooldowns. ✓ ⚠ A cooldown restart by an effect (Shyvana Q) has no action yet. ✓ Effects before the end of the cast time: a stage rule with `from_cast_start` counts its `delay` from the cast start; the lock, cooldown and cost still follow `cast_time`. ✓ The cast locks only its caster: the enemy acts meanwhile (one lane per champion, decisions "Timeline"). ✓ CC during a cast doesn't interrupt it (measured). ✓ Interrupts (see "Crowd control"): a CC landing during an attack's windup cancels it (no hit, no on-attack rules, the attack timer resets) and the combo's attack starts over after the CC, also as the last action; a buff's `uncancellable_windup` leaves only polymorph. `Stage.channel` (duration, `release`, `exceptions`) locks the caster after the cast time; a breaking CC landing during the channel cancels the cast's pending rules and runs `on_channel_interrupt`, a release runs the `on_channel_end` rules at once with `channeled` so far; a cooldown counted from the channel's end starts at the break, the cost was paid at its start. Airborne during a dash takes the `DashEnd` out of the queue. ⚠ Only a CC landing during the windup, channel or dash counts, not one still running from before (a stun from the cast time doesn't break the channel that follows; unmeasured). ⚠ The caster can't end a channel early (Katarina R by moving). ⚠ An ability's `Attack` action isn't cancelled. ⚠ Root/polymorph don't stop the listed dashes, root/ground don't break movement channels, and a stage can't both channel and dash (Fiddlesticks R).
 
+## Unit kinds
+Pages: Unit, Monster, Pets
+
+- Structures (turret, inhibitor, nexus), champions, minions (lane minions: melee, caster, siege, super), monsters (neutral), wards, summons (pets and champion-made terrain), jungle plants.
+- Monster sizes: small (Raptor, Murk Wolf, Mini Krug, Voidmite), medium (Krug), large (Ancient Krug, Blue Sentinel, Crimson Raptor, Greater Murk Wolf, Gromp, Red Brambleback, Rift Scuttler), epic (the drakes, Elder Dragon, Baron Nashor, Rift Herald, Voidgrubs; Atakhan per the Unit page). "Epic monsters are also considered to be Large."
+- Clones (Shaco, LeBlanc, Yasuo/Ekko afterimages, Kayn's shadow) count as champions. Whether "against minions" effects hit pets the pages don't say *(unverified)*.
+
+**Simulation:** every unit has a `UnitKind`; formulas and conditions read it as nested 0/1 flags (`is_monster` covers large and epic). ⚠ Only champions and pets exist; other targets are post-V1 (ROADMAP "Other targets").
+
 ## Summoned units (pets)
 Pages: Champion_summoned_units (wiki marks it outdated, last updated V14.22)
 

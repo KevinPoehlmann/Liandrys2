@@ -26,7 +26,8 @@ from src.server.models.enums import (
     Target,
     Trigger,
     TICK_SECONDS,
-    to_ticks
+    to_ticks,
+    UnitKind
 )
 from src.server.models.champion import Champion
 from src.server.models.item import Item
@@ -114,7 +115,7 @@ def clamp_attackspeed(attack_speed: float) -> float:
 
 
 class Character():
-    is_champion: bool = True
+    kind: UnitKind = UnitKind.CHAMPION
     require_validated: bool = True
     def __init__(self, champion: Champion, lvl: int, rank: Rank, items: list[Item | None], scenario: dict[str, float] | None = None,
                  summonerspells: list[Summonerspell | None] | None = None, runes: list[Rune] | None = None,
@@ -197,6 +198,10 @@ class Character():
     def is_ranged(self) -> bool:
         overrides = [instance.definition.range_type for instance in self.active_buffs.values() if instance.definition.range_type]
         return (overrides[-1] if overrides else self.champion.range_type) == RangeType.RANGED
+
+    @property
+    def is_champion(self) -> bool:
+        return self.kind == UnitKind.CHAMPION
 
     @property
     def gameplay_radius(self) -> float:

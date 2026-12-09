@@ -1,7 +1,7 @@
 from dataclasses import replace
 import math
 
-from src.server.models.enums import ActionType, AdaptiveType, CostResource, DamageSubType, RuleActionType, Stat, Target
+from src.server.models.enums import ActionType, AdaptiveType, CostResource, DamageSubType, RuleActionType, Stat, Target, UnitKind
 from src.server.models.result import Origin
 from src.server.models.missile import Missile
 from src.server.models.pet import Pet, PetRecord
@@ -20,7 +20,7 @@ class OwnerSnapshot:
     def __init__(self, owner: Character) -> None:
         self._owner = owner
         self.level: int = owner.level
-        self.is_champion: bool = owner.is_champion
+        self.kind: UnitKind = owner.kind
         self.is_ranged: bool = owner.is_ranged
         self._stats = {stat: owner.get_stat(stat) for stat in Stat}
         self._base_stats = {stat: owner.get_base_stat(stat) for stat in Stat}
@@ -60,7 +60,7 @@ class OwnerSnapshot:
 
 class PetCharacter(Character):
     """A summoned unit: stats come from formulas, it has a passive and a basic attack but no abilities."""
-    is_champion: bool = False
+    kind: UnitKind = UnitKind.PET
 
     @property
     def is_ranged(self) -> bool:

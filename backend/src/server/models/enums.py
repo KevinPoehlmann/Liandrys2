@@ -170,6 +170,18 @@ class RangeType(str, Enum):
     MELEE="Melee"
     RANGED="Ranged"
 
+
+class UnitKind(str, Enum):
+    """What a unit is, for rules like "300% against monsters" (wiki: Unit). Medium monsters (Krug) count as small."""
+    CHAMPION="champion"
+    PET="pet"
+    MINION="minion"
+    MONSTER="monster"
+    LARGE_MONSTER="large_monster"
+    EPIC_MONSTER="epic_monster"
+    STRUCTURE="structure"
+
+
 class ResourceType(str, Enum):
     MANA="Mana"
     BLOOD_WELL="Blood Well"

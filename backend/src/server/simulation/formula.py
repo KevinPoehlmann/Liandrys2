@@ -8,7 +8,7 @@ from functools import lru_cache
 from types import CodeType
 from typing import Protocol
 
-from src.server.models.enums import MAX_LEVEL, ActionType, Stat
+from src.server.models.enums import MAX_LEVEL, ActionType, Stat, UnitKind
 from src.server.simulation.exceptions import DataError
 
 
@@ -34,7 +34,7 @@ class StatSource(Protocol):
     level: int
     current_hp: float
     hp_before_hit: float
-    is_champion: bool
+    kind: UnitKind
     is_ranged: bool
 
     def get_stat(self, stat: Stat) -> float: ...
@@ -105,9 +105,24 @@ STAT_VARIABLES: dict[str, Callable[[StatSource], float]] = {
     "crit_damage": _total(Stat.CRIT_DAMAGE), "bonus_crit_damage": _bonus(Stat.CRIT_DAMAGE),
     "movespeed": _total(Stat.MOVESPEED), "bonus_movespeed": _bonus_movespeed,
     "bonus_attack_range": _bonus(Stat.ATTACK_RANGE),
-    "is_champion": lambda source: 1 if source.is_champion else 0,  # 0 for pets (Thornmail's Grievous Wounds)
     "ranged": lambda source: 1 if source.is_ranged else 0,  # melee/ranged values (Mist's Edge)
 }
+
+# Epic monsters are large monsters, and both are monsters (wiki: Monster), so "against monsters" reads one flag.
+KIND_VARIABLES: dict[str, frozenset[UnitKind]] = {
+    "is_champion": frozenset({UnitKind.CHAMPION}),  # 0 for pets (Thornmail's Grievous Wounds)
+    "is_pet": frozenset({UnitKind.PET}),
+    "is_minion": frozenset({UnitKind.MINION}),
+    "is_monster": frozenset({UnitKind.MONSTER, UnitKind.LARGE_MONSTER, UnitKind.EPIC_MONSTER}),
+    "is_large_monster": frozenset({UnitKind.LARGE_MONSTER, UnitKind.EPIC_MONSTER}),
+    "is_epic_monster": frozenset({UnitKind.EPIC_MONSTER}),
+    "is_structure": frozenset({UnitKind.STRUCTURE}),
+}
+
+def _is_kind(kinds: frozenset[UnitKind]) -> Callable[[StatSource], float]:
+    return lambda source: 1 if source.kind in kinds else 0
+
+STAT_VARIABLES |= {name: _is_kind(kinds) for name, kinds in KIND_VARIABLES.items()}
 
 RANK_VARIABLES = {f"rank_{slot.value.lower()}": slot for slot in (ActionType.Q, ActionType.W, ActionType.E, ActionType.R)}
 # `q.TumbleCDReduction` reads a named value of another container.
