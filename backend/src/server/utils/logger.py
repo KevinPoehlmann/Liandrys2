@@ -40,59 +40,35 @@ def _create_console_handler(level=logging.WARNING) -> logging.Handler:
 
 
 # --- Setup Loggers ---
-def setup_loggers() -> dict[str, logging.Logger]:
-    formatter = logging.Formatter(
-        fmt="%(asctime)s - %(levelname)s - %(name)s: %(message)s",
-        datefmt="%d.%m.%Y  %H:%M:%S"
-    )
-
-    core_logger = logging.getLogger("liandrys")
-    core_logger.setLevel(logging.INFO)
+LOGGER_NAMES = {"core": "liandrys", "patch": "liandrys.patch", "load": "liandrys.load", "alert": "liandrys.alert",
+                "sim": "liandrys.sim", "debug": "liandrys.debug"}
 
 
-    patch_logger = logging.getLogger("liandrys.patch")
-    patch_logger.setLevel(logging.INFO)
-    patch_file = LOG_DIR / "patch_loader.log"
-    patch_handler = logging.FileHandler(patch_file, mode="a", encoding="utf-8")
-    patch_handler.setFormatter(formatter)
-    patch_logger.addHandler(patch_handler)
-
-    load_logger = logging.getLogger("liandrys.load")
-    load_logger.setLevel(logging.INFO)
-    load_file = LOG_DIR / "load_current.log"
-    load_handler = logging.FileHandler(load_file, mode="a", encoding="utf-8")
-    load_handler.setFormatter(formatter)
-    load_logger.addHandler(load_handler)
-
-
-    # Shared handlers
-    core_logger.addHandler(_create_console_handler(level=logging.CRITICAL))
-    core_logger.addHandler(_create_file_handler("liandrys_all.log"))
-
-    # Sub-loggers
-    alert_logger = logging.getLogger("liandrys.alert")
-    alert_logger.setLevel(logging.WARNING)
-    alert_logger.addHandler(_create_file_handler("alerts.log"))
-
-    sim_logger = logging.getLogger("liandrys.sim")
-    sim_logger.setLevel(logging.INFO)
-    sim_logger.addHandler(_create_file_handler("simulation.log"))
-
-    debug_logger = logging.getLogger("liandrys.debug")
-    debug_logger.setLevel(logging.DEBUG)
-    file = LOG_DIR / "debug.log"
-    handler = logging.FileHandler(file, mode="a", encoding="utf-8")
+def _append_handler(filename: str) -> logging.Handler:
+    handler = logging.FileHandler(LOG_DIR / filename, mode="a", encoding="utf-8")
     handler.setFormatter(formatter)
-    debug_logger.addHandler(handler)
+    return handler
 
-    return {
-        "core": core_logger,
-        "patch": patch_logger,
-        "load": load_logger,
-        "alert": alert_logger,
-        "sim": sim_logger,
-        "debug": debug_logger
-    }
+
+def setup_loggers() -> dict[str, logging.Logger]:
+    loggers = {name: logging.getLogger(full_name) for name, full_name in LOGGER_NAMES.items()}
+    if loggers["core"].handlers:
+        return loggers  # loggers are global per name: a second setup would write every line twice
+
+    levels = {"core": logging.INFO, "patch": logging.INFO, "load": logging.INFO, "alert": logging.WARNING,
+              "sim": logging.INFO, "debug": logging.DEBUG}
+    for name, level in levels.items():
+        loggers[name].setLevel(level)
+
+    # The sub-loggers propagate to the core logger, so liandrys_all.log gets every line.
+    loggers["core"].addHandler(_create_console_handler(level=logging.CRITICAL))
+    loggers["core"].addHandler(_create_file_handler("liandrys_all.log"))
+    loggers["patch"].addHandler(_append_handler("patch_loader.log"))
+    loggers["load"].addHandler(_append_handler("load_current.log"))
+    loggers["alert"].addHandler(_create_file_handler("alerts.log"))
+    loggers["sim"].addHandler(_create_file_handler("simulation.log"))
+    loggers["debug"].addHandler(_append_handler("debug.log"))
+    return loggers
 
 
 loggers = setup_loggers()

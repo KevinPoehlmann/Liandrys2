@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, conint
 from src.server.models.enums import DEFAULT_DISTANCE, MAX_LEVEL, ActionType, Actor
-from src.server.models.result import TickEvent
+from src.server.models.result import SimulationWarning, TickEvent
 
 
 Level = conint(ge=1, le=MAX_LEVEL)
@@ -51,6 +51,7 @@ class V1Response(BaseModel):
     last_action_tick: int
     deaths: dict[Actor, int] = {}  # tick at which an actor's health first reached 0
     effect_list: list[TickEvent]
+    warnings: list[SimulationWarning] = []
 
 
 class ItemRequest(BaseModel):

@@ -67,7 +67,7 @@ def add_static_files(app: FastAPI) -> None:
 def start_application() -> FastAPI:
     app = FastAPI()
     add_middleware(app)
-    add_error_handlers(app)
+    add_error_handlers(app, show_internals=True)
     include_routers(app)
     add_static_files(app)
     return app

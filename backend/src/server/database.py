@@ -21,7 +21,7 @@ from src.server.models.enums import Map
 
 
 
-patch_logger = logging.getLogger("patch_logger")
+patch_logger = logging.getLogger("liandrys.patch")
 
 # Patches are strings, so without numeric ordering "15.9.1" sorts after "15.10.1".
 PATCH_ORDER = {"sort": [("patch", -1)], "collation": Collation(locale="en", numericOrdering=True)}
@@ -365,7 +365,7 @@ async def fetch_champion_versions(champion_id: str) -> list[Champion]:
 
 
 async def update_champion(champion: Champion) -> UpdateResult:
-    result = await champion_collection.update_one({"_id":ObjectId(champion.id)}, {"$set": champion.dict()})
+    result = await champion_collection.update_one({"_id":ObjectId(champion.id)}, {"$set": champion.dict(exclude={"id"})})
     return result
 
 
@@ -430,7 +430,7 @@ async def fetch_item_versions(item_id: str) -> list[Item]:
 
 
 async def update_item(item: Item):
-    result = await item_collection.update_one({"_id":ObjectId(item.id)}, {"$set": item.dict()})
+    result = await item_collection.update_one({"_id":ObjectId(item.id)}, {"$set": item.dict(exclude={"id"})})
     return result
 
 
@@ -497,7 +497,7 @@ async def fetch_rune_versions(rune_id: int, row: int | None = None) -> list[Rune
 
 
 async def update_rune(rune: Rune):
-    result = await rune_collection.update_one({"_id":ObjectId(rune.id)}, {"$set": rune.dict()})
+    result = await rune_collection.update_one({"_id":ObjectId(rune.id)}, {"$set": rune.dict(exclude={"id"})})
     return result
 
 
@@ -561,5 +561,5 @@ async def fetch_summonerspell_versions(key: str) -> list[Summonerspell]:
 
 
 async def update_summonerspell(summonerspell: Summonerspell):
-    result = await summonerspell_collection.update_one({"_id":ObjectId(summonerspell.id)}, {"$set": summonerspell.dict()})
+    result = await summonerspell_collection.update_one({"_id":ObjectId(summonerspell.id)}, {"$set": summonerspell.dict(exclude={"id"})})
     return result

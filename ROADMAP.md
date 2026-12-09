@@ -51,12 +51,9 @@ Passing the build into the simulation and the error display moved before the Pha
 
 ### 5a: Simulation and formats (backend)
 
-Timing steps first (they touch the same code), then the vocabulary, then the loader formats.
+All steps done (decisions "Timeline" to "What the user sees when something can't run").
 
-- [ ] What the user sees when something can't run (one step, both decide the error responses):
-  - Unentered runes, items and summoner spells fail silently: their passives run whether validated or not, so a rune without rules (Bone Plating) just does nothing, while a champion ability without `stages` raises `NotEnteredError`. Make them honest too, e.g. a `NotEnteredError` or a visible warning for an unvalidated or empty passive when `allow_drafts` is off
-  - Decide how much of an error the user sees per `code`. Today `detail` carries the full message, internals included (fine in dev mode)
-  - Small cleanups nearby (from the backlog): `logger.py` (duplicate formatter, handlers attached twice, `read_text` without encoding), `database.py` (wrong logger name, extra `id` field on update, `clear_patch` ignores `patch_left`)
+- [ ] Hijack: check against the live game in the Practice Tool (owner)
 
 ### 5b: UI design
 
@@ -76,6 +73,7 @@ Timing steps first (they touch the same code), then the vocabulary, then the loa
 - [ ] Crits in the UI: pick crit/no crit per attack below a threshold (e.g. 5 attacks) and show how likely that number of crits is (pseudo-random algorithm, docs/league-mechanics.md); expected value above (`Action.crit` = None)
   - From the backlog: formula variable `crit` in rules triggered by an attack: 1 if this attack crits, 0 if not, the crit chance without a choice (expected value). For damage that crits by a factor other than `crit_damage`: Garen Q's bonus (league-mechanics "Critical strikes"). Today `Damage` only crits fully (`can_crit`) or not. Then give Garen Q the formula. A format change: ask first
 - [ ] Request handling and old findings:
+  - Show the response's `warnings` (unvalidated parts left out, or run as drafts) and mark the failing combo action from the error's `action_index`/`actor` (decisions "What the user sees when something can't run")
   - Ignore outdated simulation responses (race when clicking fast)
   - Re-check the 2026-10 review of the user app: the patch dropdown didn't refetch champions/items, the watch missed `ability_points`, the blue/red config is duplicated
   - Remove the unused `axios` (from the backlog's housekeeping)

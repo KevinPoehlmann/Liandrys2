@@ -1,11 +1,12 @@
 import uuid
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from src.server.models.enums import ErrorCode
-from src.server.simulation.exceptions import located
+from src.server.simulation.exceptions import SimulationError, located
 from src.server.utils.logger import alert_logger, sim_logger
 
 
@@ -18,13 +19,17 @@ STATUS_BY_CODE = {
     ErrorCode.INTERNAL: 500,
 }
 
+# An internal error's text only helps the developer; the error id finds it in the logs.
+INTERNAL_DETAIL = "Unexpected error"
+
 
 def new_error_id() -> str:
     return uuid.uuid4().hex[:8]
 
 
-def error_response(code: ErrorCode, detail: str, error_id: str) -> JSONResponse:
-    return JSONResponse(status_code=STATUS_BY_CODE[code], content={"detail": detail, "code": code.value, "error_id": error_id})
+def error_response(code: ErrorCode, detail: str, error_id: str, location: dict | None = None) -> JSONResponse:
+    content = {"detail": detail, "code": code.value, "error_id": error_id} | (location or {})
+    return JSONResponse(status_code=STATUS_BY_CODE[code], content=jsonable_encoder(content))
 
 
 def simulation_failed(request: BaseModel, error: Exception) -> JSONResponse:
@@ -32,15 +37,26 @@ def simulation_failed(request: BaseModel, error: Exception) -> JSONResponse:
     error = located(error)
     error_id = new_error_id()
     sim_logger.error(f"[{error_id}] [{error.code.value}] {error}\nRequest: {request.json()}", exc_info=error)
-    return error_response(error.code, str(error), error_id)
+    detail = error.user_message(INTERNAL_DETAIL if error.code == ErrorCode.INTERNAL else None)
+    return error_response(error.code, detail, error_id, _location(error))
 
 
-async def unexpected_error(request: Request, error: Exception) -> JSONResponse:
-    error_id = new_error_id()
-    alert_logger.error(f"[{error_id}] {request.method} {request.url.path}: {type(error).__name__}: {error}", exc_info=error)
-    return error_response(ErrorCode.INTERNAL, f"{type(error).__name__}: {error}", error_id)
+def _location(error: SimulationError) -> dict:
+    """Where it failed, so the UI can mark the combo action without parsing the detail."""
+    location = {"action_index": error.action_index, "actor": error.actor, "origin": error.origin}
+    return {key: value for key, value in location.items() if value is not None}
 
 
-def add_error_handlers(app: FastAPI) -> None:
+def unexpected_error_handler(show_internals: bool):
+    async def unexpected_error(request: Request, error: Exception) -> JSONResponse:
+        error_id = new_error_id()
+        alert_logger.error(f"[{error_id}] {request.method} {request.url.path}: {type(error).__name__}: {error}", exc_info=error)
+        detail = f"{type(error).__name__}: {error}" if show_internals else INTERNAL_DETAIL
+        return error_response(ErrorCode.INTERNAL, detail, error_id)
+    return unexpected_error
+
+
+def add_error_handlers(app: FastAPI, show_internals: bool = False) -> None:
+    """`show_internals` for the admin app: its only user is the developer."""
     # Starlette still re-raises after this handler, so uvicorn prints the traceback to the console as before.
-    app.add_exception_handler(Exception, unexpected_error)
+    app.add_exception_handler(Exception, unexpected_error_handler(show_internals))

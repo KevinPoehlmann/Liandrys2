@@ -29,22 +29,29 @@ class SimulationError(Exception):
         super().__init__(self.__str__())
 
     def __str__(self):
-        details = f"SimulationError"
-        if self.phase:
+        return f"SimulationError{self._where(internals=True)}: {self.message}"
+
+    def user_message(self, message: str | None = None) -> str:
+        """Without the phase and tick, which only the log needs."""
+        where = self._where(internals=False).strip()
+        return f"{where[:1].upper()}{where[1:]}: {message or self.message}" if where else message or self.message
+
+    def _where(self, internals: bool) -> str:
+        details = ""
+        if internals and self.phase:
             details += f" during '{self.phase}'"
         if self.action_index is not None:
             details += f" at action #{self.action_index}"
-        if self.action_type:
+        if self.action_type and (internals or self.action_index is not None):
             details += f" ({self.action_type.value})"
         if self.actor:
             details += f" by {self.actor}"
-        if self.tick is not None:
+        if internals and self.tick is not None:
             details += f" at tick {self.tick}"
         if self.origin:
             details += f" in {self.champion + ' ' if self.champion else ''}{describe(self.origin)}"
         if self.rule:
             details += f", {self.rule}"
-        details += f": {self.message}"
         return details
 
 

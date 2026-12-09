@@ -61,6 +61,7 @@ class OwnerSnapshot:
 class PetCharacter(Character):
     """A summoned unit: stats come from formulas, it has a passive and a basic attack but no abilities."""
     kind: UnitKind = UnitKind.PET
+    require_validated: bool = False  # its passive belongs to the summoning ability, which was checked when cast
 
     @property
     def is_ranged(self) -> bool:

@@ -29,6 +29,13 @@ class EffectResult(BaseModel):
     cast: int | None = None  # the cast instance (attack, cast, item active) it belongs to
 
 
+class SimulationWarning(BaseModel):
+    """Something in the build that the result can't be trusted for, e.g. a rune that isn't validated yet."""
+    actor: Actor
+    origin: Origin
+    message: str
+
+
 class TickEvent(BaseModel):
     tick: int
     result: list[EffectResult]

@@ -163,6 +163,8 @@ class Character():
         self.rune_slots: dict[ActionType, Rune] = dict(zip(RUNE_SLOTS, runes))
         self.equipment_passives: list[tuple[Passive, ActionType]] = self._item_passives() + [
             (rune.passive, slot) for slot, rune in self.rune_slots.items()]
+        self.running_containers: list[tuple[Ability | Passive, ActionType]] = [
+            (container, slot) for container, slot in self._uncast_containers() if self._runs(container)]
         self.slot_values: dict[ActionType, dict[str, str]] = self._collect_named_values()
         self.choosing_adaptive: bool = False
         self.pet_definitions: dict[str, tuple[Pet, ActionType]] = {
@@ -271,6 +273,23 @@ class Character():
                     unique_names.add(passive.name)
                 passives.append((passive, slot))
         return passives
+
+    def _uncast_containers(self) -> list[tuple[Ability | Passive, ActionType]]:
+        """The containers whose own rules and stats act without a cast: passives, and abilities with points in them."""
+        abilities = [(ability, slot) for slot, (ability, rank) in self.ability_dict.items() if rank > 0]
+        return [(self.passive, ActionType.PASSIVE)] + abilities + self.equipment_passives
+
+    def _runs(self, container: Ability | Passive) -> bool:
+        # Without drafts an unvalidated container stays out; its buffs stay defined, validated parts may apply them.
+        return container.validated or not self.require_validated
+
+    def unvalidated_parts(self) -> list[Origin]:
+        """What acts without a cast but isn't validated (left out, or run as a draft). An unvalidated ability without
+        own rules or stats needs no warning: casting it fails."""
+        origins = [self.origin(slot, buff=container.name if slot in self.item_slots else None)
+                   for container, slot in self._uncast_containers()
+                   if not container.validated and (isinstance(container, Passive) or container.rules or container.stats)]
+        return list(dict.fromkeys(origins))
 
     def _containers(self) -> list[tuple[Ability | Passive, ActionType]]:
         containers = [(self.passive, ActionType.PASSIVE)]
@@ -608,13 +627,7 @@ class Character():
 
 
     def triggered_rules(self, trigger: Trigger, source: ActionType) -> list[tuple[Rule, ActionType, "Character", str | None]]:
-        candidates = [(rule, ActionType.PASSIVE, self, None) for rule in self.passive.rules]
-        candidates += [
-            (rule, slot, self, None)
-            for slot, (ability, rank) in self.ability_dict.items() if rank > 0
-            for rule in ability.rules
-        ]
-        candidates += [(rule, slot, self, None) for passive, slot in self.equipment_passives for rule in passive.rules]
+        candidates = [(rule, slot, self, None) for container, slot in self.running_containers for rule in container.rules]
         candidates += [
             (rule, instance.slot, instance.source, name)
             for name, instance in self.active_buffs.items()
@@ -882,14 +895,8 @@ class Character():
 
     def _active_modifiers(self) -> Iterator[tuple[StatModifier, FormulaContext | None, float | None, ActionType]]:
         """Modifier, the context to evaluate it in, or its fixed value (snapshot), and the slot it belongs to."""
-        for modifier in self.passive.stats:
-            yield modifier, self.formula_context(ActionType.PASSIVE), None, ActionType.PASSIVE
-        for slot, (ability, rank) in self.ability_dict.items():
-            if rank > 0:
-                for modifier in ability.stats:
-                    yield modifier, self.formula_context(slot), None, slot
-        for passive, slot in self.equipment_passives:
-            for modifier in passive.stats:
+        for container, slot in self.running_containers:
+            for modifier in container.stats:
                 yield modifier, self.formula_context(slot), None, slot
         for instance in self.active_buffs.values():
             for index, modifier in enumerate(instance.definition.stats):

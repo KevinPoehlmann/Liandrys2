@@ -39,14 +39,17 @@ def load_group(folder: str, model):
 
 @pytest.fixture
 def simulate(monkeypatch, load_champion, load_item):
-    """Posts a combo for Vayne against Darius; the ids of items, runes and summoner spells are their fixture file names."""
-    def _simulate(combo: list[dict], attacker=None, level=6, blue: dict | None = None, **request):
+    """Posts a combo for Vayne against Darius; the ids of items, runes and summoner spells are their fixture file names,
+    `documents` replaces some of them by id."""
+    def _simulate(combo: list[dict], attacker=None, level=6, blue: dict | None = None, documents: dict | None = None,
+                  **request):
         champions = {"vayne": attacker or load_champion("vayne"), "darius": load_champion("darius")}
+        def fetch(load):
+            return AsyncMock(side_effect=lambda id_: (documents or {}).get(id_) or load(id_))
         monkeypatch.setattr(simulation, "get_required_champion", AsyncMock(side_effect=lambda id_: champions[id_]))
-        monkeypatch.setattr(simulation, "get_required_item", AsyncMock(side_effect=load_item))
-        monkeypatch.setattr(simulation, "get_required_rune", AsyncMock(side_effect=load_group("runes", Rune)))
-        monkeypatch.setattr(simulation, "get_required_summonerspell",
-                            AsyncMock(side_effect=load_group("summonerspells", Summonerspell)))
+        monkeypatch.setattr(simulation, "get_required_item", fetch(load_item))
+        monkeypatch.setattr(simulation, "get_required_rune", fetch(load_group("runes", Rune)))
+        monkeypatch.setattr(simulation, "get_required_summonerspell", fetch(load_group("summonerspells", Summonerspell)))
         app = FastAPI()
         errors.add_error_handlers(app)
         app.include_router(simulation.router, prefix="/simulation")
@@ -83,7 +86,8 @@ class TestSimulationRoute:
         body = response.json()
         assert response.status_code == 400
         assert body["code"] == "invalid_combo"
-        assert "Vayne has nothing in slot i1" in body["detail"] and "action #1" in body["detail"]
+        assert body["detail"] == "At action #1 (i1) by blue: Vayne has nothing in slot i1"
+        assert (body["action_index"], body["actor"]) == (1, "blue")
 
     def test_unlearnable_ability_points_are_a_client_error(self, simulate, loggers):
         response = simulate([action("ba")], level=5, blue={"ability_points": {"q": 1, "w": 1, "e": 1, "r": 1}})
@@ -91,7 +95,7 @@ class TestSimulationRoute:
         body = response.json()
         assert response.status_code == 400
         assert body["code"] == "invalid_combo"
-        assert "R rank 1 needs level 6, not 5" in body["detail"] and "by blue" in body["detail"]
+        assert body["detail"] == "By blue: R rank 1 needs level 6, not 5" and body["actor"] == "blue"
 
     def test_broken_data_names_champion_and_rule(self, simulate, loggers, load_champion):
         vayne = load_champion("vayne")
@@ -102,6 +106,8 @@ class TestSimulationRoute:
 
         assert body["code"] == "invalid_data"
         assert f"Vayne passive 'passive', rule {len(vayne.passive.rules)}" in body["detail"]
+        assert body["origin"] == {"kind": "passive", "name": "passive", "buff": None}
+        assert "tick" not in body["detail"] and "SimulationError" not in body["detail"]
 
     def test_a_missing_ability_is_not_entered(self, simulate, loggers, load_champion):
         vayne = load_champion("vayne")
@@ -113,6 +119,15 @@ class TestSimulationRoute:
         assert response.json()["code"] == "not_entered"
         assert "Vayne Q is not entered yet" in response.json()["detail"]
 
+    def test_an_internal_error_hides_its_text_but_logs_it(self, simulate, loggers, monkeypatch):
+        monkeypatch.setattr(simulation.Simulation, "do_combo", Mock(side_effect=KeyError("secret internals")))
+
+        response = simulate([action("ba")])
+
+        body = response.json()
+        assert (response.status_code, body["code"], body["detail"]) == (500, "internal", "Unexpected error")
+        assert "secret internals" in loggers["sim"].error.call_args.args[0]
+
     def test_the_failed_request_is_logged_for_replaying(self, simulate, loggers):
         body = simulate([action("i1")]).json()
 
@@ -123,7 +138,11 @@ class TestSimulationRoute:
 
 
 def origins(response) -> set[str]:
-    return {result["origin"]["name"] for event in response.json()["effect_list"] for result in event["result"]}
+    return origins_of(response.json())
+
+
+def origins_of(body: dict) -> set[str]:
+    return {result["origin"]["name"] for event in body["effect_list"] for result in event["result"] if result["origin"]}
 
 
 def first_effect_tick(response) -> int:
@@ -162,6 +181,36 @@ class TestSimulationSetup:
         assert simulate([action("q")], attacker=vayne).json()["code"] == "not_entered"
         assert simulate([action("q")], attacker=vayne, allow_drafts=True).status_code == 200
 
+    def test_a_working_build_has_no_warnings(self, simulate, loggers):
+        assert simulate([action("ba")], blue={"runes": ["conqueror"]}).json()["warnings"] == []
+
+    def test_an_unvalidated_rune_is_left_out_with_a_warning(self, simulate, loggers):
+        shard = load_group("runes", Rune)("adaptive_force_offense")
+        shard.passive.validated = False
+        build = {"runes": ["adaptive_force_offense"]}
+
+        without = simulate([action("ba")]).json()
+        left_out = simulate([action("ba")], blue=build, documents={"adaptive_force_offense": shard}).json()
+        draft = simulate([action("ba")], blue=build, documents={"adaptive_force_offense": shard}, allow_drafts=True).json()
+
+        assert left_out["damage"] == without["damage"] < draft["damage"]
+        warning = left_out["warnings"][0]
+        assert (warning["actor"], warning["origin"]["kind"], warning["origin"]["name"]) == ("blue", "rune", shard.name)
+        assert warning["message"].endswith("is not validated yet and was left out")
+        assert draft["warnings"][0]["message"].endswith("ran as a draft")
+
+    def test_an_unvalidated_abilitys_own_rules_stay_out_without_a_cast(self, simulate, loggers, load_champion):
+        vayne = load_champion("vayne")
+        vayne.w.validated = False  # Silver Bolts: a rule on W itself, triggered by attacks
+        attacks = [action("ba")] * 3
+
+        left_out = simulate(attacks, attacker=vayne).json()
+        draft = simulate(attacks, attacker=vayne, allow_drafts=True).json()
+
+        assert "W" not in origins_of(left_out) and "W" in origins_of(draft)
+        assert [warning["message"] for warning in left_out["warnings"]] == [
+            "Vayne ability 'W' is not validated yet and was left out"]
+
     def test_more_than_six_items_are_rejected(self, simulate, loggers):
         response = simulate([action("ba")], blue={"items": [None] * 7})
 
@@ -182,5 +231,16 @@ class TestUnexpectedErrors:
         body = response.json()
         assert response.status_code == 500
         assert body["code"] == "internal"
+        assert body["detail"] == "Unexpected error"
         assert body["error_id"] in loggers["alert"].error.call_args.args[0]
         assert isinstance(loggers["alert"].error.call_args.kwargs["exc_info"], RuntimeError)
+
+    def test_the_admin_app_shows_the_internals(self, loggers):
+        app = FastAPI()
+        errors.add_error_handlers(app, show_internals=True)
+
+        @app.get("/broken")
+        async def broken():
+            raise RuntimeError("database fell over")
+
+        assert send(app, "GET", "/broken").json()["detail"] == "RuntimeError: database fell over"

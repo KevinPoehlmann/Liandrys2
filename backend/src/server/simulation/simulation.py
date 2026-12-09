@@ -24,7 +24,7 @@ from src.server.models.enums import (
 )
 from src.server.models.missile import Missile
 from src.server.models.request import V1Response, Action
-from src.server.models.result import EffectResult, Origin, TickEvent
+from src.server.models.result import EffectResult, Origin, SimulationWarning, TickEvent
 from src.server.models.rule import (
     ApplyBuffAction, Condition, DamageAction, DamageProps, HealAction, HealProps, RemoveBuffAction,
     ResetAttackAction, Rule, RuleAction, ShieldAction, ShieldProps, StatusAction, StatusProps, SummonAction,
@@ -192,8 +192,19 @@ class Simulation():
             ticks=max(self.tick, *self.lane_ticks.values()),
             last_action_tick=self.last_action_tick,
             deaths=self.deaths,
-            effect_list=self.effect_list
+            effect_list=self.effect_list,
+            warnings=self._warnings()
         )
+
+
+    def _warnings(self) -> list[SimulationWarning]:
+        warnings = []
+        for actor, character in self.actors.items():
+            effect = "was left out" if character.require_validated else "ran as a draft"
+            warnings += [SimulationWarning(actor=actor, origin=origin,
+                                           message=f"{character.name} {describe(origin)} is not validated yet and {effect}")
+                         for origin in character.unvalidated_parts()]
+        return warnings
 
 
     def do_action(self, action: Action, index: int | None = None) -> None:
