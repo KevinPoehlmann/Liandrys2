@@ -53,6 +53,7 @@ from src.server.simulation.components import (
 from src.server.simulation.events import ActionEffect, ChannelEnd, DashEnd, RuleEvent
 from src.server.simulation.exceptions import ComboError, DataError, NotEnteredError, located
 from src.server.simulation.formula import FormulaContext, evaluate_formula
+from src.server.simulation.setup_hooks import run_setup_hooks
 
 MULTIPLICATIVE_STATS = {Stat.ARMOR_PEN_P, Stat.MAGIC_PEN_P, Stat.TENACITY_P}
 # Damage amplifications from several sources multiply (Hemoplague notes).
@@ -117,9 +118,12 @@ def clamp_attackspeed(attack_speed: float) -> float:
 class Character():
     kind: UnitKind = UnitKind.CHAMPION
     require_validated: bool = True
+    ad_to_ap_slots: frozenset[ActionType] = frozenset()  # slots whose AD ratios read AP (Hijack)
     def __init__(self, champion: Champion, lvl: int, rank: Rank, items: list[Item | None], scenario: dict[str, float] | None = None,
                  summonerspells: list[Summonerspell | None] | None = None, runes: list[Rune] | None = None,
-                 require_validated: bool = True) -> None:
+                 require_validated: bool = True, opponent: Champion | None = None) -> None:
+        setup = run_setup_hooks(champion, opponent)
+        champion = setup.champion
         self.champion: Champion = champion
         self.require_validated = require_validated  # False: the data checks cast drafts, before a human validates them
         self.name: str = champion.name
@@ -130,6 +134,7 @@ class Character():
         extras = dict(zip(EXTRA_SLOTS, champion.extra_abilities))
         ability_dict |= {slot: (ability, self._learned_rank(ability, ability.rank_from)) for slot, ability in extras.items()}
         self.extra_slots: dict[str, ActionType] = {ability.key: slot for slot, ability in extras.items()}
+        self.ad_to_ap_slots = frozenset(self.extra_slots[key] for key in setup.ad_to_ap)
         # Summoner spells run like abilities in the slots S1 and S2, always at rank 1.
         spells = {slot: spell for slot, spell in zip(SUMMONER_SLOTS, summonerspells or []) if spell}
         ability_dict |= {slot: (spell.ability, 1) for slot, spell in spells.items()}
@@ -182,6 +187,7 @@ class Character():
         self.pending_cooldowns: dict[str, ActionType] = {}  # buff -> slot whose cooldown starts when the buff ends
         self.locks: list[tuple[int, set[ActionType]]] = []  # (until, slots that may start anyway)
         self.recasts: dict[ActionType, Recast] = {}  # while a recast is possible
+        self.single_use_ends: dict[str, int | None] = {}  # a single-use buff's own end, while a recast window cuts it short
         self.max_hp: float = self.get_stat(Stat.HP)  # the maximum `current_hp` last followed (follow_max_hp)
         self.current_hp: float = self.max_hp
         self.hp_at_tick_start: tuple[int, float] = (-1, self.current_hp)  # (tick, health before its first effect)
@@ -436,7 +442,7 @@ class Character():
     def formula_context(self, slot: ActionType, target: "Character | None" = None, stacks: int = 0, elapsed: float = 0.0) -> FormulaContext:
         return FormulaContext(source=self, target=target, rank=self.get_rank(slot), max_rank=self.get_max_rank(slot),
                               stacks=stacks, elapsed=elapsed, slot=slot, scenario=self.scenario, values=self,
-                              distance=self.distance)
+                              distance=self.distance, ad_to_ap=slot in self.ad_to_ap_slots)
 
     def buff_elapsed(self, instance: BuffInstance) -> float:
         """`elapsed` in seconds, on the same clock as `elapsed_<buff>` (Annie E's speed decays anew on a recast)."""
@@ -532,7 +538,15 @@ class Character():
         if instance:
             # The waiting cooldown belongs to whoever applied the buff, which may sit on the enemy.
             instance.source.start_pending_cooldown(name, tick)
+            if instance.definition.single_use and instance.source is self:
+                self._restart_cooldowns(instance.definition.replaces, tick)
+        self.single_use_ends.pop(name, None)
         self.follow_max_hp()
+
+    def _restart_cooldowns(self, slots: Iterable[ActionType], tick: int) -> None:
+        # Hijack's cooldown restarts once the stolen ult is cast or the hold runs out (wiki).
+        for slot in slots:
+            self.cooldowns[slot] = tick + self._cooldown_ticks(slot)
 
     def start_pending_cooldown(self, buff: str, tick: int) -> None:
         slot = self.pending_cooldowns.pop(buff, None)
@@ -1350,7 +1364,25 @@ class Character():
         channel = self._start_channel(action, stage, events, cast_end, channel_seconds, cooldown_from_end) if stage.channel else None
         # The cost is paid when the cast time ends, so a broken channel refunds nothing.
         cost = self._cost_event(action) if index == 0 else []
-        return ActionEffect(tick=cast_end, rule_events=cost + on_cast_end, dash=dash, channel=channel)
+        buff_ends = self._end_single_use(slot, index + 1 == len(ability.stages), cast_end)
+        return ActionEffect(tick=cast_end, rule_events=cost + on_cast_end, dash=dash, channel=channel, buff_ends=buff_ends)
+
+    def _end_single_use(self, slot: ActionType, last_stage: bool, cast_end: int) -> list[str]:
+        """Moves the end of the single-use buffs that put this ability on a key: to the end of its last stage's cast time,
+        or to the end of the window for its next stage. Returns the buffs whose end moved, for the queue."""
+        stage_end = cast_end if last_stage else self.recast_window(slot)[1]
+        moved = []
+        for name, instance in self.active_buffs.items():
+            keys = instance.definition.replaces.values()
+            if not instance.definition.single_use or instance.source is not self or \
+                    slot not in {self.extra_slots[key] for key in keys}:
+                continue
+            own_end = self.single_use_ends.setdefault(name, instance.end)
+            end = min(math.inf if own_end is None else own_end, stage_end)
+            instance.end = None if math.isinf(end) else int(end)
+            if instance.end is not None:
+                moved.append(name)
+        return moved
 
     def _start_channel(self, action: Action, stage: Stage, events: list[RuleEvent], start: int, seconds: float,
                        cooldown_from_end: bool) -> ChannelEnd:

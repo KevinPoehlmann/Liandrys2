@@ -370,6 +370,10 @@ class RuleActionType(str, Enum):
     TOGGLE_BUFF = "ToggleBuff"
     CUSTOM = "Custom"
 
+class SetupHook(str, Enum):
+    """Code that changes what a champion has, run once when the Character is built (docs/ability-system.md, "Escape hatch")."""
+    SYLAS_HIJACK = "sylas_hijack"  # the opponent's R as an extra ability
+
 class StatMode(str, Enum):
     FLAT = "flat"
     PERCENT = "percent"

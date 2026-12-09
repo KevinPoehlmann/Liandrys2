@@ -179,6 +179,7 @@ Buff:
     damage_block: str | None = None  # flat reduction per incoming cast instance, one stack each (Bone Plating)
     against_trigger: bool = False  # the damage block works only against the counterpart of the rule that applied it
     attack_damage: AttackDamage | None = None  # replaces the bearer's attack damage (Sylas' Petricite Burst)
+    single_use: bool = False  # the abilities it `replaces` with are used once: it ends with their last stage or when their recast window closes, and the replaced keys restart their own cooldown then, also when it runs out (Hijack)
     stats: list[StatModifier]  # active on the bearer
     rules: list[Rule]          # active while the buff is
 
@@ -289,7 +290,9 @@ def zed_death_mark(ctx: ActionContext, percent: str) -> list[Action]:
 - Phase 4 check: the name exists and `args` match the signature. Every custom function gets its own test.
 - **Rule:** use `Custom` only when a single champion needs a new concept. When a second one needs it, it becomes a real building block. The test group must work without `Custom`.
 
-`Custom` only returns actions, so it can't change what a champion *has*. For that there is a second hatch on the champion level, a setup hook registered the same way (`@custom_setup("sylas_hijack")`) and run once when the Character is built. Example: Sylas gets the opponent's R as an extra ability (`rank_from: R`, AD ratios converted to AP: 0.6% AP per 1% total AD, 0.4% per 1% bonus AD), and Hijack's buff puts it on R via `replaces`. Same rules as `Custom`. Not built yet; it needs an optional field on the champion (ask before adding it).
+`Custom` only returns actions, so it can't change what a champion *has*. For that there is a second hatch, a **setup hook** (`simulation/setup_hooks.py`): `ChampionAbility.setup` names one (`SetupHook` enum, so the editor shows a dropdown), it is registered with `@setup_hook(...)` and runs once when the Character is built. It gets the champion and its opponent and returns a changed copy, so it never touches the simulation's state.
+
+Built: `sylas_hijack` on Sylas' R. It copies the opponent's R into the extra ability `hijacked_ultimate` (`rank_from: R`, cost and cooldown 0), with the opponent's missiles and pet records. Actions on the opponent's other buffs are dropped (Riot drops them too: Noxian Guillotine without Hemorrhage). If the copy has no AP ratio, its AD ratios read AP (`FormulaContext.ad_to_ap`: `ad` and `base_ad` = 0.6 AP, `bonus_ad` = 0.4 AP; in a pet's formulas only `owner_ad`). Hijack's buff puts the copy on R with `replaces` and `single_use` (see Buff). Shape-shifting ults (their buffs `replace`) and Sylas' own R raise `NotSupportedError`; without an opponent (data checks) the copy is empty.
 
 Two data rules so stolen or possessed abilities (Sylas, Viego) keep working:
 - Scalings always stay stat variables in the formula (`0.6 * bonus_ad`), never precomputed numbers, so a conversion can remap them.

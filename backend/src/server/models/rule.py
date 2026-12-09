@@ -320,6 +320,9 @@ class Buff(StrictModel):
     tags: list[str] = []  # e.g. "summoner_debuff", for Cleanse
     blocks: list[ActionType] = []  # slots its bearer can't use while it is active; they wait (no attacks during Purge)
     replaces: dict[ActionType, str] = {}  # slot -> key of an extra ability its bearer uses instead (cougar form)
+    # The replacing abilities are used once (Hijack's stolen ult): the buff ends with their last stage or when their
+    # recast window closes, and every key it replaced restarts its own cooldown then, also when the buff runs out.
+    single_use: bool = False
     range_type: RangeType | None = None  # overrides melee/ranged while active (cougar form is melee)
     attack_missile: MissileName | None = None  # ranged attacks fly this missile while active (Jinx' rockets, Aphelios' guns)
     attack_damage: AttackDamage | None = None  # chosen when the attack starts, like the missile

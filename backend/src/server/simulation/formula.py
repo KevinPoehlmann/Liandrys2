@@ -20,6 +20,9 @@ REMAINING_PREFIX = "remaining_"
 # The variables that read a buff by name: `stacks_<buff>`, `elapsed_<buff>`, `remaining_<buff>`.
 BUFF_PREFIXES = (STACKS_PREFIX, ELAPSED_PREFIX, REMAINING_PREFIX)
 COOLDOWN_MULTIPLIER = "cooldown_multiplier"
+# Hijack: a stolen ult without AP ratios gets 0.6 % AP per 1 % total AD and 0.4 % AP per 1 % bonus AD (wiki).
+# Base AD is a part of total AD, so it counts like total AD (assumed, no ult uses it alone).
+AD_AS_AP = {"ad": 0.6, "base_ad": 0.6, "bonus_ad": 0.4}
 
 
 class FormulaError(DataError):
@@ -143,6 +146,7 @@ class FormulaContext:
     event_values: dict[str, float] = field(default_factory=dict)
     distance: float = 0  # between the two champions, from the Character (Javelin Toss)
     values: ValueSource | None = None
+    ad_to_ap: bool = False  # the caster's AD reads as AP (AD_AS_AP)
     resolving: tuple[tuple[ActionType | None, str], ...] = ()  # named values being evaluated, to catch cycles
 
 
@@ -199,6 +203,8 @@ class FormulaNamespace(Mapping[str, float]):
     def __getitem__(self, name: str) -> float:
         if name in self._fixed:
             return self._fixed[name]
+        if self._context.ad_to_ap and (converted := self._ad_as_ap(name)) is not None:
+            return converted
         if name == "cooldown":
             return self._slot_value(name, self._context.source.get_cooldown)
         if name == COOLDOWN_MULTIPLIER:
@@ -219,6 +225,18 @@ class FormulaNamespace(Mapping[str, float]):
         if name in SLOT_PREFIXES and self._context.values is not None:
             return SlotValues(self._context, SLOT_PREFIXES[name])
         raise KeyError(name)
+
+    def _ad_as_ap(self, name: str) -> float | None:
+        # Only the caster's AD: in a pet's formula that's `owner_ad`, the pet's own `ad` stays.
+        caster = self._context.owner
+        if caster is not None:
+            if not name.startswith(OWNER_PREFIX):
+                return None
+            name = name.removeprefix(OWNER_PREFIX)
+        else:
+            caster = self._context.source
+        ratio = AD_AS_AP.get(name)
+        return None if ratio is None else ratio * STAT_VARIABLES["ap"](caster)
 
     def _slot_value(self, name: str, read: Callable[[ActionType], float]) -> float:
         # `cooldown` is in seconds after haste (Vladimir's Crimson Rush fills with Transfusion's cooldown);

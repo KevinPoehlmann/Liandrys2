@@ -22,7 +22,9 @@ async def v1_simulation(v1_request: V1Request) -> V1Response:
     try:
         for actor, build in ((Actor.BLUE, blue), (Actor.RED, red)):
             check_ability_points(build["champion"], build["lvl"], build["rank"], actor)
-        characters = [Character(**build, require_validated=not v1_request.allow_drafts) for build in (blue, red)]
+        # Setup hooks see the other champion (Hijack copies its R).
+        characters = [Character(**build, require_validated=not v1_request.allow_drafts, opponent=other["champion"])
+                      for build, other in ((blue, red), (red, blue))]
         return Simulation(*characters, distance=v1_request.distance).do_combo(v1_request.combo)
     except Exception as error:
         return simulation_failed(v1_request, error)

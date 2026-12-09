@@ -53,7 +53,6 @@ Passing the build into the simulation and the error display moved before the Pha
 
 Timing steps first (they touch the same code), then the vocabulary, then the loader formats.
 
-- [ ] Sylas' Hijack: setup hook `custom_setup` (docs/ability-system.md, "Escape hatch") puts the opponent's R into an extra slot (`rank_from: R`), plus an AD-to-AP switch in the `FormulaContext`. Check the stolen ult's cooldown on the wiki first. Oddballs (form-changing ults, Heimerdinger, Karma, Udyr, Kassadin, Kog'Maw) may stay missing. After ability points, since the stolen R takes its rank from them
 - [ ] What the user sees when something can't run (one step, both decide the error responses):
   - Unentered runes, items and summoner spells fail silently: their passives run whether validated or not, so a rune without rules (Bone Plating) just does nothing, while a champion ability without `stages` raises `NotEnteredError`. Make them honest too, e.g. a `NotEnteredError` or a visible warning for an unvalidated or empty passive when `allow_drafts` is off
   - Decide how much of an error the user sees per `code`. Today `detail` carries the full message, internals included (fine in dev mode)

@@ -7,7 +7,7 @@ from src.server.models.image import Image
 from src.server.models.pet import Pet
 from src.server.models.rule import Buff, Formula, IconKey, Input, Rule, SpellName, Stage, StatModifier, StrictModel
 
-from src.server.models.enums import ActionType, ActiveType, CooldownStage, CostResource, RecastFrom
+from src.server.models.enums import ActionType, ActiveType, CooldownStage, CostResource, RecastFrom, SetupHook
 
 
 
@@ -67,8 +67,10 @@ class ChampionAbility(Ability):
     rank_levels: list[int] = []
     # Levels at which a script grants the next rank without an ability point (Yuumi's W at 1, Aphelios' R at 6/11/16).
     free_rank_levels: list[int] = []
+    # Code run when the Character is built, for what data can't say (Hijack: the opponent's R as an extra ability).
+    setup: SetupHook | None = None
 
-    HAND_MADE: ClassVar[frozenset[str]] = Ability.HAND_MADE | {"unranked", "free_rank_levels"}
+    HAND_MADE: ClassVar[frozenset[str]] = Ability.HAND_MADE | {"unranked", "free_rank_levels", "setup"}
     LOADER_OWNED: ClassVar[frozenset[str]] = Ability.LOADER_OWNED | {"maxrank", "image", "rank_levels"}
 
 

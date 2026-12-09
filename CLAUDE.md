@@ -28,6 +28,7 @@ backend/            FastAPI, one codebase, two apps
     simulation/     simulation.py (tick queue) + character.py (stats, formulas, applying effects) + pet.py (summoned units)
                     + events.py (queue events) + components.py (QueueComponent, Processed…Properties)
                     + data_checks.py (the admin PUT's dry run and warnings)
+                    + setup_hooks.py (code that changes what a champion has before the fight: Hijack)
   src/tests/        pytest; static CDragon/wiki JSON and wikitext fixtures in tests/static
   src/conftest.py   shared fixtures
 frontend/app/       user UI (Vue 3 + Vite + Tailwind + chart.js) :5173 -> proxies to :5000

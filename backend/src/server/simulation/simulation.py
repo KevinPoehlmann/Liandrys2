@@ -416,6 +416,9 @@ class Simulation():
         if action_effect.channel:
             self._queue_stage_end(action_effect.channel, cast)
             self.channels[action.actor] = action_effect.channel
+        for name in action_effect.buff_ends:
+            buff_end = character.active_buffs[name].end
+            self.queue.setdefault(buff_end, []).append(BuffEnd(bearer=action.actor, buff=name, end=buff_end))
         if action.actor in self.windups:
             self.windups[action.actor].restart = None  # the lane moved on during a cancelable windup
         if is_attack:
