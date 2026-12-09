@@ -27,27 +27,19 @@ def q_hit_tick(sim: Simulation) -> int:
 
 class TestGeometry():
 
-    def test_distance_is_edge_to_edge_and_the_missile_hits_with_its_edge(self):
-        # Centers at 550 + 65 + 65 = 680 (wiki: edge range 550 = centered range 680); the edge of a 100 wide
-        # missile touches the target's hitbox 65 + 50 units before its center.
-        assert hit_distance(550, 65, 100) == 680 - 65 - 50
-
-
-    def test_a_targeted_missile_has_no_width(self):
-        assert hit_distance(550, 65) == 615
-
-
-    def test_a_missile_wider_than_the_gap_hits_at_once(self):
-        assert hit_distance(0, 55, 200) == 0
+    def test_distance_is_edge_to_edge_and_the_missile_center_touches_the_hitbox(self):
+        # Centers at 550 + 65 + 80 = 695 (wiki: edge range 550 = centered 680 between two radius 65 champions); the
+        # missile's center touches the target's hitbox 80 units before its center, whatever the missile's width.
+        assert hit_distance(550, 65) == 695 - 80
 
 
     def test_the_return_hits_the_far_side_of_the_hitbox(self):
-        # Turning at 900: the far side is at 680 + 65 (target radius) + 50 (half width).
-        assert return_distance(550, 65, 65, 900, 100) == 900 - 795
+        # Ahri Q against Cho'Gath (radius 80) at attack range: measured back at ~750 units, far side at 695 + 80.
+        assert return_distance(550, 65, 80, 900) == 900 - 775
 
 
     def test_a_target_reaching_past_the_turn_is_hit_as_the_missile_turns(self):
-        assert return_distance(850, 65, 65, 900, 100) == 0
+        assert return_distance(850, 65, 65, 900) == 0
 
 
 class TestFlight():
@@ -56,7 +48,7 @@ class TestFlight():
         caster = veigar(load_champion)
         caster.champion.gameplay_radius = 1000
 
-        flight = hit_distance(DEFAULT_DISTANCE, 1000, 70) / 2200
+        flight = hit_distance(DEFAULT_DISTANCE, 1000) / 2200
         assert q_hit_tick(Simulation(caster, darius)) == CAST_TICKS + to_ticks(flight)
 
 
@@ -72,7 +64,7 @@ class TestFlight():
         caster.champion.missiles |= {"Out": fixed_speed(1000, 100), "Back": fixed_speed(500, 100)}
         rule = q_rule(caster)
         rule.missile, rule.returning = "Out", ReturnFlight(missile="Back", turn_at="900")
-        far_side = 100 + VEIGAR_RADIUS + 2 * DARIUS_RADIUS + 50
+        far_side = 100 + VEIGAR_RADIUS + 2 * DARIUS_RADIUS
 
         tick = q_hit_tick(Simulation(caster, darius, distance=100))
 

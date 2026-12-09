@@ -19,7 +19,7 @@ DARIUS_MAX_HP = 652 + 114 * GROWTH_LVL_6
 
 CAST_TICKS = to_ticks(0.25)
 VEIGAR_RADIUS = 55  # his gameplay radius; ranges and missiles count from it
-Q_TRAVEL_TICKS = to_ticks(hit_distance(DEFAULT_DISTANCE, VEIGAR_RADIUS, 70) / 2200)  # 2
+Q_TRAVEL_TICKS = to_ticks(hit_distance(DEFAULT_DISTANCE, VEIGAR_RADIUS) / 2200)  # 3
 W_DELAY_TICKS = to_ticks(1.221 - 0.25)  # 30, counted from the cast's end
 E_DELAY_TICKS = to_ticks(0.5)
 # s = 500 t + 4000 t² / 2 = 100  ->  t = (-500 + sqrt(500² + 2 * 4000 * 100)) / 4000 = 0.1312 s
