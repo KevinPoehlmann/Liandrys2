@@ -293,6 +293,8 @@ class Buff(StrictModel):
     tick_on_end: bool = False
     # Slots that may start during the windup of an attack made while this buff is active; the hit still lands.
     windup_cancel: list[ActionType] = []
+    # CC can't cancel the windup of an attack made while this buff is active, only polymorph can (Kalista, Jhin's 4th shot).
+    uncancellable_windup: bool = False
     slowed_while: list[SlowedWhile] = []
     tags: list[str] = []  # e.g. "summoner_debuff", for Cleanse
     blocks: list[ActionType] = []  # slots its bearer can't use while it is active; they wait (no attacks during Purge)
@@ -342,6 +344,16 @@ class Dash(StrictModel):
     exceptions: list[ActionType] = []  # slots usable during the dash (Vayne: R during Tumble)
 
 
+class Channel(StrictModel):
+    """Starts when the cast time ends, like the stage's rules; its `on_channel_end` rules land at its end. A CC that
+    stops casting breaks it (stun, silence, airborne, ...), but not during the cast time: `on_channel_interrupt` rules
+    run, the cast's pending rules are cancelled. Their formulas read the seconds it lasted as `channeled`."""
+    duration: Formula  # seconds
+    # A break releases the channel early instead: the `on_channel_end` rules land at once (Tides of Blood's charge).
+    release: bool = False
+    exceptions: list[ActionType] = []  # slots usable during the channel
+
+
 class Stage(StrictModel):
     recast_window: Formula = "0"  # seconds after the previous stage's cast to cast this one, else the ability starts over
     recast_delay: Formula = "0"  # earliest seconds after the previous stage's cast (Riven Q: 0.3125)
@@ -352,7 +364,14 @@ class Stage(StrictModel):
     conditions: list[Condition] = []
     outcomes: list[str] = []
     dash: Dash | None = None
+    channel: Channel | None = None
     rules: list[Rule] = []
+
+    @validator("channel")
+    def dash_or_channel(cls, channel: Channel | None, values: dict) -> Channel | None:
+        if channel is not None and values.get("dash") is not None:
+            raise ValueError("A stage can't both dash and channel yet")
+        return channel
 
     @validator("conditions", each_item=True)
     def no_bearer_before_the_cast(cls, condition: Condition) -> Condition:
@@ -372,4 +391,11 @@ class Stage(StrictModel):
     def arrival_needs_a_dash(cls, rules: list[Rule], values: dict) -> list[Rule]:
         if values.get("dash") is None and any(rule.trigger == Trigger.ON_DASH_END for rule in rules):
             raise ValueError("A rule with trigger 'on_dash_end' needs a stage with a dash")
+        return rules
+
+    @validator("rules")
+    def interrupt_needs_a_channel(cls, rules: list[Rule], values: dict) -> list[Rule]:
+        for trigger in (Trigger.ON_CHANNEL_END, Trigger.ON_CHANNEL_INTERRUPT):
+            if values.get("channel") is None and any(rule.trigger == trigger for rule in rules):
+                raise ValueError(f"A rule with trigger '{trigger.value}' needs a stage with a channel")
         return rules

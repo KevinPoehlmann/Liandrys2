@@ -49,7 +49,7 @@ from src.server.simulation.components import (
     ProcessedStatusProperties,
     QueueComponent
 )
-from src.server.simulation.events import ActionEffect, DashEnd, RuleEvent
+from src.server.simulation.events import ActionEffect, ChannelEnd, DashEnd, RuleEvent
 from src.server.simulation.exceptions import ComboError, DataError, NotEnteredError, located
 from src.server.simulation.formula import FormulaContext, evaluate_formula
 
@@ -67,6 +67,8 @@ RUNE_SLOTS = tuple(ActionType(f"rune{n}") for n in range(1, 10))
 EXTRA_SLOTS = tuple(ActionType(f"x{n}") for n in range(1, 10))
 CHAMPION_SLOTS = {ActionType.PASSIVE, ActionType.Q, ActionType.W, ActionType.E, ActionType.R, *EXTRA_SLOTS}
 ADAPTIVE_AD_RATIO = 0.6  # one adaptive force is 0.6 bonus AD or 1 AP
+# Stage rules with these triggers don't land when the cast time ends, but when the stage's dash or channel ends or breaks.
+STAGE_END_TRIGGERS = {Trigger.ON_DASH_END, Trigger.ON_CHANNEL_END, Trigger.ON_CHANNEL_INTERRUPT}
 ITEM_SLOTS = (ActionType.I1, ActionType.I2, ActionType.I3, ActionType.I4, ActionType.I5, ActionType.I6)
 
 
@@ -142,6 +144,7 @@ class Character():
         self.items: list[Item] = [item for item in items if item]
         self.shields: list[ShieldInstance] = []
         self.status_effects: dict[StatusType, list[tuple[int, float]]] = defaultdict(list)
+        self.status_applied_ticks: dict[StatusType, int] = {}  # the tick each status last landed
 
         self.evaluating_stat: set = set()
         self.ignoring_conversions: bool = False
@@ -747,6 +750,14 @@ class Character():
         # Locks add up instead of replacing each other: a windup cancel during a dash doesn't cut the dash short.
         self.locks = [lock for lock in self.locks if lock[0] > self.current_tick] + [(until, exceptions)]
 
+    def cut_lock(self, until: int, tick: int) -> None:
+        """An interrupted windup, channel or dash: its lock (the one ending at `until`) ends now."""
+        self.locks = [(tick if end == until else end, exceptions) for end, exceptions in self.locks]
+
+    def status_applied(self, statuses: Iterable[StatusType], tick: int) -> bool:
+        """Whether one of the statuses landed in this tick (an interrupt reacts only to a CC that lands meanwhile)."""
+        return any(self.status_applied_ticks.get(status) == tick for status in statuses)
+
 
     def get_base_stat(self, stat: Stat) -> float:
         if stat == Stat.ATTACKSPEED_P:
@@ -1136,6 +1147,7 @@ class Character():
                     duration = self._apply_tenacity(duration)
                 expiration = tick + duration
                 self.status_effects[component.props.type_].append((expiration, component.props.strength))
+                self.status_applied_ticks[component.props.type_] = tick
             except Exception as error:
                 raise located(error, action_type=component.source, actor=component.actor, origin=component.origin)
 
@@ -1196,7 +1208,7 @@ class Character():
         if self._usable_during_cc(action_type):
             return tick
         tick = self._wait_out((StatusType.STUN, StatusType.SUSPENSION, StatusType.SLEEP, StatusType.AIRBORNE), tick)
-        # Dashes can't start while rooted or grounded (wiki, Dash); a dash already under way goes on.
+        # Dashes can't start while rooted or grounded (wiki, Dash); one already under way goes on (only airborne stops it).
         if self._next_stage_dashes(action_type, tick):
             tick = self._wait_out((StatusType.ROOT, StatusType.GROUND), tick)
         # Taunt and berserk force attacks on the source, which in a 1v1 is the target anyway.
@@ -1308,29 +1320,63 @@ class Character():
         else:
             self.recasts.pop(slot, None)
         params = self._cast_params(ability, action)
+        channel_seconds = evaluate_formula(stage.channel.duration, replace(context, event_values=params)) if stage.channel else 0
+        cooldown_from_end = False
         if index == 0 or ability.cooldown_from != CooldownStage.FIRST:
-            self._start_cooldown(ability, slot, tick, cast_ticks, params)
+            cooldown_from_end = self._start_cooldown(ability, slot, tick, cast_ticks, params, to_ticks(channel_seconds))
         outcome = self._outcome(action, stage)
         events = [RuleEvent(rule=rule, slot=slot, owner=action.actor, target=action.target, values=params)
                   for rule in stage.rules if rule.outcome in (None, outcome)]
-        on_cast_end = [event for event in events if event.rule.trigger != Trigger.ON_DASH_END]
+        on_cast_end = [event for event in events if event.rule.trigger not in STAGE_END_TRIGGERS]
         on_arrival = [event for event in events if event.rule.trigger == Trigger.ON_DASH_END]
         cast_end = tick + cast_ticks
         dash = self._start_dash(action, stage, cast_end, on_arrival, target) if stage.dash else None
+        channel = self._start_channel(action, stage, events, cast_end, channel_seconds, cooldown_from_end) if stage.channel else None
+        # The cost is paid when the cast time ends, so a broken channel refunds nothing.
         cost = self._cost_event(action) if index == 0 else []
-        return ActionEffect(tick=cast_end, rule_events=cost + on_cast_end, dash=dash)
+        return ActionEffect(tick=cast_end, rule_events=cost + on_cast_end, dash=dash, channel=channel)
 
-    def _start_cooldown(self, ability: Ability, slot: ActionType, tick: int, cast_ticks: int, params: dict[str, float]) -> None:
+    def _start_channel(self, action: Action, stage: Stage, events: list[RuleEvent], start: int, seconds: float,
+                       cooldown_from_end: bool) -> ChannelEnd:
+        end = start + to_ticks(seconds)
+        self.lock(end, set(stage.channel.exceptions))
+        return ChannelEnd(owner=action.actor, target=action.target, slot=action.action_type, start=start, end=end,
+                          duration=seconds, release=stage.channel.release,
+                          rule_events=[event for event in events if event.rule.trigger == Trigger.ON_CHANNEL_END],
+                          interrupt_events=[event for event in events if event.rule.trigger == Trigger.ON_CHANNEL_INTERRUPT],
+                          cooldown_from_end=cooldown_from_end)
+
+    def _start_cooldown(self, ability: Ability, slot: ActionType, tick: int, cast_ticks: int, params: dict[str, float],
+                        channel_ticks: int = 0) -> bool:
+        """Starts the cooldown; True if it counts from the end of the stage's channel."""
         # Only the first cast pays; a recast with a cost of its own pays it with a PayCost rule.
         cooldown_ticks = self._cooldown_ticks(slot)
-        start = tick if ability.cooldown_starts_on_cast else tick + cast_ticks
+        start = tick if ability.cooldown_starts_on_cast else tick + cast_ticks + channel_ticks
+        from_channel_end = channel_ticks > 0 and not ability.cooldown_starts_on_cast
         recast = self.recast_window(slot)
         if ability.cooldown_from == CooldownStage.LAST and recast is not None:
             # A pending recast ignores the cooldown, so counting from the window's end is right if it runs out.
+            from_channel_end = from_channel_end and start >= recast[1]
             start = max(start, recast[1])
         self.cooldowns[slot] = start + cooldown_ticks
         if ability.cooldown_starts_after:
             self._defer_cooldown(ability.cooldown_starts_after, slot, cooldown_ticks, tick + cast_ticks, params)
+            from_channel_end = False
+        return from_channel_end
+
+    def end_channel_early(self, channel: ChannelEnd, tick: int) -> None:
+        """A CC broke the channel: the lock ends now, and a cooldown counted from its end starts now."""
+        self.cut_lock(channel.end, tick)
+        if channel.cooldown_from_end:
+            self.cooldowns[channel.slot] -= channel.end - tick
+
+    def cancel_windup(self, launch: int, tick: int) -> None:
+        # The attack never happened: the attack timer starts over with the next attack.
+        self.cut_lock(launch, tick)
+        self.reset_attack(tick)
+
+    def windup_uncancellable(self) -> bool:
+        return any(instance.definition.uncancellable_windup for instance in self.active_buffs.values())
 
     def _start_dash(self, action: Action, stage: Stage, start: int, on_arrival: list[RuleEvent],
                     target: "Character | None") -> DashEnd:
@@ -1341,7 +1387,8 @@ class Character():
             raise DataError(f"The dash of {action.action_type.value} needs a speed above 0, got {speed:g}")
         end = start + to_ticks(evaluate_formula(stage.dash.distance, context) / speed)
         self.lock(end, set(stage.dash.exceptions))
-        return DashEnd(owner=action.actor, target=action.target, slot=action.action_type, end=end, rule_events=on_arrival)
+        return DashEnd(owner=action.actor, target=action.target, slot=action.action_type, start=start, end=end,
+                       rule_events=on_arrival)
 
     def _stage_index(self, slot: ActionType, tick: int) -> int:
         recast = self.recast_window(slot)

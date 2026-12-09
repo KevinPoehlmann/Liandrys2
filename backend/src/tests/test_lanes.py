@@ -14,8 +14,8 @@ def red(action_type: ActionType, delay: float = 0) -> Action:
     return Action(actor=Actor.RED, target=Actor.BLUE, action_type=action_type, delay=delay)
 
 
-def champion(load_champion, name: str) -> Character:
-    return Character(load_champion(name), 6, Rank(q=1, w=1, e=1, r=1), [])
+def champion(load_champion, name: str, **scenario) -> Character:
+    return Character(load_champion(name), 6, Rank(q=1, w=1, e=1, r=1), [], scenario=scenario)
 
 
 def windup_ticks(character: Character) -> int:
@@ -38,7 +38,8 @@ def test_the_enemy_acts_during_a_cast(load_champion):
 
 def test_a_delay_counts_from_the_champions_own_previous_action(load_champion):
     darius = champion(load_champion, "darius")
-    sim = Simulation(champion(load_champion, "annie"), darius)
+    # Without Pyromania's stun, which would cancel the attack's windup.
+    sim = Simulation(champion(load_champion, "annie", pyromania_start=0), darius)
 
     sim.do_combo([blue(ActionType.Q), blue(ActionType.W), red(ActionType.BA, delay=0.1)])
 

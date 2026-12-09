@@ -326,6 +326,8 @@ class Trigger(str, Enum):
     ON_DAMAGE_TAKEN = "on_damage_taken"
     ON_DEBUFF_DEALT = "on_debuff_dealt"  # a status (CC, Grievous Wounds) or a DoT applied to an enemy (Electrocute)
     ON_DASH_END = "on_dash_end"  # the owner arrives; in a stage only that stage's dash (Pounce damage)
+    ON_CHANNEL_END = "on_channel_end"  # the owner's channel ends or is released; in a stage only that stage's channel
+    ON_CHANNEL_INTERRUPT = "on_channel_interrupt"  # a CC broke the owner's channel; in a stage only that stage's channel
     ON_SPELL_SHIELD_BLOCK = "on_spell_shield_block"  # the bearer's spell shield blocked an ability (Sivir E heals)
 
 class Target(str, Enum):

@@ -56,12 +56,29 @@ class BuffEnd:
 
 @dataclass
 class DashEnd:
-    """The owner arrives: the stage's `on_dash_end` rules run. Poppy W would remove it from the queue."""
+    """The owner arrives: the stage's `on_dash_end` rules run. Airborne takes it out of the queue (Poppy W would too)."""
     owner: Actor
     target: Actor
     slot: ActionType
+    start: int
     end: int
     rule_events: list[RuleEvent] = field(default_factory=list)
+    cast: int | None = None
+
+
+@dataclass
+class ChannelEnd:
+    """The channel is over: the stage's rules land. A CC that breaks it takes it out of the queue, or runs it at once."""
+    owner: Actor
+    target: Actor
+    slot: ActionType
+    start: int
+    end: int
+    duration: float  # seconds, what `channeled` reads when it isn't broken
+    release: bool
+    rule_events: list[RuleEvent] = field(default_factory=list)
+    interrupt_events: list[RuleEvent] = field(default_factory=list)
+    cooldown_from_end: bool = False  # the cooldown counts from the channel's end, so a break moves it forward
     cast: int | None = None
 
 
@@ -72,3 +89,4 @@ class ActionEffect:
     rule_events: list[RuleEvent] = field(default_factory=list)
     windup_cancel: set = field(default_factory=set)
     dash: DashEnd | None = None
+    channel: ChannelEnd | None = None

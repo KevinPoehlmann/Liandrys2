@@ -260,7 +260,7 @@ def _by_level(context: FormulaContext) -> Callable[..., float]:
 
 FUNCTION_NAMES = {"min", "max", "floor", "inf", "by_rank", "by_level"}
 # What simulation.py puts into a triggered rule's event values.
-EVENT_VALUES = {"damage", "health_damage", "dealer_champion", "physical", "magic", "true", "cc", "dot", "each"}
+EVENT_VALUES = {"damage", "health_damage", "dealer_champion", "physical", "magic", "true", "cc", "dot", "each", "channeled"}
 RESERVED_NAMES = {"level", "rank", "stacks", "elapsed", "distance", "cooldown", COOLDOWN_MULTIPLIER, *RANK_VARIABLES,
                   *STAT_VARIABLES, *SLOT_PREFIXES, *FUNCTION_NAMES, *EVENT_VALUES}
 RESERVED_PREFIXES = (TARGET_PREFIX, OWNER_PREFIX, *BUFF_PREFIXES, "tag_", "status_")

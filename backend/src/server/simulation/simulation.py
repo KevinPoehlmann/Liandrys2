@@ -1,6 +1,7 @@
 from collections import defaultdict
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from typing import Callable
 import math
 
 
@@ -17,6 +18,7 @@ from src.server.models.enums import (
     StatusType,
     Target,
     Trigger,
+    TICK_SECONDS,
     TICKRATE,
     to_ticks
 )
@@ -39,18 +41,32 @@ from src.server.simulation.components import (
     ProcessedStatusProperties,
     QueueComponent
 )
-from src.server.simulation.events import AttackLaunch, BuffEnd, BuffTick, DashEnd, PetAttackDue, PetExpire, RuleEvent
+from src.server.simulation.events import (
+    AttackLaunch, BuffEnd, BuffTick, ChannelEnd, DashEnd, PetAttackDue, PetExpire, RuleEvent
+)
 from src.server.simulation.exceptions import ComboError, DataError, NotSupportedError, describe, located
 from src.server.simulation.formula import FormulaContext, evaluate_formula, is_equal
 from src.server.simulation.pet import PetCharacter
 
-QueueEntry = RuleEvent | AttackLaunch | BuffEnd | BuffTick | DashEnd | PetAttackDue | PetExpire
+QueueEntry = RuleEvent | AttackLaunch | BuffEnd | BuffTick | ChannelEnd | DashEnd | PetAttackDue | PetExpire
 
 # A blinded attack misses: no damage, so no on-hit or on-get-hit either (on-attack effects still fire at the launch).
 MISSED_ATTACK = Rule(actions=[])
 
 # Statuses that are crowd control; Grievous Wounds and untargetability aren't.
 CROWD_CONTROL = set(StatusType) - {StatusType.GRIEVOUS_WOUNDS, StatusType.UNTARGETABLE, StatusType.INVULNERABLE, StatusType.REPLACE}
+# What a CC landing meanwhile interrupts (wiki, Crowd_control and Channel; measured 16.23: Alistar Q against Karthus'
+# attack and R). A cast time goes through every CC (Lux Q and R against Alistar Q and Soraka E), and so does what
+# follows it: Tristana W stunned during its cast still jumps.
+# Taunt and berserk force an attack on the source, which in a 1v1 is the target anyway.
+WINDUP_BREAKERS = {StatusType.AIRBORNE, StatusType.STUN, StatusType.SUSPENSION, StatusType.SUPPRESSION, StatusType.STASIS,
+                   StatusType.SLEEP, StatusType.POLYMORPH, StatusType.DISARM, StatusType.CHARM, StatusType.FLEE}
+UNCANCELLABLE_WINDUP_BREAKERS = {StatusType.POLYMORPH}
+CHANNEL_BREAKERS = {StatusType.AIRBORNE, StatusType.STUN, StatusType.SUSPENSION, StatusType.SUPPRESSION, StatusType.STASIS,
+                    StatusType.SLEEP, StatusType.SILENCE, StatusType.POLYMORPH, StatusType.TAUNT, StatusType.BERSERK,
+                    StatusType.CHARM, StatusType.FLEE}
+# Root and polymorph stop only a few dashes (Akshan E, Camille W, ...), not modelled.
+DASH_BREAKERS = {StatusType.AIRBORNE}
 # A spell shield blocks every instance of one cast that lands this soon after the first (the wiki's estimate).
 SPELL_SHIELD_WINDOW = 0.1
 
@@ -96,6 +112,16 @@ MAX_WAIT_SECONDS = 600
 MAX_RULE_EVENTS_PER_TICK = 1000
 
 
+@dataclass
+class Windup:
+    """A champion's attack between its start and its launch; a CC landing meanwhile cancels it."""
+    cast: int
+    start: int
+    launch: int
+    uncancellable: bool
+    restart: tuple[int | None, Action] | None  # the combo action that starts over after the CC; None once the lane moved on
+
+
 @dataclass(eq=False)
 class Turn:
     """A champion's next action while it waits for its start (one lane per champion)."""
@@ -127,6 +153,12 @@ class Simulation():
         self.cast_gates: dict[tuple, float] = {}
         self.attack_factors: dict[int, float] = {}  # cast instance of an Attack action -> its on_hit_factor
         self.spell_blocks: dict[tuple[Actor, ActionType, int], int] = {}  # (bearer, slot, cast instance) -> tick its block window ends
+        # What a CC can still interrupt, per champion, and the lanes an interrupt changed since the last turn.
+        self.windups: dict[Actor, Windup] = {}
+        self.channels: dict[Actor, ChannelEnd] = {}
+        self.dashes: dict[Actor, DashEnd] = {}
+        self.restarts: dict[Actor, tuple[int | None, Action]] = {}
+        self.lane_changes: set[Actor] = set()
         self.rule_events_in_tick: tuple[int, int] = (0, 0)  # (tick, rule events run in it so far)
         self.actors: dict[Actor, Character] = {
             Actor.BLUE: blue,
@@ -163,18 +195,43 @@ class Simulation():
                 self._check_actor(action.actor)
         pending = list(actions)
         turns: dict[Actor, Turn] = {}
-        while pending:
+        # An attack whose windup a CC can still cancel starts over, even as the last action.
+        while pending or self.restarts or any(windup.restart for windup in self.windups.values()):
+            self._follow_interrupts(pending, turns)
+            if not pending:
+                self._process_tick(self._advance_to_queue())
+                continue
             for index, action in pending:
                 if action.actor not in turns:
                     turns[action.actor] = self._new_turn(index, action)
             turn = self._next_turn([turns[actor] for actor in dict.fromkeys(action.actor for _, action in pending)])
+            if turn is None:
+                continue
             with self._locating(turn.index, turn.resolved):
                 self._check_target(turn.resolved)
-                self._cast(turn.resolved)
+                self._cast(turn.resolved, requested=(turn.index, turn.action))
             pending.remove(next(entry for entry in pending if entry[1] is turn.action))
             del turns[turn.action.actor]
             for waiting in turns.values():
                 waiting.candidate = waiting.earliest  # the cast changed the state: its stage conditions get a new chance
+
+
+    def _follow_interrupts(self, pending: list[tuple[int | None, Action]], turns: dict[Actor, Turn]) -> None:
+        """A cancelled attack starts over after the CC (no delay), and a broken channel lets the next action come sooner:
+        the champion's turn is planned anew."""
+        for actor in self.lane_changes:
+            turns.pop(actor, None)
+        self.lane_changes.clear()
+        for actor, (index, action) in self.restarts.items():
+            position = next((i for i, (_, other) in enumerate(pending) if other.actor == actor), len(pending))
+            pending.insert(position, (index, action.copy(update={"delay": 0})))
+        self.restarts.clear()
+
+
+    def _advance_to_queue(self) -> int:
+        q_tick = min(self.queue)
+        self.tick = max(self.tick, q_tick)
+        return q_tick
 
 
     @contextmanager
@@ -205,10 +262,13 @@ class Simulation():
             raise ComboError(f"Target '{action.target}' is not in the fight")
 
 
-    def _next_turn(self, turns: list[Turn]) -> Turn:
-        """Runs the queue up to the first tick one of the turns can start, and returns that turn with the clock set there."""
+    def _next_turn(self, turns: list[Turn]) -> Turn | None:
+        """Runs the queue up to the first tick one of the turns can start, and returns that turn with the clock set there.
+        None if an interrupt changed a lane meanwhile, so the turns have to be planned anew."""
         while True:
             self._process_queue()
+            if self.lane_changes:
+                return None
             for turn in turns:
                 with self._locating(turn.index, turn.action):
                     self._find_start(turn)
@@ -216,9 +276,7 @@ class Simulation():
             # Events before a start can still change it, e.g. the hit that consumes Tumble starts Q's cooldown.
             # An endless buff queues events forever (rank 5 Purge), so every wait stops at the horizon.
             if self.queue and min(self.queue) <= min(bounds):
-                q_tick = min(self.queue)
-                self.tick = max(self.tick, q_tick)
-                self._process_tick(q_tick)
+                self._process_tick(self._advance_to_queue())
                 continue
             turn = turns[bounds.index(min(bounds))]
             with self._locating(turn.index, turn.resolved):
@@ -320,7 +378,8 @@ class Simulation():
             self.effect_list.append(TickEvent(tick=regen_tick, result=[result for t, result in regenerated if t == regen_tick]))
 
 
-    def _cast(self, action: Action) -> None:
+    def _cast(self, action: Action, requested: tuple[int | None, Action] | None = None) -> None:
+        """`requested`: the combo's index and action, which an interrupted attack starts over with."""
         self._set_clock(self.tick)
         start = self.tick
         self.last_action_tick = start
@@ -339,16 +398,29 @@ class Simulation():
             rule_event.cast = cast
             queue(rule_event, end)
         if action_effect.dash:
-            action_effect.dash.cast = cast
-            for rule_event in action_effect.dash.rule_events:
-                rule_event.cast = cast
-            self.queue.setdefault(action_effect.dash.end, []).append(action_effect.dash)
+            self._queue_stage_end(action_effect.dash, cast)
+            self.dashes[action.actor] = action_effect.dash
+        if action_effect.channel:
+            self._queue_stage_end(action_effect.channel, cast)
+            self.channels[action.actor] = action_effect.channel
+        if action.actor in self.windups:
+            self.windups[action.actor].restart = None  # the lane moved on during a cancelable windup
         if is_attack:
             self._fire(Trigger.ON_ATTACK, action.actor, action.target, action.action_type, end, cast=cast)
+            self.windups[action.actor] = Windup(cast, start, end, character.windup_uncancellable(), requested)
         # The clock stays at the start: only the caster waits for its cast time or windup, the enemy acts meanwhile.
         # Slots that cancel the windup may start right away, and the next delay counts from the start then.
         character.lock(end, action_effect.windup_cancel)
-        self.lane_ticks[action.actor] = start if action_effect.windup_cancel else end
+        lane_end = action_effect.channel.end if action_effect.channel else end
+        self.lane_ticks[action.actor] = start if action_effect.windup_cancel else lane_end
+
+
+    def _queue_stage_end(self, stage_end: DashEnd | ChannelEnd, cast: int) -> None:
+        stage_end.cast = cast
+        interrupt_events = stage_end.interrupt_events if isinstance(stage_end, ChannelEnd) else []
+        for rule_event in stage_end.rule_events + interrupt_events:
+            rule_event.cast = cast
+        self.queue.setdefault(stage_end.end, []).append(stage_end)
 
 
     def _new_cast(self) -> int:
@@ -470,6 +542,8 @@ class Simulation():
     def _launch(self, launch: AttackLaunch, q_tick: int) -> list[RuleEvent]:
         # Like on-attack, blind counts at the launch: one landing during the windup makes the attack miss.
         hit = launch.hit
+        if hit.owner in self.windups and self.windups[hit.owner].cast == hit.cast:
+            del self.windups[hit.owner]
         if self.actors[hit.owner].is_blinded(q_tick):
             hit = replace(hit, rule=MISSED_ATTACK)
         try:
@@ -1029,6 +1103,8 @@ class Simulation():
         interval_events = self._now_or_queued(
             [event for entry in entries if isinstance(entry, BuffTick) for event in self._interval_events(entry)], q_tick)
         arrival_events = [event for entry in entries if isinstance(entry, DashEnd) for event in self._arrival_events(entry, q_tick)]
+        arrival_events += [event for entry in entries if isinstance(entry, ChannelEnd)
+                           for event in self._channel_end_events(entry, q_tick)]
         hits = [event for entry in entries if isinstance(entry, AttackLaunch) for event in self._launch(entry, q_tick)]
         rule_events = [entry for entry in entries if isinstance(entry, RuleEvent)] + interval_events + arrival_events + hits
         self._count_rule_events(rule_events, q_tick)
@@ -1062,8 +1138,93 @@ class Simulation():
 
     def _arrival_events(self, dash: DashEnd, q_tick: int) -> list[RuleEvent]:
         """The stage's arrival rules without delay run in this tick; delayed ones and other rules reacting to the dash are queued."""
+        if self.dashes.get(dash.owner) is dash:
+            del self.dashes[dash.owner]
         self._fire(Trigger.ON_DASH_END, dash.owner, dash.target, dash.slot, q_tick, cast=dash.cast)
         return self._now_or_queued(dash.rule_events, q_tick)
+
+
+    def _channel_end_events(self, channel: ChannelEnd, q_tick: int) -> list[RuleEvent]:
+        """The stage's `on_channel_end` rules without delay run in this tick, the others are queued; other rules reacting to
+        the end are queued. At a release `channeled` is shorter."""
+        if self.channels.get(channel.owner) is channel:
+            del self.channels[channel.owner]
+        channeled = {"channeled": min(channel.duration, (channel.end - channel.start) * TICK_SECONDS)}
+        self._fire(Trigger.ON_CHANNEL_END, channel.owner, channel.target, channel.slot, q_tick, values=channeled,
+                   cast=channel.cast)
+        return self._now_or_queued([replace(event, values=event.values | channeled) for event in channel.rule_events], q_tick)
+
+
+    def _check_interrupts(self, tick: int) -> None:
+        """A CC that landed in this tick cancels a windup, breaks a channel or stops a dash (the breakers above)."""
+        for actor in (Actor.BLUE, Actor.RED):
+            character = self.actors[actor]
+            windup = self.windups.get(actor)
+            if windup and windup.start <= tick < windup.launch and character.status_applied(
+                    UNCANCELLABLE_WINDUP_BREAKERS if windup.uncancellable else WINDUP_BREAKERS, tick):
+                self._cancel_windup(actor, windup, tick)
+            channel = self.channels.get(actor)
+            if channel and channel.start <= tick < channel.end and character.status_applied(CHANNEL_BREAKERS, tick):
+                self._break_channel(channel, tick)
+            dash = self.dashes.get(actor)
+            if dash and dash.start <= tick < dash.end and character.status_applied(DASH_BREAKERS, tick):
+                self._stop_dash(dash, tick)
+
+
+    def _cancel_windup(self, actor: Actor, windup: Windup, tick: int) -> None:
+        # The attack never launches: no hit and no on-attack rules; what reacted to its start stays.
+        del self.windups[actor]
+        self._drop_from_queue(lambda entry: isinstance(entry, AttackLaunch) and entry.hit.cast == windup.cast
+                              or isinstance(entry, RuleEvent) and entry.cast == windup.cast
+                              and entry.rule.trigger == Trigger.ON_ATTACK)
+        self.actors[actor].cancel_windup(windup.launch, tick)
+        if windup.restart:
+            self.restarts[actor] = windup.restart
+            self.lane_ticks[actor] = tick
+            self.lane_changes.add(actor)
+
+
+    def _break_channel(self, channel: ChannelEnd, tick: int) -> None:
+        # A break cancels everything the cast still has queued; a release lands the stage's rules now instead.
+        del self.channels[channel.owner]
+        if channel.release:
+            self._drop_from_queue(lambda entry: entry is channel)
+        else:
+            self._drop_from_queue(lambda entry: self._cast_of(entry) == channel.cast)
+        self.actors[channel.owner].end_channel_early(channel, tick)
+        if self.lane_ticks[channel.owner] == channel.end:
+            self.lane_ticks[channel.owner] = tick
+            self.lane_changes.add(channel.owner)
+        channeled = {"channeled": (tick - channel.start) * TICK_SECONDS}
+        for event in channel.interrupt_events:
+            self._queue_rule(replace(event, values=event.values | channeled), tick)
+        self._fire(Trigger.ON_CHANNEL_INTERRUPT, channel.owner, channel.target, channel.slot, tick, values=channeled,
+                   cast=channel.cast)
+        if channel.release:
+            self.queue.setdefault(tick, []).append(replace(channel, end=tick))
+
+
+    def _stop_dash(self, dash: DashEnd, tick: int) -> None:
+        # The owner lands where it is: no arrival rules.
+        del self.dashes[dash.owner]
+        self._drop_from_queue(lambda entry: entry is dash)
+        self.actors[dash.owner].cut_lock(dash.end, tick)
+
+
+    def _drop_from_queue(self, dropped: Callable[[QueueEntry], bool]) -> None:
+        for q_tick in list(self.queue):
+            kept = [entry for entry in self.queue[q_tick] if not dropped(entry)]
+            if kept:
+                self.queue[q_tick] = kept
+            else:
+                del self.queue[q_tick]
+
+
+    @staticmethod
+    def _cast_of(entry: QueueEntry) -> int | None:
+        if isinstance(entry, AttackLaunch):
+            return entry.hit.cast
+        return getattr(entry, "cast", None)
 
 
     def _located_in_rule(self, error: Exception, event: RuleEvent, q_tick: int) -> Exception:
@@ -1098,6 +1259,7 @@ class Simulation():
             result=effect_results
         ))
         self._record_deaths(q_tick)
+        self._check_interrupts(q_tick)
         self._fire_damage_triggers(effect_results, q_tick)
 
 

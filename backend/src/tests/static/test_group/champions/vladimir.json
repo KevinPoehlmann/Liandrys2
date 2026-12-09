@@ -571,23 +571,6 @@
             "conditions": [],
             "actions": [
               {
-                "type_": "Lock",
-                "props": {
-                  "duration": "max(tides_charge, 0.033)",
-                  "exceptions": [
-                    "w",
-                    "s1",
-                    "s2",
-                    "i1",
-                    "i2",
-                    "i3",
-                    "i4",
-                    "i5",
-                    "i6"
-                  ]
-                }
-              },
-              {
                 "type_": "ApplyBuff",
                 "props": {
                   "buff": "tides_of_blood",
@@ -609,7 +592,7 @@
             "cooldown": "0"
           },
           {
-            "trigger": null,
+            "trigger": "on_channel_end",
             "filter": null,
             "outcome": null,
             "conditions": [],
@@ -618,7 +601,7 @@
                 "type_": "Damage",
                 "props": {
                   "target": "target",
-                  "amount": "MinDamageTooltip + (MaxDamageTooltip - MinDamageTooltip) * min(tides_charge, 1)",
+                  "amount": "MinDamageTooltip + (MaxDamageTooltip - MinDamageTooltip) * min(channeled, 1)",
                   "dmg_type": [
                     "Ability damage",
                     "Area damage"
@@ -628,18 +611,18 @@
                 }
               }
             ],
-            "delay": "max(tides_charge, 0.033)",
+            "delay": "0",
             "speed": "4000",
             "cooldown": "0"
           },
           {
-            "trigger": null,
+            "trigger": "on_channel_end",
             "filter": null,
             "outcome": null,
             "conditions": [
               {
                 "actor": "self",
-                "key": "tides_charge >= 1",
+                "key": "channeled >= 1",
                 "comparison": "Equal",
                 "value": "1"
               }
@@ -655,11 +638,53 @@
                 }
               }
             ],
-            "delay": "max(tides_charge, 0.033)",
+            "delay": "0",
             "speed": "4000",
             "cooldown": "0"
+          },
+          {
+            "trigger": "on_channel_interrupt",
+            "filter": null,
+            "outcome": null,
+            "conditions": [],
+            "actions": [
+              {
+                "type_": "RemoveBuff",
+                "props": {
+                  "buff": "tides_of_blood",
+                  "target": "self",
+                  "stacks": null
+                }
+              },
+              {
+                "type_": "RemoveBuff",
+                "props": {
+                  "buff": "tides_of_blood_cost",
+                  "target": "self",
+                  "stacks": null
+                }
+              }
+            ],
+            "delay": "0",
+            "speed": "0",
+            "cooldown": "0"
           }
-        ]
+        ],
+        "channel": {
+          "duration": "max(tides_charge, 0.033)",
+          "release": true,
+          "exceptions": [
+            "w",
+            "s1",
+            "s2",
+            "i1",
+            "i2",
+            "i3",
+            "i4",
+            "i5",
+            "i6"
+          ]
+        }
       }
     ],
     "rules": [],
