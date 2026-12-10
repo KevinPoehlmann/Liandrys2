@@ -59,21 +59,17 @@ All steps done (decisions "UI design"). The mockups stay in `docs/mockups/` as t
 
 ### 5c: User UI (Vue, TypeScript)
 
-Node 26 done (decisions "Node 26").
+Node 26 and the user API for the new UI done (decisions "Node 26", "User API for the new UI").
 
 **Order** (decisions "UI design"): the backend changes the new UI needs come first, bundled, then the new UI's skeleton, so no UI work lands in the old layout. The pilot review starts once the skeleton and the scenario inputs work.
 
-- [ ] User API for the new UI (one step, all change the user API; format changes of the response: ask first):
-  - Scenario inputs: `Input.min`/`max` are formulas (Jinx E: `GrenadeArmTime`), so the API has to send them evaluated for the chosen champion, level and ranks
-  - Per-action timing in the response (start, end, cooldown ready) and CC intervals, for the timeline
-  - The champion's main stats (AD, AP, armor, MR, attack speed, ability haste, crit chance, movement speed) at the fight's start; later at any time (crosshair)
-  - From the backlog: duplicate `parse_from_request`, enum endpoints duplicating `/enum`
 - [ ] Lane and lane quest (owner: mid and bot quests change items): check the mechanics on the wiki first, then a format change (ask first) and a scenario input. Early, since it may change data the Phase 6 drafts learn
 - [ ] Skeleton of the new UI as in mockup B (decisions "UI design"): compact matchup, combo timeline (lanes with blocks as long as the action, delay by dragging/typing/"start at" with the preview line, CC/cooldown/buff layers, mouse wheel zooms), one chart on the same time axis with one crosshair. The UI state holds a **list of variants** from the start (see "Variants"). Charge time: slider and dragging the block's edge were both built in the mockup, keep whichever feels better. Request handling and old findings go in here, since the fetch layer is rebuilt anyway:
   - Show the response's `warnings` (unvalidated parts left out, or run as drafts) and mark the failing combo action from the error's `action_index`/`actor` (decisions "What the user sees when something can't run")
   - Ignore outdated simulation responses (race when clicking fast)
   - Re-check the 2026-10 review of the user app: the patch dropdown didn't refetch champions/items, the watch missed `ability_points`, the blue/red config is duplicated
   - Remove the unused `axios` (from the backlog's housekeeping)
+  - The stats at the crosshair's moment (the API gives them only at the fight's start, `/simulation/setup`): needs a stat timeline in the response, a format change (ask first)
 - [ ] Scenario inputs in the UI: stack configuration (e.g. Veigar Q kills) and checkboxes like "wall behind the target" (Vayne E `terrain`)
 - [ ] **Review the re-drafted pilot objects (owner)** with the UI in hand (test each one in a combo) and set `validated` where they're right; can start once the skeleton and the scenario inputs work, alongside the rest of 5c; some carry a gap in their `assumptions` (`Not entered: …`). Must be done before Phase 6 measures accuracy against this set. Waiting: Exhaust, Bone Plating, Liandry's Torment (lost its `validated` with the Suffering re-draft), Press the Attack, Zhonya's Hourglass, Banshee's Veil (decisions "Damage modifiers"); Aphelios' Infernum, Dark Harvest (decisions "Triggers"); Sylas' passive with Petricite Burst's `attack_damage` (decisions "Attacks"); Lux E, Ahri R, Aphelios' Gravitum Q and W, Sylas E (decisions "Casts, stages and locks"); Ignite, Liandry's Torment (decisions "Buffs, stats and formulas"); Lux W, Riven W (decisions "Effects before the end of the cast time"); Ahri Q, Lux E (decisions "Distance and hitboxes")
 - [ ] Setup panel: champion picker (search like items and runes, not a plain dropdown), skill points (pips, ▲▼ on hover), item search per slot with a stat filter, tooltips for items, runes, summoner spells and abilities, the stats panel. Mark which side the open setup belongs to (owner: with red open, Annie top left above Aatrox's abilities confuses): try a tint in the side's color or the champion's splash art as background

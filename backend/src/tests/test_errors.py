@@ -40,9 +40,9 @@ def load_group(folder: str, model):
 @pytest.fixture
 def simulate(monkeypatch, load_champion, load_item):
     """Posts a combo for Vayne against Darius; the ids of items, runes and summoner spells are their fixture file names,
-    `documents` replaces some of them by id."""
+    `documents` replaces some of them by id. `url` "/simulation/setup" asks for the setup panel's values instead."""
     def _simulate(combo: list[dict], attacker=None, level=6, blue: dict | None = None, documents: dict | None = None,
-                  **request):
+                  url="/simulation/v1", **request):
         champions = {"vayne": attacker or load_champion("vayne"), "darius": load_champion("darius")}
         def fetch(load):
             return AsyncMock(side_effect=lambda id_: (documents or {}).get(id_) or load(id_))
@@ -57,7 +57,7 @@ def simulate(monkeypatch, load_champion, load_item):
         body = {"blue": {"champion_id": "vayne", "level": level, "ability_points": rank} | (blue or {}),
                 "red": {"champion_id": "darius", "level": 6, "ability_points": rank},
                 "combo": combo} | request
-        return send(app, "POST", "/simulation/v1", json=body)
+        return send(app, "POST", url, json=body)
     return _simulate
 
 
@@ -167,6 +167,26 @@ class TestSimulationSetup:
         with_shards = simulate([action("ba")], blue={"runes": ["adaptive_force_offense", "adaptive_force_flex"]}).json()["damage"]
 
         assert with_shards > without
+
+    def test_the_scenario_reaches_the_simulation(self, simulate, loggers):
+        def stuns(terrain: int) -> int:
+            statuses = simulate([action("e")], blue={"scenario": {"terrain": terrain}}).json()["statuses"]
+            return sum(status["type_"] == "Stun" for status in statuses)
+
+        assert (stuns(0), stuns(1)) == (0, 1)  # Condemn stuns only against a wall
+
+    def test_the_setup_gives_stats_and_inputs(self, simulate, loggers):
+        response = simulate([], url="/simulation/setup")
+
+        assert response.status_code == 200
+        assert [entry["name"] for entry in response.json()["blue"]["inputs"]] == ["terrain"]
+        assert response.json()["red"]["stats"]["ad"] > 0
+
+    def test_the_setup_answers_where_the_simulation_refuses_a_value(self, simulate, loggers):
+        out_of_bounds = {"scenario": {"terrain": 5}}
+
+        assert simulate([], blue=out_of_bounds).status_code == 400
+        assert simulate([], blue=out_of_bounds, url="/simulation/setup").json()["blue"]["inputs"][0]["max"] == 1
 
     def test_a_longer_distance_delays_the_projectile(self, simulate, loggers):
         near = first_effect_tick(simulate([action("ba")], distance=100))

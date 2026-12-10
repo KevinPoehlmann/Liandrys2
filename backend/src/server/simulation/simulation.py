@@ -23,8 +23,9 @@ from src.server.models.enums import (
     to_ticks
 )
 from src.server.models.missile import Missile
-from src.server.models.request import V1Response, Action
-from src.server.models.result import EffectResult, Origin, SimulationWarning, TickEvent
+from src.server.models.request import Action, SetupResponse, SideSetup, V1Response
+from src.server.models.result import (ActionTiming, BuffInterval, EffectResult, Origin, SimulationWarning, StatusInterval,
+                                      TickEvent)
 from src.server.models.rule import (
     ApplyBuffAction, Condition, DamageAction, DamageProps, HealAction, HealProps, RemoveBuffAction,
     ResetAttackAction, Rule, RuleAction, ShieldAction, ShieldProps, StatusAction, StatusProps, SummonAction,
@@ -173,6 +174,11 @@ class Simulation():
         self.restarts: dict[Actor, tuple[int | None, Action]] = {}
         self.lane_changes: set[Actor] = set()
         self.rule_events_in_tick: tuple[int, int] = (0, 0)  # (tick, rule events run in it so far)
+        # For the timeline: the actions by cast instance, each slot's last action, and the buffs seen so far.
+        self.action_timings: dict[int, ActionTiming] = {}
+        self.last_actions: dict[tuple[Actor, ActionType], ActionTiming] = {}
+        self.buff_intervals: list[BuffInterval] = []
+        self.open_buffs: dict[tuple[Actor, str], tuple[BuffInstance, BuffInterval]] = {}
         self.actors: dict[Actor, Character] = {
             Actor.BLUE: blue,
             Actor.RED: red
@@ -186,6 +192,8 @@ class Simulation():
         self._start()
         self._run_actions(list(enumerate(combo)))
         self._process_remaining_queue()
+        for (actor, slot), timing in self.last_actions.items():
+            timing.cooldown_ready = self._cooldown_ready(actor, slot)
         return V1Response(
             tick_rate=TICKRATE,
             damage=round(self.actors[Actor.RED].damage_taken),
@@ -193,8 +201,54 @@ class Simulation():
             last_action_tick=self.last_action_tick,
             deaths=self.deaths,
             effect_list=self.effect_list,
-            warnings=self._warnings()
+            warnings=self._warnings(),
+            actions=list(self.action_timings.values()),
+            statuses=self._status_intervals(),
+            buffs=self.buff_intervals,
         )
+
+
+    def setup_info(self) -> SetupResponse:
+        """What the setup panel shows before a combo: the stats once the start rules ran, and the inputs' bounds."""
+        self._start()
+        self._process_queue()
+        sides = {actor: SideSetup(stats=self.actors[actor].main_stats(), inputs=self.actors[actor].scenario_inputs())
+                 for actor in (Actor.BLUE, Actor.RED)}
+        return SetupResponse(blue=sides[Actor.BLUE], red=sides[Actor.RED])
+
+
+    def _cooldown_ready(self, actor: Actor, slot: ActionType) -> int | None:
+        ready = self.actors[actor].cooldown_end(slot)
+        return None if math.isinf(ready) else int(ready)
+
+
+    def _status_intervals(self) -> list[StatusInterval]:
+        return [StatusInterval(bearer=actor, type_=record.type_, start=record.start, end=record.end, strength=record.strength,
+                               source=record.source, origin=record.origin)
+                for actor, character in self.actors.items() for record in character.status_log]
+
+
+    def _record_buffs(self, tick: int) -> None:
+        """Compares the active buffs with the last look, so every way a buff starts, stacks or ends shows the same way."""
+        seen = set()
+        for actor, character in self.actors.items():
+            for name, instance in character.active_buffs.items():
+                key = (actor, name)
+                seen.add(key)
+                known = self.open_buffs.get(key)
+                if known and known[0] is instance:
+                    if known[1].stacks[-1][1] != instance.stacks:
+                        known[1].stacks.append((tick, instance.stacks))
+                    continue
+                if known:
+                    known[1].end = tick
+                interval = BuffInterval(bearer=actor, name=name, source=self._actor_of(instance.source),
+                                        origin=instance.source.origin(instance.slot, name), start=tick, end=None,
+                                        stacks=[(tick, instance.stacks)])
+                self.buff_intervals.append(interval)
+                self.open_buffs[key] = (instance, interval)
+        for key in set(self.open_buffs) - seen:
+            self.open_buffs.pop(key)[1].end = tick
 
 
     def _warnings(self) -> list[SimulationWarning]:
@@ -233,7 +287,7 @@ class Simulation():
                 continue
             with self._locating(turn.index, turn.resolved):
                 self._check_target(turn.resolved)
-                self._cast(turn.resolved, requested=(turn.index, turn.action))
+                self._cast(turn.resolved, requested=(turn.index, turn.action), earliest=turn.earliest)
             pending.remove(next(entry for entry in pending if entry[1] is turn.action))
             del turns[turn.action.actor]
             for waiting in turns.values():
@@ -402,7 +456,7 @@ class Simulation():
             self.effect_list.append(TickEvent(tick=regen_tick, result=[result for t, result in regenerated if t == regen_tick]))
 
 
-    def _cast(self, action: Action, requested: tuple[int | None, Action] | None = None) -> None:
+    def _cast(self, action: Action, requested: tuple[int | None, Action] | None = None, earliest: int | None = None) -> None:
         """`requested`: the combo's index and action, which an interrupted attack starts over with."""
         self._set_clock(self.tick)
         start = self.tick
@@ -410,6 +464,9 @@ class Simulation():
         character = self.actors[action.actor]
         is_attack = action.action_type == ActionType.BA
         cast = self._new_cast()
+        slot_key = (action.actor, action.action_type)
+        if slot_key in self.last_actions:
+            self.last_actions[slot_key].cooldown_ready = self._cooldown_ready(*slot_key)
         if is_attack:
             self._fire(Trigger.ON_ATTACK_START, action.actor, action.target, action.action_type, start, cast=cast)
         elif character.counts_as_cast(action.action_type, start):
@@ -440,6 +497,12 @@ class Simulation():
         character.lock(end, action_effect.windup_cancel)
         lane_end = action_effect.channel.end if action_effect.channel else end
         self.lane_ticks[action.actor] = start if action_effect.windup_cancel else lane_end
+        timing = ActionTiming(index=requested[0] if requested else None, actor=action.actor, action_type=action.action_type,
+                              cast=cast, earliest=start if earliest is None else earliest, start=start, end=end,
+                              channel_end=action_effect.channel.end if action_effect.channel else None,
+                              dash_end=action_effect.dash.end if action_effect.dash else None)
+        self.action_timings[cast] = self.last_actions[slot_key] = timing
+        self._record_buffs(start)
 
 
     def _queue_stage_end(self, stage_end: DashEnd | ChannelEnd, cast: int) -> None:
@@ -1135,6 +1198,7 @@ class Simulation():
                 endings += [entry for entry in entries if isinstance(entry, (BuffEnd, PetExpire))]
                 self._run_entries(entries, q_tick)
             self._run_endings(endings, q_tick)
+        self._record_buffs(q_tick)
 
 
     def _run_entries(self, entries: list[QueueEntry], q_tick: int) -> None:
@@ -1217,6 +1281,7 @@ class Simulation():
                               or isinstance(entry, RuleEvent) and entry.cast == windup.cast
                               and entry.rule.trigger == Trigger.ON_ATTACK)
         self.actors[actor].cancel_windup(windup.launch, tick)
+        self._interrupted(windup.cast, end=tick)
         if windup.restart:
             self.restarts[actor] = windup.restart
             self.lane_ticks[actor] = tick
@@ -1231,6 +1296,7 @@ class Simulation():
         else:
             self._drop_from_queue(lambda entry: self._cast_of(entry) == channel.cast)
         self.actors[channel.owner].end_channel_early(channel, tick)
+        self._interrupted(channel.cast, channel_end=tick)
         if self.lane_ticks[channel.owner] == channel.end:
             self.lane_ticks[channel.owner] = tick
             self.lane_changes.add(channel.owner)
@@ -1248,6 +1314,16 @@ class Simulation():
         del self.dashes[dash.owner]
         self._drop_from_queue(lambda entry: entry is dash)
         self.actors[dash.owner].cut_lock(dash.end, tick)
+        self._interrupted(dash.cast, dash_end=tick)
+
+
+    def _interrupted(self, cast: int | None, **cut: int) -> None:
+        # Pet attacks and casts outside the combo have no timing.
+        timing = self.action_timings.get(cast)
+        if timing:
+            for field_name, tick in cut.items():
+                setattr(timing, field_name, tick)
+            timing.interrupted = True
 
 
     def _drop_from_queue(self, dropped: Callable[[QueueEntry], bool]) -> None:

@@ -102,7 +102,8 @@ const DISPLAY_ORDER = [
 ]
 
 onMounted(async () => {
-  itemClasses.value = await getJson('/item/itemclass/', 'load the item classes')
+  const enums = await getJson('/enum/', 'load the enums')
+  itemClasses.value = enums.ItemClass.map(c => c.value)
 
   const groups = {}
   for (const cls of itemClasses.value) {

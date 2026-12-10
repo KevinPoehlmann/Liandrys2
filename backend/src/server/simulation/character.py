@@ -1,5 +1,5 @@
 from collections import defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Iterable, Iterator, NamedTuple
 import math
 
@@ -36,7 +36,7 @@ from src.server.models.passive import Passive
 from src.server.models.rune import Rune
 from src.server.models.pet import Pet
 from src.server.models.request import Rank, Action
-from src.server.models.result import EffectResult, Origin
+from src.server.models.result import EffectResult, MainStats, Origin, ScenarioInput
 from src.server.models.rule import (
     AttackDamage, Buff as BuffDefinition, DamageAction, DamageProps, Input, is_choice, PayCostAction, PayCostProps, Rule, Stage, StatModifier
 )
@@ -81,6 +81,17 @@ class Recast(NamedTuple):
     first_cast: int
 
 
+@dataclass
+class StatusRecord:
+    """A status that landed on this unit, for the timeline; a cleanse cuts its end."""
+    type_: StatusType
+    start: int
+    end: int | None
+    strength: float
+    source: Actor
+    origin: Origin | None
+
+
 class ShieldInstance(NamedTuple):
     expires: int
     value: float
@@ -118,11 +129,14 @@ def clamp_attackspeed(attack_speed: float) -> float:
 class Character():
     kind: UnitKind = UnitKind.CHAMPION
     require_validated: bool = True
+    # False (the setup panel): unknown inputs and values of the wrong shape are left out, the bounds go unchecked.
+    strict_scenario: bool = True
     ad_to_ap_slots: frozenset[ActionType] = frozenset()  # slots whose AD ratios read AP (Hijack)
     def __init__(self, champion: Champion, lvl: int, rank: Rank, items: list[Item | None], scenario: dict[str, float] | None = None,
                  summonerspells: list[Summonerspell | None] | None = None, runes: list[Rune] | None = None,
-                 require_validated: bool = True, opponent: Champion | None = None) -> None:
+                 require_validated: bool = True, opponent: Champion | None = None, strict_scenario: bool = True) -> None:
         setup = run_setup_hooks(champion, opponent)
+        self.strict_scenario = strict_scenario
         champion = setup.champion
         self.champion: Champion = champion
         self.require_validated = require_validated  # False: the data checks cast drafts, before a human validates them
@@ -151,6 +165,7 @@ class Character():
         self.shields: list[ShieldInstance] = []
         self.status_effects: dict[StatusType, list[tuple[int, float]]] = defaultdict(list)
         self.status_applied_ticks: dict[StatusType, int] = {}  # the tick each status last landed
+        self.status_log: list[StatusRecord] = []
 
         self.evaluating_stat: set = set()
         self.ignoring_conversions: bool = False
@@ -321,6 +336,9 @@ class Character():
 
     def _scenario(self, given: dict[str, float]) -> dict[str, float]:
         inputs = {declared.name: declared for declared, _ in self._declared_inputs()}
+        if not self.strict_scenario:
+            given = {name: value for name, value in given.items()
+                     if name in inputs and inputs[name].many == isinstance(value, list)}
         unknown = set(given) - set(inputs)
         if unknown:
             raise ComboError(f"Unknown scenario inputs for {self.name}: {sorted(unknown)}")
@@ -331,6 +349,8 @@ class Character():
 
     def _check_scenario(self, given: dict[str, float]) -> None:
         # After the setup, because a bound is a formula that may read stats and named values.
+        if not self.strict_scenario:
+            return
         for declared, slot in self._declared_inputs():
             if declared.name in given:
                 self._check_input(declared, given[declared.name], slot)
@@ -365,6 +385,17 @@ class Character():
         for name, value in action.params.items():
             self._check_input(declared[name], value, action.action_type)
         return dict(action.params)
+
+    def scenario_inputs(self) -> list[ScenarioInput]:
+        return [ScenarioInput(name=declared.name, origin=self.origin(slot), description=declared.description,
+                              default=declared.default, min=self._shown_bound(declared.min, slot),
+                              max=self._shown_bound(declared.max, slot), per_cast=declared.per_cast, many=declared.many,
+                              choices=declared.choices)
+                for declared, slot in self._declared_inputs()]
+
+    def _shown_bound(self, bound: str | None, slot: ActionType) -> float | None:
+        value = self._input_bound(bound, slot, math.inf)
+        return None if math.isinf(value) else value
 
     def _declared_inputs(self) -> list[tuple[Input, ActionType]]:
         return [(declared, slot) for container, slot in self._containers() for declared in container.inputs]
@@ -690,6 +721,9 @@ class Character():
     def cleanse(self, statuses: list[StatusType], buff_tags: list[str], tick: int) -> None:
         for status in statuses:
             self.status_effects.pop(status, None)
+        for record in self.status_log:
+            if record.type_ in statuses and (record.end is None or record.end > tick):
+                record.end = tick
         for name, instance in list(self.active_buffs.items()):
             if set(instance.definition.tags) & set(buff_tags):
                 self.remove_buff(name, tick)
@@ -717,8 +751,25 @@ class Character():
         return self.current_resource, self._max_resource(), self._regen_per_tick(Stat.MANA_REG, Stat.MANA_REG_P)
 
     def _regen_per_tick(self, stat: Stat, base_percent: Stat) -> float:
-        per_second = self.get_base_stat(stat) * (1 + self._get_bonus_stat(base_percent)) + self._get_bonus_stat(stat)
-        return per_second * REGEN_SECONDS
+        return self._regen_per_second(stat, base_percent) * REGEN_SECONDS
+
+    def _regen_per_second(self, stat: Stat, base_percent: Stat) -> float:
+        return self.get_base_stat(stat) * (1 + self._get_bonus_stat(base_percent)) + self._get_bonus_stat(stat)
+
+    def main_stats(self) -> MainStats:
+        lethality, armor_pen = self.get_penetration(DamageSubType.PHYSIC)
+        magic_pen, magic_pen_percent = self.get_penetration(DamageSubType.MAGIC)
+        has_resource = self.resource != CostResource.NONE
+        return MainStats(
+            hp=self.get_stat(Stat.HP), hp_regen=self._regen_per_second(Stat.HP_REG, Stat.HP_REG_P),
+            resource=self.resource, resource_max=self._max_resource(),
+            resource_regen=self._regen_per_second(Stat.MANA_REG, Stat.MANA_REG_P) if has_resource else 0,
+            ad=self.get_stat(Stat.AD), ap=self.get_stat(Stat.AP), armor=self.get_stat(Stat.ARMOR), mr=self.get_stat(Stat.MR),
+            attack_speed=self.get_stat(Stat.ATTACKSPEED_P), ability_haste=self.get_stat(Stat.ABILITY_HASTE),
+            crit_chance=self.get_stat(Stat.CRIT_P), move_speed=self.get_stat(Stat.MOVESPEED),
+            heal_and_shield_power=self.get_stat(Stat.HEAL_N_SHIELD_P), lethality=lethality, armor_pen_percent=armor_pen,
+            magic_pen=magic_pen, magic_pen_percent=magic_pen_percent,
+        )
 
     @staticmethod
     def _enough(resource: CostResource, amount: float, value: float) -> bool:
@@ -1185,6 +1236,8 @@ class Character():
                 expiration = tick + duration
                 self.status_effects[component.props.type_].append((expiration, component.props.strength))
                 self.status_applied_ticks[component.props.type_] = tick
+                self.status_log.append(StatusRecord(component.props.type_, tick, None if math.isinf(expiration) else expiration,
+                                                    component.props.strength, component.actor, component.origin))
             except Exception as error:
                 raise located(error, action_type=component.source, actor=component.actor, origin=component.origin)
 
@@ -1211,10 +1264,10 @@ class Character():
             ready = self._action_delay(action_type, max(tick, earliest))
             if ready <= window_end:
                 return ready
-        ready = self._action_delay(action_type, max(tick, self._cooldown_end(action_type)))
+        ready = self._action_delay(action_type, max(tick, self.cooldown_end(action_type)))
         return self.resource_ready(action_type, ready)
 
-    def _cooldown_end(self, slot: ActionType) -> int:
+    def cooldown_end(self, slot: ActionType) -> int:
         if slot != ActionType.BA or self.attack_start is None:
             return self.cooldowns[slot]
         # Attack speed lost during the attack timer stretches it to a full attack time at the new speed; attack speed

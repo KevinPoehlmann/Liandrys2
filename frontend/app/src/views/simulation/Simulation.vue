@@ -174,10 +174,10 @@ const formatDateLabel = (timestamp) => {
 
 
 onMounted(async () => {
-  const [latest, all, mapEnums] = await Promise.all([
+  const [latest, all, enums] = await Promise.all([
     getJson('/patch/', 'load the latest patch'),
     getJson('/patch/all', 'load the patch list'),
-    getJson('/item/map/', 'load the maps')
+    getJson('/enum/', 'load the enums')
   ])
   const options = all.map(patch => ({
     label: patch.preview ? `${patch.patch} (PBE preview)`
@@ -185,7 +185,7 @@ onMounted(async () => {
     patch: patch.patch
   }))
   patchOptions.value = options
-  mapOptions.value = mapEnums.map(m => m.value)
+  mapOptions.value = enums.Map.map(m => m.value)
   //selectedMapOption.value = mapOptions.value[0]
   selectedMapOption.value = "SR"
 

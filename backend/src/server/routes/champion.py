@@ -16,7 +16,6 @@ from src.server.loader.champion_builder import (SLOTS, add_missing_values, apply
                                                 loaded_spells, spell_choices, spell_sources)
 from src.server.loader.wiki_text import with_texts
 from src.server.models.champion import ShortChampion, Champion
-from src.server.models.enums import RangeType, ResourceType
 from src.server.models.ownership import editor_schema
 from src.server.models.raw_source import RawSource, SpellChoice
 from src.server.models.saved import Saved, SlotHistory
@@ -34,22 +33,6 @@ async def get_champions(patch: str) -> list[ShortChampion]:
     response = await fetch_short_champions_by_patch(patch)
     if not response:
         raise HTTPException(status_code=404, detail=f"No champions found for patch. {patch} !")
-    return response
-
-
-@router.get("/rangetype/")
-async def get_rangeType() -> list[str]:
-    response = [e.value for e in RangeType]
-    if not response:
-        raise HTTPException(status_code=400, detail=f"Something went horribly wrong!")
-    return response
-
-
-@router.get("/resourcetype/")
-async def get_resourceType() -> list[str]:
-    response = [e.value for e in ResourceType]
-    if not response:
-        raise HTTPException(status_code=400, detail=f"Something went horribly wrong!")
     return response
 
 

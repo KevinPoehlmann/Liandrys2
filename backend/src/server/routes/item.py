@@ -12,7 +12,7 @@ from src.server.database import (
 from src.server.loader.item_builder import item_sources
 from src.server.loader.wiki_text import with_texts
 from src.server.models.item import ShortItem, Item
-from src.server.models.enums import ItemClass, Map
+from src.server.models.enums import Map
 from src.server.models.ownership import editor_schema
 from src.server.models.raw_source import RawSource
 from src.server.models.saved import Saved, SlotHistory
@@ -31,22 +31,6 @@ async def get_items(patch: str, map: Map | None = None) -> list[ShortItem]:
     if not items:
         raise HTTPException(status_code=404, detail=f"No items found for patch: {patch} !")
     return items
-
-
-@router.get("/itemclass/")
-async def get_item_class() -> list[str]:
-    response = [e.value for e in ItemClass]
-    if not response:
-        raise HTTPException(status_code=400, detail=f"Something went horribly wrong!")
-    return response
-
-
-@router.get("/map/")
-async def get_map() -> list[dict[str, str]]:
-    response = [{"name": e.name, "value": e.value} for e in Map]
-    if not response:
-        raise HTTPException(status_code=400, detail=f"Something went horribly wrong!")
-    return response
 
 
 @router.get("/{item_id}")

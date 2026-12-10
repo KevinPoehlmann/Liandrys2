@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field, conint
 from src.server.models.enums import DEFAULT_DISTANCE, MAX_LEVEL, ActionType, Actor
-from src.server.models.result import SimulationWarning, TickEvent
+from src.server.models.result import (ActionTiming, BuffInterval, MainStats, ScenarioInput, SimulationWarning, StatusInterval,
+                                      TickEvent)
 
 
 Level = conint(ge=1, le=MAX_LEVEL)
@@ -34,13 +35,17 @@ class Setup(BaseModel):
     items: list[str | None] = Field([], max_items=6)
     summonerspells: list[str | None] = Field([], max_items=2)
     runes: list[str] = []  # runes and stat shards
+    scenario: dict[str, float | list[float]] = {}  # values of the scenario inputs that aren't chosen per cast
 
 
-class V1Request(BaseModel):
+class SetupRequest(BaseModel):
     blue: Setup
     red: Setup
-    distance: float = Field(DEFAULT_DISTANCE, ge=0)
     allow_drafts: bool = False  # also simulate abilities that aren't validated yet (testing drafts)
+
+
+class V1Request(SetupRequest):
+    distance: float = Field(DEFAULT_DISTANCE, ge=0)
     combo: list[Action]
 
 
@@ -52,9 +57,18 @@ class V1Response(BaseModel):
     deaths: dict[Actor, int] = {}  # tick at which an actor's health first reached 0
     effect_list: list[TickEvent]
     warnings: list[SimulationWarning] = []
+    actions: list[ActionTiming] = []
+    statuses: list[StatusInterval] = []
+    buffs: list[BuffInterval] = []
 
 
-class ItemRequest(BaseModel):
-    items: list[str]
-    new_item: str
+class SideSetup(BaseModel):
+    """What the setup panel shows for one side before a combo runs."""
+    stats: MainStats  # once the fight's start rules ran
+    inputs: list[ScenarioInput]
+
+
+class SetupResponse(BaseModel):
+    blue: SideSetup
+    red: SideSetup
 

@@ -13,6 +13,7 @@ from src.server.routes.item import router as itemsRouter
 from src.server.routes.rune import router as runesRouter
 from src.server.routes.summonerspell import router as summonerspellsRouter
 from src.server.routes.simulation import router as simulationRouter
+from src.server.routes.enums import router as enumsRouter
 
 
 
@@ -37,6 +38,7 @@ def include_routers(app: FastAPI) -> None:
     app.include_router(runesRouter, tags=["Rune"], prefix="/rune")
     app.include_router(summonerspellsRouter, tags=["Summonerspell"], prefix="/summonerspell")
     app.include_router(simulationRouter, tags=["Simulation"], prefix="/simulation")
+    app.include_router(enumsRouter, tags=["Enum"], prefix="/enum")
 
 
 def add_static_files(app: FastAPI) -> None:

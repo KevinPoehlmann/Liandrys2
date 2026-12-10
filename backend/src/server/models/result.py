@@ -1,6 +1,7 @@
 from pydantic import BaseModel
 
-from src.server.models.enums import ActionType, Actor, CostResource, DamageSubType, DamageType, EffectType, OriginKind
+from src.server.models.enums import (ActionType, Actor, CostResource, DamageSubType, DamageType, EffectType, OriginKind,
+                                     StatusType)
 
 
 class Origin(BaseModel):
@@ -39,3 +40,75 @@ class SimulationWarning(BaseModel):
 class TickEvent(BaseModel):
     tick: int
     result: list[EffectResult]
+
+
+class ActionTiming(BaseModel):
+    """A combo action as it ran, in ticks, for the timeline. A cancelled attack starts over as its own entry."""
+    index: int | None  # its position in the request's combo
+    actor: Actor
+    action_type: ActionType  # the slot that ran, after swaps (Aphelios' weapons)
+    cast: int  # the cast instance, as in EffectResult.cast
+    earliest: int  # when its delay let it start; a later start waited for a cooldown, CC, resource or stage condition
+    start: int
+    end: int  # the end of its cast time or windup
+    channel_end: int | None = None
+    dash_end: int | None = None
+    cooldown_ready: int | None = None  # the slot's ready tick before its next cast or at the fight's end; None: never
+    interrupted: bool = False  # a CC cancelled the windup, broke the channel or stopped the dash
+
+
+class StatusInterval(BaseModel):
+    """A status (CC, slow, grievous wounds, ...) on a unit, with its duration after tenacity."""
+    bearer: Actor
+    type_: StatusType
+    start: int
+    end: int | None  # cut short by a cleanse; None: no end
+    strength: float = 0
+    source: Actor
+    origin: Origin | None = None
+
+
+class BuffInterval(BaseModel):
+    """A buff from the tick it appeared to the tick it was gone; a refresh extends it, a new instance is a new interval."""
+    bearer: Actor
+    name: str
+    source: Actor
+    origin: Origin
+    start: int
+    end: int | None  # None: still active at the fight's end
+    stacks: list[tuple[int, int]]  # (tick, stack count) whenever the count changed
+
+
+class MainStats(BaseModel):
+    """The stats the setup panel shows; percentages as fractions (0.25 = 25 %)."""
+    hp: float
+    hp_regen: float  # per second
+    resource: CostResource  # what the abilities cost; mana and energy share the mana stats
+    resource_max: float
+    resource_regen: float  # per second
+    ad: float
+    ap: float
+    armor: float
+    mr: float
+    attack_speed: float  # attacks per second
+    ability_haste: float
+    crit_chance: float
+    move_speed: float
+    heal_and_shield_power: float
+    lethality: float
+    armor_pen_percent: float
+    magic_pen: float
+    magic_pen_percent: float
+
+
+class ScenarioInput(BaseModel):
+    """A declared scenario input with its bounds evaluated for this build, for the UI's controls."""
+    name: str
+    origin: Origin
+    description: str = ""
+    default: float | list[float]
+    min: float | None = None
+    max: float | None = None
+    per_cast: bool = False
+    many: bool = False
+    choices: list[str] = []
