@@ -56,6 +56,10 @@
                     @delay="s => (selectedAction!.delay = s)" @crit="c => (selectedAction!.crit = c)"
                     @move="by => moveAction(selectedLane!, selectedAction!.id, by)" @remove="removeSelected" />
     </section>
+
+    <section class="card">
+      <ComboChart :response="result?.response ?? null" :champions="champions" :stale="stale" />
+    </section>
   </div>
 </template>
 
@@ -72,6 +76,7 @@ import { type LaneLayout, laneEvents, layoutLane } from './layout'
 import { type ComboAction, type ComboRef, moveAction, newAction, newVariant, otherSide, removeAction, toRequest } from './variant'
 import ActionDetail from './ActionDetail.vue'
 import ActionPalette from './ActionPalette.vue'
+import ComboChart from './ComboChart.vue'
 import ComboTimeline from './ComboTimeline.vue'
 import './combo.css'
 

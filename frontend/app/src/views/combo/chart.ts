@@ -1,0 +1,100 @@
+import { type Side, type SimulationResponse, TICK_SECONDS, toSeconds } from './api'
+import { otherSide } from './variant'
+import { type ChartEntry, type ChartGroup, type ChartOptions, MITIGATED, type Stack, chartEntries } from './series'
+
+// How the chart draws a stack: colors that follow the source, the areas' paths, the value axis and the tiles above.
+
+export const OTHER = 'Other'
+
+// A source keeps its color whatever else is in the combo: the slots are fixed, only items, runes, summoner spells
+// and pets share the last two, and anything beyond them folds into "Other" (a generated ninth hue isn't readable).
+const FIXED_SLOTS: Record<ChartGroup, Record<string, number>> = {
+  ability: { BA: 1, Q: 2, W: 3, E: 4, R: 5, passive: 6 },
+  type: { Magic: 1, Physical: 2 }
+}
+const SHARED_SLOTS = [7, 8]
+const NEUTRAL: Record<string, string> = { True: 'var(--series-true)', [MITIGATED]: 'url(#mitigated)', [OTHER]: 'var(--series-other)' }
+
+export interface Colored {
+  entries: ChartEntry[]
+  colors: Record<string, string>
+}
+
+export function colorEntries(entries: ChartEntry[], group: ChartGroup): Colored {
+  const fixed = FIXED_SLOTS[group]
+  const totals = new Map<string, number>()
+  for (const e of entries) {
+    if (!(e.key in fixed) && !(e.key in NEUTRAL)) totals.set(e.key, (totals.get(e.key) ?? 0) + e.value)
+  }
+  const kept = [...totals.keys()].sort((a, b) => totals.get(b)! - totals.get(a)!).slice(0, SHARED_SLOTS.length)
+  const firstSeen = [...new Set(entries.map(e => e.key))].filter(key => kept.includes(key))
+  const colors: Record<string, string> = {}
+  const folded = entries.map(e => {
+    const key = e.key in fixed || e.key in NEUTRAL || kept.includes(e.key) ? e.key : OTHER
+    const slot = fixed[key] ?? SHARED_SLOTS[firstSeen.indexOf(key)]
+    colors[key] = slot ? `var(--series-${slot})` : NEUTRAL[key] ?? 'var(--series-other)'
+    return key === e.key ? e : { ...e, key }
+  })
+  return { entries: folded, colors }
+}
+
+/** Per key, a closed step area from its base to its top; the last step runs to `endTick`. */
+export function areaPaths(stack: Stack, endTick: number, x: (tick: number) => number, y: (value: number) => number): string[] {
+  const { ticks, cumulative } = stack
+  const edges = [...ticks, Math.max(endTick, ticks[ticks.length - 1])]
+  let base = ticks.map(() => 0)
+  return cumulative.map(values => {
+    const top = values.map((v, i) => v + base[i])
+    const upper = top.map((v, i) => `H${x(edges[i + 1])}V${y(top[i + 1] ?? v)}`).join('')
+    const lower = base.map((v, i) => `H${x(edges[i])}V${y(base[i - 1] ?? v)}`).reverse().join('')
+    const path = `M${x(edges[0])},${y(top[0])}${upper}V${y(base[base.length - 1])}${lower}Z`
+    base = top
+    return path
+  })
+}
+
+/** Four gridlines at round values, the top one at or above `max`. */
+export function valueTicks(max: number, count = 4): number[] {
+  const rough = Math.max(max, 1) / count
+  const power = 10 ** Math.floor(Math.log10(rough))
+  const step = [1, 2, 2.5, 5, 10].map(f => f * power).find(s => s >= rough)!
+  return Array.from({ length: count + 1 }, (_, i) => i * step)
+}
+
+export interface Tile {
+  value: string
+  label: string
+}
+
+const round = (value: number) => Math.round(value).toLocaleString('en-US')
+const time = (ticks: number) => `${toSeconds(ticks)} s`
+
+export function tiles(response: SimulationResponse, options: ChartOptions, names: Record<Side, string>): Tile[] {
+  const all = chartEntries(response, { ...options, mitigated: true })
+  const sum = (filter: (e: ChartEntry) => boolean) => all.filter(filter).reduce((s, e) => s + e.value, 0)
+  const counted = all.filter(e => e.key !== MITIGATED)
+  const total = sum(e => e.key !== MITIGATED)
+  const lastHit = counted.length ? Math.max(...counted.map(e => e.tick)) : 0
+
+  if (options.mode === 'healing') {
+    const shielding = sum(e => e.key.endsWith(' shield'))
+    return [{ value: round(total - shielding), label: 'healing' }, { value: round(shielding), label: 'shielding' }]
+  }
+  const victim = options.mode === 'dealt' ? otherSide(options.side) : options.side
+  const death = response.deaths[victim]
+  const deathTile = { value: death === undefined ? '—' : time(death), label: `${names[victim]} ${death === undefined ? 'survives' : 'dies'}` }
+  if (options.mode === 'dealt') {
+    return [
+      { value: round(total), label: `damage to ${names[victim]}` },
+      { value: lastHit ? round(total / (lastHit * TICK_SECONDS)) : '—', label: 'DPS until the last hit' },
+      { value: time(lastHit), label: 'until the last hit' },
+      deathTile
+    ]
+  }
+  return [
+    { value: round(total), label: 'damage taken' },
+    { value: round(sum(e => e.key === MITIGATED)), label: 'mitigated by resistances and shields' },
+    { value: time(lastHit), label: 'until the last hit' },
+    deathTile
+  ]
+}

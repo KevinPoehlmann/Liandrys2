@@ -25,7 +25,7 @@
       </div>
 
       <div ref="scroller" class="scroller" @scroll="onScroll" @wheel="onWheel"
-           @mousemove="onHover" @mouseleave="axis.hoverTick.value = null">
+           @mousemove="onHover" @mouseleave="onLeave">
         <div class="content" :style="{ width: `${scale.width}px` }">
           <div class="ruler">
             <div v-for="t in rulerTicks" :key="t" class="tick" :style="{ left: `${t * scale.pps}px` }">{{ t }}s</div>
@@ -94,9 +94,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, reactive, ref } from 'vue'
 import { type ActionType, type BuffInterval, type Side, SIDES, toSeconds } from './api'
-import { AXIS } from './axis'
+import { AXIS, useAxisScroller } from './axis'
 import type { SlotInfo } from './catalog'
 import { type Block, type GapKind, type LaneEvent, type LaneLayout, delayFor, isControl, packRows } from './layout'
 import { gridStep, snapTick, tickToX, xToTick } from './scale'
@@ -132,6 +132,7 @@ const scale = axis.scale
 const layers = reactive({ cc: true, cooldowns: false, buffs: false, hits: false })
 const snap = ref(true)
 const scroller = ref<HTMLElement | null>(null)
+const { onWheel, onScroll, onHover, onLeave } = useAxisScroller(axis, scroller)
 
 const EMPTY: LaneLayout = { blocks: [], gaps: [], statuses: [], buffs: [], hits: [] }
 const lane = (side: Side) => props.layouts?.[side] ?? EMPTY
@@ -248,37 +249,7 @@ function endDrag() {
   if (delay !== null) emit('delay', d.side, d.block.actionId, delay)
 }
 
-// The wheel zooms around the cursor; a sideways swipe (trackpad, shift + wheel) still scrolls.
-function onWheel(event: WheelEvent) {
-  if (Math.abs(event.deltaX) >= Math.abs(event.deltaY) || event.shiftKey) return
-  event.preventDefault()
-  const rect = scroller.value!.getBoundingClientRect()
-  axis.zoomAt(Math.exp(-event.deltaY * 0.0015), event.clientX - rect.left)
-}
-
-function onScroll() {
-  if (scroller.value) axis.scrollLeft.value = scroller.value.scrollLeft
-}
-
-function onHover(event: MouseEvent) {
-  const rect = scroller.value!.getBoundingClientRect()
-  axis.hoverTick.value = xToTick(scale.value, event.clientX - rect.left + axis.scrollLeft.value)
-}
-
-// The axis owns the scroll position, so the chart below can follow it.
-watch([axis.scrollLeft, () => scale.value.width], async () => {
-  await nextTick()
-  if (scroller.value && Math.abs(scroller.value.scrollLeft - axis.scrollLeft.value) > 0.5) {
-    scroller.value.scrollLeft = axis.scrollLeft.value
-  }
-})
-
-const resize = new ResizeObserver(entries => { axis.viewport.value = entries[0].contentRect.width })
-onMounted(() => resize.observe(scroller.value!))
-onBeforeUnmount(() => {
-  resize.disconnect()
-  stopListening()
-})
+onBeforeUnmount(stopListening)
 </script>
 
 <style scoped>
@@ -335,7 +306,6 @@ onBeforeUnmount(() => {
 .preview::after, .snapline::after { content: attr(data-t); position: absolute; top: 2px; left: 4px; font-size: 10px; color: var(--accent);
   white-space: nowrap; }
 @media (max-width: 700px) {
-  .combo { --label: 48px; }
   .nm { display: none; }
 }
 </style>

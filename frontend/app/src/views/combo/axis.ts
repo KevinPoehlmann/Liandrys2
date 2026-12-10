@@ -1,5 +1,5 @@
-import { type InjectionKey, type Ref, computed, ref } from 'vue'
-import { computeScale, zoomAround } from './scale'
+import { type InjectionKey, type Ref, computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computeScale, xToTick, zoomAround } from './scale'
 
 // The time axis the timeline and the chart share: zoom, scroll, and the moments both draw as lines.
 
@@ -31,3 +31,38 @@ export function createAxis(endTick: Ref<number>) {
 
 export type Axis = ReturnType<typeof createAxis>
 export const AXIS: InjectionKey<Axis> = Symbol('axis')
+
+/** A scrolled element on the axis (the timeline, the chart): follows its scroll, zooms with the wheel, sets the crosshair. */
+export function useAxisScroller(axis: Axis, scroller: Ref<HTMLElement | null>) {
+  // The wheel zooms around the cursor; a sideways swipe (trackpad, shift + wheel) still scrolls.
+  function onWheel(event: WheelEvent) {
+    if (Math.abs(event.deltaX) >= Math.abs(event.deltaY) || event.shiftKey) return
+    event.preventDefault()
+    axis.zoomAt(Math.exp(-event.deltaY * 0.0015), event.clientX - scroller.value!.getBoundingClientRect().left)
+  }
+
+  function onScroll() {
+    if (scroller.value) axis.scrollLeft.value = scroller.value.scrollLeft
+  }
+
+  function onHover(event: MouseEvent) {
+    const left = scroller.value!.getBoundingClientRect().left
+    axis.hoverTick.value = xToTick(axis.scale.value, event.clientX - left + axis.scrollLeft.value)
+  }
+
+  const onLeave = () => (axis.hoverTick.value = null)
+
+  // The axis owns the scroll position, so every scroller follows the one that moved.
+  watch([axis.scrollLeft, () => axis.scale.value.width], async () => {
+    await nextTick()
+    if (scroller.value && Math.abs(scroller.value.scrollLeft - axis.scrollLeft.value) > 0.5) {
+      scroller.value.scrollLeft = axis.scrollLeft.value
+    }
+  })
+
+  const resize = new ResizeObserver(entries => { axis.viewport.value = entries[0].contentRect.width })
+  onMounted(() => resize.observe(scroller.value!))
+  onBeforeUnmount(() => resize.disconnect())
+
+  return { onWheel, onScroll, onHover, onLeave }
+}
