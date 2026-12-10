@@ -846,7 +846,7 @@ Mechanics checked on the wiki (`Role_Quests`, edited 2026-11-08, V26.19) and in 
 - Later: which items need a quest (tier 3 boots: mid; Bounty of Worlds and its upgrades: support) goes with "Item and summoner spell picking", where `requirements` (today the wiki's sentence) gets a structure anyway. Primal Smite: when Smite is entered, the jungle reward gives a buff and Smite's formula reads it (`… if stacks_<buff> > 0 else …`). Unleashed Teleport's active isn't loaded (no wiki data); not needed in a fight
 - The real DB gets the rewards with the next patch load; run the migration first
 
-### New UI skeleton (in progress)
+### New UI skeleton (in progress: stat timeline open)
 
 - ✅ **Own SVG chart** (owner, over chart.js): the chart has to share the timeline's pixels per second, scroll and zoom, with one crosshair through both. `chart.js`/`vue-chartjs` go with the old view
 - ✅ **New route first** (owner): the new page grows on `/combo` next to the old one; when the skeleton works it takes `/` and the old view is deleted
@@ -859,5 +859,7 @@ Mechanics checked on the wiki (`Role_Quests`, edited 2026-11-08, V26.19) and in 
 - ✅ **The chart's tiles and death marker read the response:** damage, DPS until the last hit and the death tick (`deaths`). No health line yet: the response has no health over time (comes with the stat timeline)
 - ✅ **One scroller logic for timeline and chart** (`useAxisScroller` in `axis.ts`): both follow the axis' scroll, zoom with the wheel and set the crosshair; the chart hides its scrollbar
 - The chart already switches dealt / taken / healing and ability / type, because `series.ts` had them; the step "Charts per actor" keeps pets as actors, more charts and the per-actor details
-- The stand-in champion and level picker (with `defaultPoints`, a usual skill order) lives until the setup panel replaces it
+- ✅ **Matchup and setup area as in mockup B:** two cards (champion, level, summoner spells, items, keystone) with "vs"; a click opens that side's setup below, framed in the accent color and tinted in the side's color, so it's clear whose setup is open. Level −/+, skill points as pips with ▲▼ (`canChange`); a level or champion change starts from `defaultPoints` again
+- ✅ **The old pickers stay as `views/combo/legacy/` until "Setup panel"** (owner, decided with the skeleton): `SetupArea.vue` provides what they inject and translates between the state's stable keys and the patch's objects, the components are unchanged. The legacy rune picker needs the chosen trees, which the flat `runes` list can't give back while a page is half picked, so `Build.runeTrees` holds them (UI state only, not sent; the new rune picker will need it too). `runes.ts` converts, with tests
+- ✅ **`/combo` became `/`** (`/combo` redirects): `Simulation.vue` and its sections, `chart.js`, `vue-chartjs`, the unused `axios` and `autoattack.png` are gone. The 2026-10 review's findings (the patch dropdown didn't refetch, the watch missed `ability_points`, the duplicated blue/red config) were in the old view; the new one loads per patch in a watch, sends whatever changes the request's JSON and keeps both builds in one `Record<Side, Build>`
 

@@ -3,12 +3,12 @@
     <TopBar :is-dark="isDark" @toggle-theme="toggleTheme" />
     <main class="flex-grow w-full px-4 py-6 pt-20">
       <div class="flex max-w-7xl mx-auto">
-        <aside class="w-16 lg:w-32 xl:w-48"></aside>
-        <div class="flex-grow min-w-0 px-4">
+        <aside class="flex-none w-16 lg:w-32 xl:w-48"></aside>
+        <div class="flex-1 min-w-0 px-4">
           <ErrorBar />
           <router-view />
         </div>
-        <aside class="w-16 lg:w-32 xl:w-48"></aside>
+        <aside class="flex-none w-16 lg:w-32 xl:w-48"></aside>
       </div>
     </main>
   </div>

@@ -46,6 +46,7 @@ export interface SummonerEntry {
 export interface RuneEntry {
   _id: string
   rune_id: number
+  tree_id: number
   row: number
   name: string
   image: Image

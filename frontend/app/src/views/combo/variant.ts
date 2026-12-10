@@ -9,6 +9,11 @@ export interface RuneRef {
   row: number  // a stat shard is one rune in several rows
 }
 
+export interface RuneTrees {
+  primary: number | null
+  secondary: number | null
+}
+
 export interface Build {
   championId: string | null
   level: number
@@ -17,6 +22,7 @@ export interface Build {
   roleQuest: string | null
   summonerspells: (string | null)[]  // keys like "SummonerFlash", the position is the slot (s1, s2)
   runes: RuneRef[]
+  runeTrees: RuneTrees  // only for the picker; the request needs just the runes
   scenario: Record<string, number | number[]>
 }
 
@@ -65,6 +71,7 @@ export function emptyBuild(): Build {
     roleQuest: null,
     summonerspells: [null, null],
     runes: [],
+    runeTrees: { primary: null, secondary: null },
     scenario: {}
   }
 }

@@ -14,21 +14,14 @@
       </label>
     </section>
 
-    <!-- Stand-in until the matchup and setup panel replace it (5c "Setup panel"). -->
-    <section class="card grid gap-3 md:grid-cols-2 text-sm">
-      <div v-for="side in SIDES" :key="side" class="flex items-center gap-3" :class="side === 'red' ? 'md:flex-row-reverse' : ''">
-        <img v-if="champions[side].icon" :src="champions[side].icon!" class="icon" alt="">
-        <select :value="variant.builds[side].championId ?? ''" :disabled="!data"
-                @change="pickChampion(side, ($event.target as HTMLSelectElement).value)">
-          <option value="" disabled>{{ side }} champion</option>
-          <option v-for="c in sortedChampions" :key="c.champion_id" :value="c.champion_id">{{ c.name }}</option>
-        </select>
-        <label class="flex items-center gap-1">Level
-          <input type="number" min="1" max="18" :value="variant.builds[side].level" class="w-14"
-                 @change="setLevel(side, Number(($event.target as HTMLInputElement).value))">
-        </label>
-        <span class="note">{{ pointsText(side) }}</span>
+    <section class="card flex flex-col gap-3">
+      <div class="matchup">
+        <MatchupCard side="blue" :build="variant.builds.blue" :data="data" :open="setupOpen === 'blue'" @toggle="toggleSetup('blue')" />
+        <div class="vs">vs</div>
+        <MatchupCard side="red" :build="variant.builds.red" :data="data" :open="setupOpen === 'red'" @toggle="toggleSetup('red')" />
       </div>
+      <SetupArea v-if="setupOpen && data && variant.patch" :key="setupOpen" :side="setupOpen" :build="variant.builds[setupOpen]"
+                 :data="data" :patch="variant.patch" />
     </section>
 
     <section class="card">
@@ -67,7 +60,6 @@
 import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import { ApiError, type ShownError, describeError } from '@/utils/errors'
 import { getJson, keepLatest, postJson } from '@/utils/fetch'
-import { defaultPoints } from '@/utils/abilityPoints'
 import { type ActionType, type Side, type SimulationResponse, SIDES, teamOf } from './api'
 import { AXIS, createAxis } from './axis'
 import { type PatchData, imageUrl, loadPatch, paletteSlots, slotInfo } from './catalog'
@@ -78,6 +70,8 @@ import ActionDetail from './ActionDetail.vue'
 import ActionPalette from './ActionPalette.vue'
 import ComboChart from './ComboChart.vue'
 import ComboTimeline from './ComboTimeline.vue'
+import MatchupCard from './MatchupCard.vue'
+import SetupArea from './SetupArea.vue'
 import './combo.css'
 
 type ActionRef = { side: Side; actionId: number } | null
@@ -112,7 +106,6 @@ watch(() => variant.value.patch, async patch => {
   if (loaded) data.value = loaded
 })
 
-const sortedChampions = computed(() => [...(data.value?.champions ?? [])].sort((a, b) => a.name.localeCompare(b.name)))
 const championOf = (side: Side) => data.value?.champions.find(c => c.champion_id === variant.value.builds[side].championId)
 
 const champions = computed(() => Object.fromEntries(SIDES.map(side => {
@@ -122,24 +115,8 @@ const champions = computed(() => Object.fromEntries(SIDES.map(side => {
 
 const info = (side: Side, slot: ActionType) => slotInfo(slot, variant.value.builds[side], data.value!)
 
-function pickChampion(side: Side, championId: string) {
-  const build = variant.value.builds[side]
-  build.championId = championId
-  build.abilityPoints = defaultPoints(championOf(side)!, build.level)
-  if (build.summonerspells.every(s => s === null)) build.summonerspells = ['SummonerFlash', 'SummonerDot']
-}
-
-function setLevel(side: Side, level: number) {
-  const build = variant.value.builds[side]
-  build.level = Math.min(18, Math.max(1, Math.round(level) || 1))
-  const champion = championOf(side)
-  if (champion) build.abilityPoints = defaultPoints(champion, build.level)
-}
-
-const pointsText = (side: Side) => {
-  const p = variant.value.builds[side].abilityPoints
-  return championOf(side) ? `Q${p.q} W${p.w} E${p.e} R${p.r}` : ''
-}
+const setupOpen = ref<Side | null>(null)
+const toggleSetup = (side: Side) => { setupOpen.value = setupOpen.value === side ? null : side }
 
 // Simulation: every change to the request sends it again; only the newest answer is shown.
 interface Result {
@@ -259,5 +236,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <style scoped>
+.matchup { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: stretch; }
+.vs { align-self: center; color: var(--muted); font-weight: 700; }
+@media (max-width: 700px) { .matchup { grid-template-columns: 1fr; } }
 .warnings { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }
 </style>
