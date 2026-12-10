@@ -817,3 +817,7 @@ Clickable HTML mockups with fake data in `docs/mockups/` (`index.html` links bot
 - ✅ **Charts per actor:** damage dealt / damage taken (optionally with mitigated) / healing & shielding, colored by ability or damage type; "by item" comes with the item contribution
 - ✅ **Desktop first**, mobile later without a separate design (the layout already stacks on narrow screens). The free margins left and right stay (owner: room for ads, the page shouldn't feel cramped)
 - ✅ **Scope for V1** (owner): lane and lane quest, comparing variants (builds, combos, patches) and item contribution go into 5c. The in-game shop and "most built items" from Riot API match data wait until after V1; V1 gets an item search with a stat filter
+
+### Node 26
+
+- ✅ **Node 18 → 26** (the LTS since 2026-10) in both UIs' Dockerfiles, as one bump on its own: no library changed. Checked in a `node:26-alpine` container with the lock files (`npm ci`): tests (admin 83, app 22), `vue-tsc`, `vite build` and the dev server green in both UIs. Vite 4 and Vitest 0.34 stay; bumping them is a separate step

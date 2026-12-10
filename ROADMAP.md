@@ -51,9 +51,7 @@ Passing the build into the simulation and the error display moved before the Pha
 
 ### 5a: Simulation and formats (backend)
 
-All steps done (decisions "Timeline" to "What the user sees when something can't run").
-
-- [ ] Hijack: check against the live game in the Practice Tool (owner)
+All steps done (decisions "Timeline" to "What the user sees when something can't run"), incl. the Practice Tool check of Hijack.
 
 ### 5b: UI design
 
@@ -61,9 +59,10 @@ All steps done (decisions "UI design"). The mockups stay in `docs/mockups/` as t
 
 ### 5c: User UI (Vue, TypeScript)
 
+Node 26 done (decisions "Node 26").
+
 **Order** (decisions "UI design"): the backend changes the new UI needs come first, bundled, then the new UI's skeleton, so no UI work lands in the old layout. The pilot review starts once the skeleton and the scenario inputs work.
 
-- [ ] Node 18 → current LTS (from the backlog's housekeeping), before the Vue work: one bump on its own, with `npm test` and `npm run typecheck` green in both UIs; roll back if a library breaks
 - [ ] User API for the new UI (one step, all change the user API; format changes of the response: ask first):
   - Scenario inputs: `Input.min`/`max` are formulas (Jinx E: `GrenadeArmTime`), so the API has to send them evaluated for the chosen champion, level and ranks
   - Per-action timing in the response (start, end, cooldown ready) and CC intervals, for the timeline
