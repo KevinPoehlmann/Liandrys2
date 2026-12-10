@@ -36,7 +36,7 @@ from src.server.models.passive import Passive
 from src.server.models.rune import Rune
 from src.server.models.pet import Pet
 from src.server.models.request import Rank, Action
-from src.server.models.result import EffectResult, MainStats, Origin, ScenarioInput
+from src.server.models.result import EffectResult, MainStats, Origin, ScenarioInput, StatSnapshot
 from src.server.models.rule import (
     AttackDamage, Buff as BuffDefinition, DamageAction, DamageProps, Input, is_choice, PayCostAction, PayCostProps, Rule, Stage, StatModifier
 )
@@ -171,6 +171,8 @@ class Character():
         self.status_effects: dict[StatusType, list[tuple[int, float]]] = defaultdict(list)
         self.status_applied_ticks: dict[StatusType, int] = {}  # the tick each status last landed
         self.status_log: list[StatusRecord] = []
+        self.stat_log: list[StatSnapshot] = []
+        self.recording_stats: bool = True
 
         self.evaluating_stat: set = set()
         self.ignoring_conversions: bool = False
@@ -781,9 +783,11 @@ class Character():
         return value > amount if resource == CostResource.HEALTH else value >= amount
 
     def regenerate(self, tick: int, actor: Actor) -> list[tuple[int, EffectResult]]:
+        # Regeneration and shield ends between two events have no event of their own, so they are recorded here.
         results = []
         while self.last_regen_tick + REGEN_TICKS <= tick:
             self.last_regen_tick += REGEN_TICKS
+            self._record_shield_ends(actor, self.last_regen_tick)
             if self.is_dead:
                 continue
             pools = [CostResource.HEALTH] + ([self.resource] if self.resource != CostResource.NONE else [])
@@ -795,7 +799,34 @@ class Character():
                     result = EffectResult(source=ActionType.PASSIVE, actor=actor, target=actor, type_=EffectType.REGEN, value=gain,
                                           resource=resource, origin=Origin(kind=OriginKind.REGEN, name=resource.value))
                     results.append((self.last_regen_tick, result))
+            self.record_stats(actor, self.last_regen_tick, between_events=True)
+        self._record_shield_ends(actor, tick)
         return results
+
+    def shield_total(self, tick: int) -> float:
+        return sum(shield.value for shield in self.shields if shield.expires > tick and shield.value > 0)
+
+    def record_stats(self, actor: Actor, tick: int, between_events: bool = False) -> None:
+        """Logs the state if it changed; the last snapshot of a tick replaces the earlier ones."""
+        log = self.stat_log
+        if not self.recording_stats:
+            return
+        # Between events only the pools and shields change: the stats stay as the simulation last read them.
+        stats = log[-1].stats if between_events and log else self.main_stats()
+        if log:
+            tick = max(tick, log[-1].tick)
+            if log[-1].tick == tick:
+                log.pop()
+        resource = self.current_resource if self.resource != CostResource.NONE else 0
+        shield = self.shield_total(tick)
+        if log and (log[-1].current_hp, log[-1].current_resource, log[-1].shield, log[-1].stats) == (self.current_hp, resource, shield, stats):
+            return
+        log.append(StatSnapshot(actor=actor, tick=tick, current_hp=self.current_hp, current_resource=resource, shield=shield, stats=stats))
+
+    def _record_shield_ends(self, actor: Actor, until: int) -> None:
+        since = self.stat_log[-1].tick if self.stat_log else -1
+        for expires in sorted({shield.expires for shield in self.shields if since < shield.expires <= until and shield.value > 0}):
+            self.record_stats(actor, expires, between_events=True)
 
     def _regen_gain(self, resource: CostResource, gain: float, tick: int) -> float:
         return gain * self._healing_factor(tick) if resource == CostResource.HEALTH else gain

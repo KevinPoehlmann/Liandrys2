@@ -114,6 +114,65 @@ class TestBuffs:
         assert pyromania.end is None  # no end: still there when the fight ends
 
 
+def snapshots(response, actor: Actor) -> list:
+    return [snapshot for snapshot in response.stats if snapshot.actor == actor]
+
+
+def at(response, actor: Actor, tick: int):
+    return [snapshot for snapshot in snapshots(response, actor) if snapshot.tick <= tick][-1]
+
+
+class TestStatSnapshots:
+
+    def test_the_first_is_the_setup(self, load_champion):
+        def simulation() -> Simulation:
+            return Simulation(character(load_champion("annie")), character(load_champion("vayne")))
+
+        first = snapshots(simulation().do_combo([]), Actor.BLUE)[0]
+
+        assert (first.tick, first.shield) == (0, 0)
+        assert first.stats == simulation().setup_info().blue.stats
+        assert first.current_hp == first.stats.hp
+
+    def test_a_hit_lowers_the_health_from_its_tick(self, load_champion):
+        response = Simulation(character(load_champion("annie")), character(load_champion("vayne"))).do_combo(
+            [blue(ActionType.Q)])
+
+        [hit] = [event for event in response.effect_list
+                 if any(result.type_ == EffectType.DAMAGE and result.target == Actor.RED for result in event.result)]
+        before, after = at(response, Actor.RED, hit.tick - 1), at(response, Actor.RED, hit.tick)
+        assert after.tick == hit.tick
+        assert round(before.current_hp - after.current_hp) == response.damage
+
+    def test_the_shield_shows_until_it_ends(self, load_champion):
+        response = Simulation(character(load_champion("annie")), character(load_champion("vayne"))).do_combo(
+            [blue(ActionType.E)])
+
+        shielded = [snapshot for snapshot in snapshots(response, Actor.BLUE) if snapshot.shield > 0]
+        assert shielded[0].tick == 0
+        assert at(response, Actor.BLUE, to_ticks(3)).shield == 0
+        assert at(response, Actor.BLUE, to_ticks(3) - 1).shield > 0
+
+    def test_regeneration_between_actions_shows_at_its_own_ticks(self, load_champion):
+        response = Simulation(character(load_champion("annie")), character(load_champion("vayne"))).do_combo(
+            [blue(ActionType.Q), blue(ActionType.W, delay=2)])
+
+        regen_ticks = [snapshot.tick for snapshot in snapshots(response, Actor.BLUE)
+                       if response.actions[0].end < snapshot.tick < response.actions[1].start]
+        assert len(regen_ticks) >= 3
+        assert all(tick % to_ticks(0.5) == 0 for tick in regen_ticks)
+
+    def test_unchanged_states_are_left_out(self, load_champion):
+        response = Simulation(character(load_champion("annie")), character(load_champion("vayne"))).do_combo(
+            [blue(ActionType.Q), blue(ActionType.W, delay=2)])
+
+        for actor in (Actor.BLUE, Actor.RED):
+            states = [snapshot.dict(exclude={"tick"}) for snapshot in snapshots(response, actor)]
+            assert all(earlier != later for earlier, later in zip(states, states[1:]))
+            ticks = [snapshot.tick for snapshot in snapshots(response, actor)]
+            assert ticks == sorted(set(ticks))
+
+
 class TestSetupInfo:
 
     def test_stats_see_the_scenario(self, load_champion):

@@ -31,6 +31,10 @@
         <svg width="10" height="10"><rect width="10" height="10" rx="2" :fill="chart.colors[key]" /></svg>
         {{ key }} <b>{{ round(last(chart.stack.cumulative[k])) }}</b>
       </span>
+      <span v-if="healthPaths">
+        <svg width="14" height="10"><line x1="0" x2="14" y1="5" y2="5" class="healthline" /></svg>
+        {{ champions[victim!].name }} health{{ healthPaths.shield ? ' + shield' : '' }}
+      </span>
     </div>
 
     <div class="plot" :class="{ stale }">
@@ -50,6 +54,8 @@
               <line v-for="v in chart.ticks" :key="v" x1="0" :x2="scale.width" :y1="y(v)" :y2="y(v)" class="grid" />
               <path v-for="(d, k) in paths" :key="chart.stack.keys[k]" :d="d" :fill="chart.colors[chart.stack.keys[k]]"
                     class="area" />
+              <path v-if="healthPaths?.shield" :d="healthPaths.shield" class="shieldband" />
+              <path v-if="healthPaths" :d="healthPaths.line" class="healthline" />
             </template>
             <template v-if="death !== null">
               <line :x1="x(death)" :x2="x(death)" :y1="TOP" :y2="HEIGHT" class="death" />
@@ -68,6 +74,7 @@
               <svg width="8" height="8"><rect width="8" height="8" rx="2" :fill="chart!.colors[row.key]" /></svg>
               {{ row.key }} {{ round(row.value) }}
             </div>
+            <div v-for="row in tooltip.vitals" :key="row" class="vitals">{{ row }}</div>
           </div>
         </div>
       </div>
@@ -79,9 +86,10 @@
 import { computed, inject, reactive, ref } from 'vue'
 import { type Side, type SimulationResponse, SIDES, toSeconds } from './api'
 import { AXIS, useAxisScroller } from './axis'
-import { areaPaths, colorEntries, tiles, valueTicks } from './chart'
+import { areaPaths, colorEntries, stepBand, stepLine, tiles, valueTicks } from './chart'
 import { type ChartOptions, chartEntries, indexAt, stack } from './series'
 import { tickToX } from './scale'
+import { healthLine, snapshotAt } from './stats'
 import { otherSide } from './variant'
 
 const props = defineProps<{
@@ -96,6 +104,8 @@ const TOP = 8
 const PLOT = 190
 const HEIGHT = TOP + PLOT + 4
 const TOOLTIP_WIDTH = 170
+// Like the mockup: the axis grows to show the health line only once the damage comes near it.
+const HEALTH_RANGE = 1.4
 
 const options = reactive<ChartOptions>({ side: 'blue', mode: 'dealt', group: 'ability', mitigated: true })
 
@@ -117,7 +127,8 @@ const chart = computed(() => {
   if (!entries.length) return null
   const stacked = stack(entries)
   const top = stacked.cumulative.reduce((sum, values) => sum + last(values), 0)
-  const ticks = valueTicks(top)
+  const healthTop = health.value ? Math.max(...health.value.shield) : 0
+  const ticks = valueTicks(healthTop <= top * HEALTH_RANGE ? Math.max(top, healthTop) : top)
   return { stack: stacked, colors, ticks, max: last(ticks) }
 })
 
@@ -126,6 +137,27 @@ const paths = computed(() => (chart.value ? areaPaths(chart.value.stack, scale.v
 const victim = computed<Side | null>(() =>
   options.mode === 'healing' ? null : options.mode === 'dealt' ? otherSide(options.side) : options.side)
 const death = computed(() => (victim.value && props.response?.deaths[victim.value]) ?? null)
+const health = computed(() => (props.response && victim.value ? healthLine(props.response, victim.value) : null))
+const healthPaths = computed(() => {
+  const line = health.value
+  if (!line || !chart.value) return null
+  const end = scale.value.ticks
+  const shielded = line.shield.some((value, i) => value > line.health[i])
+  return {
+    line: stepLine(line.ticks, line.health, end, x, y),
+    shield: shielded ? stepBand(line.ticks, line.health, line.shield, end, x, y) : null
+  }
+})
+
+function vitals(response: SimulationResponse, tick: number): string[] {
+  return SIDES.flatMap(side => {
+    const s = snapshotAt(response, side, tick)
+    if (!s) return []
+    const shield = s.shield > 0 ? ` +${round(s.shield)} shield` : ''
+    const pool = s.stats.resource === 'mana' || s.stats.resource === 'energy' ? ` · ${round(s.current_resource)} ${s.stats.resource}` : ''
+    return [`${props.champions[side].name} ${round(s.current_hp)} HP${shield}${pool}`]
+  })
+}
 
 const tooltip = computed(() => {
   const tick = axis.hoverTick.value
@@ -135,7 +167,7 @@ const tooltip = computed(() => {
   const rows = s.keys.map((key, k) => ({ key, value: s.cumulative[k][index] })).reverse()
   const right = axis.scrollLeft.value + scale.value.viewport
   const left = x(tick) + 10 + TOOLTIP_WIDTH > right ? x(tick) - 10 - TOOLTIP_WIDTH : x(tick) + 10
-  return { left, rows, total: s.totals[index], seconds: toSeconds(Math.round(tick)) }
+  return { left, rows, total: s.totals[index], seconds: toSeconds(Math.round(tick)), vitals: vitals(props.response!, tick) }
 })
 </script>
 
@@ -159,6 +191,10 @@ const tooltip = computed(() => {
 /* The surface-colored outline leaves a gap between stacked areas, so neighbors stay apart without relying on hue. */
 .area { stroke: var(--panel); stroke-width: 2; stroke-linejoin: round; }
 .death { stroke: var(--red); stroke-width: 1.5; }
+.healthline { fill: none; stroke: var(--red); stroke-width: 1.5; stroke-dasharray: 4 3; }
+/* Shields are white on the game's health bar. */
+.shieldband { fill: var(--text); opacity: .18; }
+.vitals { margin-top: 3px; color: var(--muted); }
 .deathlabel { fill: var(--red); font-size: 11px; }
 .empty { position: absolute; top: 80px; text-align: center; }
 .vline { position: absolute; top: 0; bottom: 0; pointer-events: none; }

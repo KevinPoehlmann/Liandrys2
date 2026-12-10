@@ -158,7 +158,7 @@ def test_an_extra_ability_runs_every_rank_of_its_rank_from_slot():
     champion = nidalee()
     takedown = champion.extra_abilities[0]
     takedown.maxrank = 3
-    takedown.stats = [StatModifier(stat=Stat.AD, formula="1 / (rank - 4)")]
+    takedown.stages[0].rules.append(damage("1 / (rank - 4)"))  # a stat would fail the setup run already: snapshots read all
 
     assert dry_run(champion)["extra 'takedown'"].startswith("rank 4")
 

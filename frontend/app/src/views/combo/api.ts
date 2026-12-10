@@ -127,6 +127,39 @@ export interface SimulationWarning {
   message: string
 }
 
+export type CostResource = 'mana' | 'energy' | 'health' | 'none'
+
+export interface MainStats {
+  hp: number
+  hp_regen: number  // per second
+  resource: CostResource
+  resource_max: number
+  resource_regen: number  // per second
+  ad: number
+  ap: number
+  armor: number
+  mr: number
+  attack_speed: number  // attacks per second
+  ability_haste: number
+  crit_chance: number
+  move_speed: number
+  heal_and_shield_power: number
+  lethality: number
+  armor_pen_percent: number
+  magic_pen: number
+  magic_pen_percent: number
+}
+
+/** A champion's state from `tick` until its next snapshot. */
+export interface StatSnapshot {
+  actor: Actor
+  tick: number
+  current_hp: number
+  current_resource: number
+  shield: number
+  stats: MainStats
+}
+
 export interface SimulationResponse {
   tick_rate: number
   damage: number
@@ -138,4 +171,5 @@ export interface SimulationResponse {
   actions: ActionTiming[]
   statuses: StatusInterval[]
   buffs: BuffInterval[]
+  stats: StatSnapshot[]  // per champion in tick order
 }

@@ -17,7 +17,7 @@ function stun(start: number, end: number): StatusInterval {
 function response(actions: ActionTiming[], statuses: StatusInterval[] = []): SimulationResponse {
   return {
     tick_rate: 30.3, damage: 0, ticks: 100, last_action_tick: 50, deaths: {}, effect_list: [], warnings: [],
-    actions, statuses, buffs: []
+    actions, statuses, buffs: [], stats: []
   }
 }
 

@@ -37,6 +37,7 @@ class Run:
     where: str  # "rank 3, outcome 'hit'"
     caster: Callable[[], Character]
     combo: list[Action]
+    stats: bool = False  # the setup run reads every stat at least once (stat timeline), the others only what they use
 
 
 @dataclass
@@ -114,7 +115,7 @@ def _all_failures(document: BaseModel, only: set[str] | None = None) -> dict[str
 
 def _failure(run: Run) -> SimulationError | None:
     try:
-        Simulation(run.caster(), _dummy_character(), enforce_stage_conditions=False).do_combo(run.combo)
+        Simulation(run.caster(), _dummy_character(), enforce_stage_conditions=False, record_stats=run.stats).do_combo(run.combo)
     except Exception as error:
         return located(error)
     return None
@@ -158,7 +159,7 @@ def _champion_runs(champion: NewChampion) -> Iterator[tuple[str, list[Run]]]:
     def caster(ranks: Rank) -> Callable[[], Character]:
         return lambda: Character(champion, MAX_LEVEL, ranks, [], require_validated=False)
 
-    yield SETUP, [Run("", caster(max_ranks), [])]
+    yield SETUP, [Run("", caster(max_ranks), [], stats=True)]
     if _is_entered(champion.passive):
         yield "passive", [Run("", caster(max_ranks), _attacks(3) + _enemy_turn())]
     slots = [(slot, getattr(champion, slot.value), slot) for slot in (ActionType.Q, ActionType.W, ActionType.E, ActionType.R)]
@@ -187,7 +188,7 @@ def _equipment_runs(name: str, actives: list[tuple[Ability, ActionType]], passiv
                     caster: Callable[[], Character]) -> Iterator[tuple[str, list[Run]]]:
     # The dummy's own Q comes first, so "after an ability cast" rules (Spellblade) run too.
     tail = [_action(ActionType.Q)] + _attacks(3) + _enemy_turn()
-    yield SETUP, [Run("", caster, [])]
+    yield SETUP, [Run("", caster, [], stats=True)]
     runs = [Run(where, caster, combo + tail) for ability, slot in actives if _is_entered(ability)
             for where, combo in _cast_combos(ability, slot)]
     if any(_is_entered(passive) for passive in passives):

@@ -90,6 +90,7 @@ class PetCharacter(Character):
         self.stat_snapshots: dict[Stat, float] = {}
         self._setup(owner.level, {}, {}, {})
         self.stat_snapshots = {stat: self.get_base_stat(stat) for stat in definition.snapshot}
+        self.recording_stats = False  # the stat timeline covers the champions only, for now
 
 
     def _casting_resource(self) -> CostResource:

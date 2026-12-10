@@ -20,6 +20,7 @@
         <div class="vs">vs</div>
         <MatchupCard side="red" :build="variant.builds.red" :data="data" :open="setupOpen === 'red'" @toggle="toggleSetup('red')" />
       </div>
+      <StatsRow v-if="result" :response="result.response" :tick="axis.hoverTick.value" :class="{ stale }" />
       <SetupArea v-if="setupOpen && data && variant.patch" :key="setupOpen" :side="setupOpen" :build="variant.builds[setupOpen]"
                  :data="data" :patch="variant.patch" />
     </section>
@@ -72,6 +73,7 @@ import ComboChart from './ComboChart.vue'
 import ComboTimeline from './ComboTimeline.vue'
 import MatchupCard from './MatchupCard.vue'
 import SetupArea from './SetupArea.vue'
+import StatsRow from './StatsRow.vue'
 import './combo.css'
 
 type ActionRef = { side: Side; actionId: number } | null
@@ -238,6 +240,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 <style scoped>
 .matchup { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: stretch; }
 .vs { align-self: center; color: var(--muted); font-weight: 700; }
+.stale { opacity: .55; }
 @media (max-width: 700px) { .matchup { grid-template-columns: 1fr; } }
 .warnings { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }
 </style>

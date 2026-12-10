@@ -101,6 +101,16 @@ class MainStats(BaseModel):
     magic_pen_percent: float
 
 
+class StatSnapshot(BaseModel):
+    """A champion's state from `tick` until its next snapshot; one is taken only when something changed."""
+    actor: Actor
+    tick: int
+    current_hp: float
+    current_resource: float
+    shield: float  # all active shields together
+    stats: MainStats
+
+
 class ScenarioInput(BaseModel):
     """A declared scenario input with its bounds evaluated for this build, for the UI's controls."""
     name: str

@@ -46,7 +46,8 @@ describe('tiles', () => {
   })
   const response = {
     tick_rate: 1 / 0.033, deaths: { red: 30 },
-    effect_list: [{ tick: 10, result: [damage({})] }, { tick: 30, result: [damage({ value: 600 })] }]
+    effect_list: [{ tick: 10, result: [damage({})] }, { tick: 30, result: [damage({ value: 600 })] }],
+    stats: [{ actor: 'blue', tick: 0, current_hp: 640.4, current_resource: 0, shield: 0, stats: { hp: 700 } }]
   } as unknown as SimulationResponse
   const names = { blue: 'Annie', red: 'Aatrox' }
 
@@ -54,6 +55,11 @@ describe('tiles', () => {
     const shown = tiles(response, { side: 'blue', mode: 'dealt', group: 'ability', mitigated: false }, names)
     expect(shown.map(t => t.value)).toEqual(['900', '909', '0.99 s', '0.99 s'])
     expect(shown[3].label).toBe('Aatrox dies')
+  })
+
+  it('shows the health left of a survivor', () => {
+    const shown = tiles(response, { side: 'red', mode: 'dealt', group: 'ability', mitigated: false }, names)
+    expect([shown[3].value, shown[3].label]).toEqual(['640 / 700', 'Annie survives'])
   })
 
   it('counts what was mitigated even with the layer off', () => {

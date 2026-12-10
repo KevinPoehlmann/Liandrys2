@@ -151,7 +151,7 @@ class Turn:
 
 class Simulation():
     def __init__(self, blue: Character, red: Character, distance: float = DEFAULT_DISTANCE,
-                 enforce_stage_conditions: bool = True):
+                 enforce_stage_conditions: bool = True, record_stats: bool = True):
         self.tick: int = 0
         # False for the data checks' dry run: a stage is cast even if its conditions fail, so its rules still run.
         self.enforce_stage_conditions: bool = enforce_stage_conditions
@@ -185,11 +185,13 @@ class Simulation():
         }
         for character in self.actors.values():
             character.distance = distance
+            character.recording_stats = record_stats  # off where only errors count: a snapshot reads every stat
 
 
 
     def do_combo(self, combo: list[Action]) -> V1Response:
         self._start()
+        self._record_stats(0)
         self._run_actions(list(enumerate(combo)))
         self._process_remaining_queue()
         for (actor, slot), timing in self.last_actions.items():
@@ -205,6 +207,7 @@ class Simulation():
             actions=list(self.action_timings.values()),
             statuses=self._status_intervals(),
             buffs=self.buff_intervals,
+            stats=[snapshot for character in self.actors.values() for snapshot in character.stat_log],
         )
 
 
@@ -249,6 +252,11 @@ class Simulation():
                 self.open_buffs[key] = (instance, interval)
         for key in set(self.open_buffs) - seen:
             self.open_buffs.pop(key)[1].end = tick
+
+
+    def _record_stats(self, tick: int) -> None:
+        for actor, character in self.actors.items():
+            character.record_stats(actor, tick)
 
 
     def _warnings(self) -> list[SimulationWarning]:
@@ -503,6 +511,7 @@ class Simulation():
                               dash_end=action_effect.dash.end if action_effect.dash else None)
         self.action_timings[cast] = self.last_actions[slot_key] = timing
         self._record_buffs(start)
+        self._record_stats(start)
 
 
     def _queue_stage_end(self, stage_end: DashEnd | ChannelEnd, cast: int) -> None:
@@ -1199,6 +1208,7 @@ class Simulation():
                 self._run_entries(entries, q_tick)
             self._run_endings(endings, q_tick)
         self._record_buffs(q_tick)
+        self._record_stats(q_tick)
 
 
     def _run_entries(self, entries: list[QueueEntry], q_tick: int) -> None:

@@ -1,6 +1,7 @@
 import { type Side, type SimulationResponse, TICK_SECONDS, toSeconds } from './api'
 import { otherSide } from './variant'
 import { type ChartEntry, type ChartGroup, type ChartOptions, MITIGATED, type Stack, chartEntries } from './series'
+import { snapshotAt } from './stats'
 
 // How the chart draws a stack: colors that follow the source, the areas' paths, the value axis and the tiles above.
 
@@ -38,16 +39,32 @@ export function colorEntries(entries: ChartEntry[], group: ChartGroup): Colored 
   return { entries: folded, colors }
 }
 
+type Scale = (value: number) => number
+
+const stepEdges = (ticks: number[], endTick: number) => [...ticks, Math.max(endTick, ticks[ticks.length - 1])]
+
+const steps = (edges: number[], values: number[], x: Scale, y: Scale) =>
+  values.map((v, i) => `H${x(edges[i + 1])}V${y(values[i + 1] ?? v)}`).join('')
+
+/** A step line through `values` at `ticks`; the last step runs to `endTick`. */
+export function stepLine(ticks: number[], values: number[], endTick: number, x: Scale, y: Scale): string {
+  const edges = stepEdges(ticks, endTick)
+  return `M${x(edges[0])},${y(values[0])}${steps(edges, values, x, y)}`
+}
+
+/** A closed step area between `lower` and `upper`; the last step runs to `endTick`. */
+export function stepBand(ticks: number[], lower: number[], upper: number[], endTick: number, x: Scale, y: Scale): string {
+  const edges = stepEdges(ticks, endTick)
+  const back = lower.map((v, i) => `H${x(edges[i])}V${y(lower[i - 1] ?? v)}`).reverse().join('')
+  return `M${x(edges[0])},${y(upper[0])}${steps(edges, upper, x, y)}V${y(lower[lower.length - 1])}${back}Z`
+}
+
 /** Per key, a closed step area from its base to its top; the last step runs to `endTick`. */
-export function areaPaths(stack: Stack, endTick: number, x: (tick: number) => number, y: (value: number) => number): string[] {
-  const { ticks, cumulative } = stack
-  const edges = [...ticks, Math.max(endTick, ticks[ticks.length - 1])]
-  let base = ticks.map(() => 0)
-  return cumulative.map(values => {
+export function areaPaths(stack: Stack, endTick: number, x: Scale, y: Scale): string[] {
+  let base = stack.ticks.map(() => 0)
+  return stack.cumulative.map(values => {
     const top = values.map((v, i) => v + base[i])
-    const upper = top.map((v, i) => `H${x(edges[i + 1])}V${y(top[i + 1] ?? v)}`).join('')
-    const lower = base.map((v, i) => `H${x(edges[i])}V${y(base[i - 1] ?? v)}`).reverse().join('')
-    const path = `M${x(edges[0])},${y(top[0])}${upper}V${y(base[base.length - 1])}${lower}Z`
+    const path = stepBand(stack.ticks, base, top, endTick, x, y)
     base = top
     return path
   })
@@ -69,6 +86,11 @@ export interface Tile {
 const round = (value: number) => Math.round(value).toLocaleString('en-US')
 const time = (ticks: number) => `${toSeconds(ticks)} s`
 
+function healthLeft(response: SimulationResponse, side: Side): string {
+  const end = snapshotAt(response, side, Infinity)
+  return end ? `${round(end.current_hp)} / ${round(end.stats.hp)}` : '—'
+}
+
 export function tiles(response: SimulationResponse, options: ChartOptions, names: Record<Side, string>): Tile[] {
   const all = chartEntries(response, { ...options, mitigated: true })
   const sum = (filter: (e: ChartEntry) => boolean) => all.filter(filter).reduce((s, e) => s + e.value, 0)
@@ -82,7 +104,8 @@ export function tiles(response: SimulationResponse, options: ChartOptions, names
   }
   const victim = options.mode === 'dealt' ? otherSide(options.side) : options.side
   const death = response.deaths[victim]
-  const deathTile = { value: death === undefined ? '—' : time(death), label: `${names[victim]} ${death === undefined ? 'survives' : 'dies'}` }
+  const deathTile = { value: death === undefined ? healthLeft(response, victim) : time(death),
+    label: `${names[victim]} ${death === undefined ? 'survives' : 'dies'}` }
   if (options.mode === 'dealt') {
     return [
       { value: round(total), label: `damage to ${names[victim]}` },

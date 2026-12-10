@@ -1,7 +1,7 @@
 from pydantic import BaseModel, Field, conint
 from src.server.models.enums import DEFAULT_DISTANCE, MAX_LEVEL, ActionType, Actor
-from src.server.models.result import (ActionTiming, BuffInterval, MainStats, ScenarioInput, SimulationWarning, StatusInterval,
-                                      TickEvent)
+from src.server.models.result import (ActionTiming, BuffInterval, MainStats, ScenarioInput, SimulationWarning, StatSnapshot,
+                                      StatusInterval, TickEvent)
 
 
 Level = conint(ge=1, le=MAX_LEVEL)
@@ -61,6 +61,7 @@ class V1Response(BaseModel):
     actions: list[ActionTiming] = []
     statuses: list[StatusInterval] = []
     buffs: list[BuffInterval] = []
+    stats: list[StatSnapshot] = []  # per champion in tick order; the state at a tick is the last snapshot at or before it
 
 
 class SideSetup(BaseModel):
