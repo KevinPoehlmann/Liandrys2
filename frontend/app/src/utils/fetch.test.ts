@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getJson, postJson } from './fetch'
+import { getJson, keepLatest, postJson } from './fetch'
 import { ApiError, describeError, reportError, shownErrors } from './errors'
 
 function respond(status: number, body: unknown, statusText = '') {
@@ -29,9 +29,9 @@ describe('getJson', () => {
   })
 
   it('keeps the backend code and error id', async () => {
-    respond(501, { detail: 'Veigar Q is not entered yet', code: 'not_entered', error_id: 'ab12cd34' })
+    respond(501, { detail: 'Veigar Q is not entered yet', code: 'not_entered', error_id: 'ab12cd34', action_index: 2 })
     const error = await failureOf(postJson('/simulation/v1', {}, 'simulate the combo'))
-    expect(error).toMatchObject({ what: 'simulate the combo', code: 'not_entered', status: 501, errorId: 'ab12cd34' })
+    expect(error).toMatchObject({ what: 'simulate the combo', code: 'not_entered', status: 501, errorId: 'ab12cd34', actionIndex: 2 })
   })
 
   it('treats an HTTPException without a code as http', async () => {
@@ -100,5 +100,33 @@ describe('errors', () => {
     reportError(new ApiError('load the patch list', 'network', 'down'))
     reportError(new ApiError('load the patch list', 'network', 'still down'))
     expect(shownErrors.value.map(e => e.detail)).toEqual(['still down'])
+  })
+})
+
+describe('keepLatest', () => {
+  function controlled() {
+    const pending: { resolve: (v: string) => void; reject: (e: Error) => void }[] = []
+    const request = keepLatest((_: string) => new Promise<string>((resolve, reject) => pending.push({ resolve, reject })))
+    return { request, pending }
+  }
+
+  it('drops an older answer that arrives after a newer request', async () => {
+    const { request, pending } = controlled()
+    const older = request('a')
+    const newer = request('b')
+    pending[1].resolve('B')
+    pending[0].resolve('A')
+    expect(await newer).toBe('B')
+    expect(await older).toBeNull()
+  })
+
+  it('drops the error of an outdated request but throws the newest one', async () => {
+    const { request, pending } = controlled()
+    const older = request('a')
+    const newer = request('b')
+    pending[0].reject(new Error('old'))
+    pending[1].reject(new Error('new'))
+    expect(await older).toBeNull()
+    await expect(newer).rejects.toThrow('new')
   })
 })

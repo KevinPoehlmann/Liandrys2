@@ -11,7 +11,8 @@ export class ApiError extends Error {
     public code: ErrorCode,
     public detail: string,
     public status: number | null = null,
-    public errorId: string | null = null
+    public errorId: string | null = null,
+    public actionIndex: number | null = null  // the failing entry of the request's combo, when the backend knows it
   ) {
     super(`Could not ${what}: ${detail}`)
     this.name = 'ApiError'

@@ -1,0 +1,258 @@
+<template>
+  <div class="combo flex flex-col gap-3">
+    <section class="card flex flex-wrap items-center gap-4 text-sm">
+      <label class="flex items-center gap-2">Patch
+        <select v-model="variant.patch">
+          <option v-for="p in patches" :key="p.patch" :value="p.patch">{{ p.label }}</option>
+        </select>
+      </label>
+      <label class="flex items-center gap-2">Distance
+        <input v-model.number="variant.distance" type="number" min="0" step="25" class="w-20">
+      </label>
+      <label class="flex items-center gap-2">
+        <input v-model="variant.allowDrafts" type="checkbox"> Use unvalidated drafts
+      </label>
+    </section>
+
+    <!-- Stand-in until the matchup and setup panel replace it (5c "Setup panel"). -->
+    <section class="card grid gap-3 md:grid-cols-2 text-sm">
+      <div v-for="side in SIDES" :key="side" class="flex items-center gap-3" :class="side === 'red' ? 'md:flex-row-reverse' : ''">
+        <img v-if="champions[side].icon" :src="champions[side].icon!" class="icon" alt="">
+        <select :value="variant.builds[side].championId ?? ''" :disabled="!data"
+                @change="pickChampion(side, ($event.target as HTMLSelectElement).value)">
+          <option value="" disabled>{{ side }} champion</option>
+          <option v-for="c in sortedChampions" :key="c.champion_id" :value="c.champion_id">{{ c.name }}</option>
+        </select>
+        <label class="flex items-center gap-1">Level
+          <input type="number" min="1" max="18" :value="variant.builds[side].level" class="w-14"
+                 @change="setLevel(side, Number(($event.target as HTMLInputElement).value))">
+        </label>
+        <span class="note">{{ pointsText(side) }}</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <ComboTimeline :layouts="layouts" :lanes="variant.lanes" :champions="champions" :info="info" :events="events"
+                     :active="active" :selected="selected" :failed="failure?.ref ?? null" :stale="stale"
+                     @select="(side, id) => select(side, id)" @activate="side => (active = side)"
+                     @delay="(side, id, s) => (find(side, id)!.delay = s)" />
+      <ActionPalette v-if="data" :champion="champions[active].name" :slots="paletteSlots(variant.builds[active], data)"
+                     :count="variant.lanes[active].length" @add="add" @clear="clearLane" />
+
+      <div v-if="failure" class="banner mt-2">
+        <b>{{ failure.shown.title }}:</b> {{ failure.shown.detail }}
+        <span v-if="failure.shown.hint" class="note"> {{ failure.shown.hint }}</span>
+        <span v-if="failure.shown.errorId" class="note"> (error id {{ failure.shown.errorId }})</span>
+      </div>
+      <ul v-if="result?.response.warnings.length" class="warnings note">
+        <li v-for="(w, i) in result.response.warnings" :key="i">⚠ {{ champions[teamOf(w.actor)].name }} · {{ w.origin.name }}: {{ w.message }}</li>
+      </ul>
+
+      <ActionDetail :action="selectedAction" :block="selectedBlock" :gaps="selectedGaps"
+                    :info="selectedAction && selected && data ? info(selected.side, selectedAction.slot) : null"
+                    :champion="selected ? champions[selected.side].name : ''"
+                    :other-events="selected ? events[otherSide(selected.side)] : []"
+                    :error="failure && sameRef(failure.ref, selected) ? failure.shown.detail : null"
+                    @delay="s => (selectedAction!.delay = s)" @crit="c => (selectedAction!.crit = c)"
+                    @move="by => moveAction(selectedLane!, selectedAction!.id, by)" @remove="removeSelected" />
+    </section>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
+import { ApiError, type ShownError, describeError } from '@/utils/errors'
+import { getJson, keepLatest, postJson } from '@/utils/fetch'
+import { defaultPoints } from '@/utils/abilityPoints'
+import { type ActionType, type Side, type SimulationResponse, SIDES, teamOf } from './api'
+import { AXIS, createAxis } from './axis'
+import { type PatchData, imageUrl, loadPatch, paletteSlots, slotInfo } from './catalog'
+import { HOTKEYS, isTyping } from './hotkeys'
+import { type LaneLayout, laneEvents, layoutLane } from './layout'
+import { type ComboAction, type ComboRef, moveAction, newAction, newVariant, otherSide, removeAction, toRequest } from './variant'
+import ActionDetail from './ActionDetail.vue'
+import ActionPalette from './ActionPalette.vue'
+import ComboTimeline from './ComboTimeline.vue'
+import './combo.css'
+
+type ActionRef = { side: Side; actionId: number } | null
+
+// A list from the start, so comparing builds, combos or patches later adds UI, not a new state shape.
+const variants = reactive([newVariant('Combo 1', null)])
+const variant = computed(() => variants[0])
+
+const patches = ref<{ patch: string; label: string }[]>([])
+const data = shallowRef<PatchData | null>(null)
+const active = ref<Side>('blue')
+const selected = ref<ActionRef>(null)
+
+const dateLabel = (timestamp: string) => new Date(timestamp).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+
+onMounted(async () => {
+  const [latest, all] = await Promise.all([
+    getJson<{ patch: string }>('/patch/', 'load the latest patch'),
+    getJson<{ patch: string; preview?: boolean; updated_at?: string }[]>('/patch/all', 'load the patch list')
+  ])
+  patches.value = all.map(p => ({
+    patch: p.patch,
+    label: p.preview ? `${p.patch} (PBE preview)` : p.updated_at ? `${p.patch} (hotfix ${dateLabel(p.updated_at)})` : p.patch
+  }))
+  variant.value.patch ??= latest.patch
+})
+
+const loadLatestPatch = keepLatest(loadPatch)
+watch(() => variant.value.patch, async patch => {
+  if (!patch) return
+  const loaded = await loadLatestPatch(patch)
+  if (loaded) data.value = loaded
+})
+
+const sortedChampions = computed(() => [...(data.value?.champions ?? [])].sort((a, b) => a.name.localeCompare(b.name)))
+const championOf = (side: Side) => data.value?.champions.find(c => c.champion_id === variant.value.builds[side].championId)
+
+const champions = computed(() => Object.fromEntries(SIDES.map(side => {
+  const champion = championOf(side)
+  return [side, { name: champion?.name ?? side, icon: champion ? imageUrl(champion.image) : null }]
+})) as Record<Side, { name: string; icon: string | null }>)
+
+const info = (side: Side, slot: ActionType) => slotInfo(slot, variant.value.builds[side], data.value!)
+
+function pickChampion(side: Side, championId: string) {
+  const build = variant.value.builds[side]
+  build.championId = championId
+  build.abilityPoints = defaultPoints(championOf(side)!, build.level)
+  if (build.summonerspells.every(s => s === null)) build.summonerspells = ['SummonerFlash', 'SummonerDot']
+}
+
+function setLevel(side: Side, level: number) {
+  const build = variant.value.builds[side]
+  build.level = Math.min(18, Math.max(1, Math.round(level) || 1))
+  const champion = championOf(side)
+  if (champion) build.abilityPoints = defaultPoints(champion, build.level)
+}
+
+const pointsText = (side: Side) => {
+  const p = variant.value.builds[side].abilityPoints
+  return championOf(side) ? `Q${p.q} W${p.w} E${p.e} R${p.r}` : ''
+}
+
+// Simulation: every change to the request sends it again; only the newest answer is shown.
+interface Result {
+  response: SimulationResponse
+  refs: ComboRef[]
+  lanes: Record<Side, ComboAction[]>  // as sent: the layout reads the delays the response was computed with
+  key: string
+}
+const result = shallowRef<Result | null>(null)
+const failure = shallowRef<{ shown: ShownError; ref: ActionRef } | null>(null)
+
+const built = computed(() => (data.value ? toRequest(variant.value, data.value) : null))
+const requestKey = computed(() => (built.value?.request.combo.length ? JSON.stringify(built.value.request) : null))
+const simulate = keepLatest((request: object) => postJson<SimulationResponse>('/simulation/v1', request, 'simulate the combo'))
+
+watch(requestKey, async key => {
+  const sent = built.value
+  if (!key || !sent) {
+    result.value = null
+    failure.value = null
+    return
+  }
+  const lanes = JSON.parse(JSON.stringify(variant.value.lanes)) as Record<Side, ComboAction[]>
+  try {
+    const response = await simulate(sent.request)
+    if (response === null) return
+    result.value = { response, refs: sent.refs, lanes, key }
+    failure.value = null
+  } catch (error) {
+    const index = error instanceof ApiError ? error.actionIndex : null
+    failure.value = { shown: describeError(error, 'simulate the combo'), ref: index === null ? null : sent.refs[index] ?? null }
+  }
+})
+
+const stale = computed(() => !!result.value && (result.value.key !== requestKey.value || !!failure.value))
+
+const layouts = computed(() => {
+  const r = result.value
+  if (!r) return null
+  return Object.fromEntries(SIDES.map(side => [side, layoutLane(r.response, r.refs, r.lanes[side], side)])) as Record<Side, LaneLayout>
+})
+
+const events = computed(() => Object.fromEntries(SIDES.map(side => [side,
+  result.value && layouts.value ? laneEvents(layouts.value[side], result.value.response, side, slot => info(side, slot).name) : []])) as
+  Record<Side, ReturnType<typeof laneEvents>>)
+
+const endTick = computed(() => {
+  if (!result.value || !layouts.value) return 90
+  const ends = SIDES.flatMap(side => layouts.value![side].blocks.map(b => b.end))
+  return Math.max(result.value.response.last_action_tick, ...ends)
+})
+
+const axis = createAxis(endTick)
+provide(AXIS, axis)
+
+// Editing the combo
+const find = (side: Side, id: number) => variant.value.lanes[side].find(a => a.id === id)
+const sameRef = (a: ActionRef, b: ActionRef) => !!a && !!b && a.side === b.side && a.actionId === b.actionId
+const selectedLane = computed(() => (selected.value ? variant.value.lanes[selected.value.side] : null))
+const selectedAction = computed(() => (selected.value ? find(selected.value.side, selected.value.actionId) ?? null : null))
+const selectedBlock = computed(() =>
+  layouts.value && selected.value
+    ? layouts.value[selected.value.side].blocks.find(b => b.actionId === selected.value!.actionId) ?? null
+    : null)
+const selectedGaps = computed(() =>
+  layouts.value && selected.value
+    ? layouts.value[selected.value.side].gaps.filter(g => g.actionId === selected.value!.actionId)
+    : [])
+
+function select(side: Side, actionId: number) {
+  selected.value = { side, actionId }
+  active.value = side
+}
+
+function add(slot: ActionType) {
+  if (!data.value || !championOf(active.value) || info(active.value, slot).rank === 0) return
+  const action = newAction(slot)
+  variant.value.lanes[active.value].push(action)
+  select(active.value, action.id)
+}
+
+function removeSelected() {
+  if (!selected.value || !selectedLane.value) return
+  const lane = selectedLane.value
+  const index = lane.findIndex(a => a.id === selected.value!.actionId)
+  removeAction(lane, selected.value.actionId)
+  const neighbour = lane[Math.min(index, lane.length - 1)]
+  selected.value = neighbour ? { side: selected.value.side, actionId: neighbour.id } : null
+}
+
+function clearLane() {
+  variant.value.lanes[active.value].splice(0)
+  if (selected.value?.side === active.value) selected.value = null
+}
+
+function selectNeighbour(by: -1 | 1) {
+  if (!selected.value || !selectedLane.value) return
+  const lane = selectedLane.value
+  const next = lane[lane.findIndex(a => a.id === selected.value!.actionId) + by]
+  if (next) selected.value = { side: selected.value.side, actionId: next.id }
+}
+
+function onKey(event: KeyboardEvent) {
+  if (isTyping(event) || event.ctrlKey || event.metaKey || event.altKey) return
+  const key = event.key.toLowerCase()
+  if (HOTKEYS[key]) add(HOTKEYS[key])
+  else if (key === 'tab') active.value = otherSide(active.value)
+  else if (key === 'delete' || key === 'backspace') removeSelected()
+  else if (key === 'arrowleft') selectNeighbour(-1)
+  else if (key === 'arrowright') selectNeighbour(1)
+  else return
+  event.preventDefault()
+}
+
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+</script>
+
+<style scoped>
+.warnings { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }
+</style>

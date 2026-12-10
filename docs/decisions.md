@@ -845,3 +845,15 @@ Mechanics checked on the wiki (`Role_Quests`, edited 2026-11-08, V26.19) and in 
 - ✅ **Checks** (`simulation/role_quest.py`, a `ComboError` before the fight like the ability points): levels 19 and 20 only with the top lane reward (`LEVEL_CAP` 18), `i7` only with the bot lane reward and only boots, a reward only in the role quest slot
 - Later: which items need a quest (tier 3 boots: mid; Bounty of Worlds and its upgrades: support) goes with "Item and summoner spell picking", where `requirements` (today the wiki's sentence) gets a structure anyway. Primal Smite: when Smite is entered, the jungle reward gives a buff and Smite's formula reads it (`… if stacks_<buff> > 0 else …`). Unleashed Teleport's active isn't loaded (no wiki data); not needed in a fight
 - The real DB gets the rewards with the next patch load; run the migration first
+
+### New UI skeleton (in progress)
+
+- ✅ **Own SVG chart** (owner, over chart.js): the chart has to share the timeline's pixels per second, scroll and zoom, with one crosshair through both. `chart.js`/`vue-chartjs` go with the old view
+- ✅ **New route first** (owner): the new page grows on `/combo` next to the old one; when the skeleton works it takes `/` and the old view is deleted
+- ✅ **Pure TS core with tests, the components thin** (`views/combo/*.ts`): the logic that decides what is shown (layout, delays, scale, series) is testable without a browser
+- ✅ **The state names things by stable keys** (`champion_id`, `item_id`, summoner `key`, `rune_id` + `row`), the per-patch `_id` is looked up when the request is built, so a variant can switch its patch (comparing patches) and a patch change needs no remapping
+- ✅ **The delay's anchor comes from the response, no format change:** the backend adds the delay to the lane's end (channel end, or the start for windup-cancelling slots), so `earliest − delay` gives that end exactly; dragging and "start at" compute the delay from it. Only the first run of a combo entry has an anchor (a cancelled attack's restart has none)
+- ✅ **Wait reasons are a display heuristic:** from `earliest`, first the slot's previous `cooldown_ready`, then CC if a control status overlaps, else "waits" (resource, a blocking buff, a stage condition). Which status blocks which slot stays the backend's rule
+- ✅ **Request handling:** the request is sent when its JSON changes; `keepLatest` drops answers (and errors) of outdated requests. The layout reads the lanes as sent, so typing a delay while a request runs doesn't misplace blocks
+- The stand-in champion and level picker (with `defaultPoints`, a usual skill order) lives until the setup panel replaces it
+

@@ -64,8 +64,9 @@ Node 26, the user API for the new UI and the role quests done (decisions "Node 2
 **Order** (decisions "UI design"): the backend changes the new UI needs come first, bundled, then the new UI's skeleton, so no UI work lands in the old layout. The pilot review starts once the skeleton and the scenario inputs work.
 
 - [ ] Skeleton of the new UI as in mockup B (decisions "UI design"): compact matchup, combo timeline (lanes with blocks as long as the action, delay by dragging/typing/"start at" with the preview line, CC/cooldown/buff layers, mouse wheel zooms), one chart on the same time axis with one crosshair. The UI state holds a **list of variants** from the start (see "Variants"). Charge time: slider and dragging the block's edge were both built in the mockup, keep whichever feels better. Request handling and old findings go in here, since the fetch layer is rebuilt anyway:
-  - Show the response's `warnings` (unvalidated parts left out, or run as drafts) and mark the failing combo action from the error's `action_index`/`actor` (decisions "What the user sees when something can't run")
-  - Ignore outdated simulation responses (race when clicking fast)
+  - Progress (decisions "New UI skeleton"): done are the TS core (`frontend/app/src/views/combo/`: API types, variant state, lane layout, time axis, chart series, with tests) and the timeline (lanes, palette, detail panel, dragging, "start at", wheel zoom) on the route `/combo`. Open: the chart (own SVG on the shared axis, crosshair, tiles), the matchup and setup area (old selectors until "Setup panel"; then `/combo` replaces `/` and the old view goes), the stat timeline last
+  - ✅ Show the response's `warnings` and mark the failing combo action from the error's `action_index`
+  - ✅ Ignore outdated simulation responses (`keepLatest` in `utils/fetch.ts`)
   - Re-check the 2026-10 review of the user app: the patch dropdown didn't refetch champions/items, the watch missed `ability_points`, the blue/red config is duplicated
   - Remove the unused `axios` (from the backlog's housekeeping)
   - The stats at the crosshair's moment (the API gives them only at the fight's start, `/simulation/setup`): needs a stat timeline in the response, a format change (ask first)

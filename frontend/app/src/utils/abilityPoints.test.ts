@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type ChampionRanks, type Points, canChange, fitToLevel, learnable } from './abilityPoints'
+import { type ChampionRanks, type Points, canChange, defaultPoints, fitToLevel, learnable } from './abilityPoints'
 
 const basic = { maxrank: 5, rank_levels: [1, 3, 5, 7, 9] }
 const ult = { maxrank: 3, rank_levels: [6, 11, 16] }
@@ -56,5 +56,19 @@ describe('fitToLevel', () => {
 
   it('caps the ranks of a new champion with fewer ranks', () => {
     expect(fitToLevel(vayne, points(6, 6, 6, 2), 20)).toEqual(points(5, 5, 5, 2))
+  })
+})
+
+describe('defaultPoints', () => {
+  it('takes R when possible, each basic ability once, then maxes Q', () => {
+    expect(defaultPoints(vayne, 1)).toEqual(points(1, 0, 0, 0))
+    expect(defaultPoints(vayne, 3)).toEqual(points(1, 1, 1, 0))
+    expect(defaultPoints(vayne, 6)).toEqual(points(3, 1, 1, 1))
+    expect(defaultPoints(vayne, 18)).toEqual(points(5, 5, 5, 3))
+  })
+
+  it('leaves the free ranks free', () => {
+    expect(defaultPoints(aphelios, 6)).toEqual(points(3, 2, 1, 1))
+    expect(defaultPoints(yuumi, 2)).toEqual(points(1, 1, 1, 0))
   })
 })

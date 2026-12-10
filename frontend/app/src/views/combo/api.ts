@@ -1,0 +1,141 @@
+// The user API's request and response (backend: models/request.py, models/result.py). Times in the response are ticks.
+
+export type Side = 'blue' | 'red'
+export const SIDES: Side[] = ['blue', 'red']
+
+// 'blue', 'red', or a pet below its owner: 'blue.tibbers', 'blue.ghoul#2'
+export type Actor = string
+
+export const teamOf = (actor: Actor) => actor.split('.')[0] as Side
+
+export type ActionType =
+  | 'ba' | 'q' | 'w' | 'e' | 'r' | 'passive' | 's1' | 's2'
+  | 'i1' | 'i2' | 'i3' | 'i4' | 'i5' | 'i6' | 'i7' | 'rq'
+  | 'x1' | 'x2' | 'x3' | 'x4' | 'x5' | 'x6' | 'x7' | 'x8' | 'x9'
+
+export type StatusType =
+  | 'Airborne' | 'Berserk' | 'Blind' | 'Charm' | 'Cripple' | 'Disarm' | 'Drowsy' | 'Flee' | 'Ground'
+  | 'Invulnerable' | 'Kinematics' | 'Nearsight' | 'Polymorph' | 'Replace' | 'Root' | 'Silence' | 'Sleep'
+  | 'Slow' | 'Stasis' | 'Stun' | 'Suppression' | 'Untargetable' | 'Grievous Wounds' | 'Suspension' | 'Taunt'
+
+export type EffectType = 'Damage' | 'Heal' | 'Shield' | 'Status' | 'Cost' | 'Regen'
+export type DamageSubType = 'Physical' | 'Magic' | 'True' | 'Adaptive'
+export type OriginKind = 'ability' | 'passive' | 'attack' | 'summoner' | 'item' | 'rune' | 'regen' | 'vamp'
+
+export const TICK_SECONDS = 0.033
+
+/** Like the backend's `to_ticks`: rounds up to whole ticks after removing float noise. */
+export function toTicks(seconds: number): number {
+  return Math.ceil(Number((seconds / TICK_SECONDS).toFixed(6)))
+}
+
+export function toSeconds(ticks: number): number {
+  return Number((ticks * TICK_SECONDS).toFixed(3))
+}
+
+export interface RequestAction {
+  actor: Actor
+  target: Actor
+  action_type: ActionType
+  outcome: string | null
+  crit: boolean | null
+  delay: number  // seconds after the end of the actor's previous action
+  params: Record<string, number>
+}
+
+export interface Setup {
+  champion_id: string
+  level: number
+  ability_points: { q: number; w: number; e: number; r: number }
+  items: (string | null)[]
+  role_quest: string | null
+  summonerspells: (string | null)[]
+  runes: string[]
+  scenario: Record<string, number | number[]>
+}
+
+export interface SimulationRequest {
+  blue: Setup
+  red: Setup
+  allow_drafts: boolean
+  distance: number
+  combo: RequestAction[]
+}
+
+export interface Origin {
+  kind: OriginKind
+  name: string
+  buff: string | null
+}
+
+export interface EffectResult {
+  source: ActionType
+  actor: Actor
+  target: Actor
+  type_: EffectType
+  value: number
+  raw: number
+  mitigated: number
+  overheal: number
+  damage_sub_type: DamageSubType | null
+  origin: Origin | null
+  cast: number | null
+}
+
+export interface TickEvent {
+  tick: number
+  result: EffectResult[]
+}
+
+export interface ActionTiming {
+  index: number | null  // its position in the request's combo
+  actor: Actor
+  action_type: ActionType
+  cast: number
+  earliest: number
+  start: number
+  end: number
+  channel_end: number | null
+  dash_end: number | null
+  cooldown_ready: number | null
+  interrupted: boolean
+}
+
+export interface StatusInterval {
+  bearer: Actor
+  type_: StatusType
+  start: number
+  end: number | null
+  strength: number
+  source: Actor
+  origin: Origin | null
+}
+
+export interface BuffInterval {
+  bearer: Actor
+  name: string
+  source: Actor
+  origin: Origin
+  start: number
+  end: number | null
+  stacks: [number, number][]
+}
+
+export interface SimulationWarning {
+  actor: Actor
+  origin: Origin
+  message: string
+}
+
+export interface SimulationResponse {
+  tick_rate: number
+  damage: number
+  ticks: number
+  last_action_tick: number
+  deaths: Record<Actor, number>
+  effect_list: TickEvent[]
+  warnings: SimulationWarning[]
+  actions: ActionTiming[]
+  statuses: StatusInterval[]
+  buffs: BuffInterval[]
+}

@@ -11,6 +11,12 @@
           Simulation
         </RouterLink>
         <RouterLink
+          to="/combo"
+          class="text-gray-600 dark:text-gray-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors duration-200"
+        >
+          Combo (new)
+        </RouterLink>
+        <RouterLink
           to="/about"
           class="text-gray-600 dark:text-gray-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors duration-200"
         >

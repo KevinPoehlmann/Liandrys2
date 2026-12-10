@@ -1,0 +1,111 @@
+import basicAttackIcon from '@/assets/basic_attack.png'
+import { buildUrl, getJson } from '@/utils/fetch'
+import type { RankRules, Slot } from '@/utils/abilityPoints'
+import type { ActionType } from './api'
+import type { Build, Catalog } from './variant'
+
+// One patch's lists from the user API (the Short<Type> models), and what the combo shows for a slot.
+
+export interface Image {
+  full: string
+  group: string
+}
+
+export interface AbilityEntry extends RankRules {
+  name: string
+  image: Image
+}
+
+export interface ChampionEntry {
+  _id: string
+  champion_id: string
+  key: string
+  name: string
+  image: Image
+  q: AbilityEntry
+  w: AbilityEntry
+  e: AbilityEntry
+  r: AbilityEntry
+}
+
+export interface ItemEntry {
+  _id: string
+  item_id: string
+  name: string
+  active: boolean
+  image: Image
+}
+
+export interface SummonerEntry {
+  _id: string
+  key: string
+  name: string
+  image: Image
+}
+
+export interface RuneEntry {
+  _id: string
+  rune_id: number
+  row: number
+  name: string
+  image: Image
+}
+
+export interface PatchData extends Catalog {
+  champions: ChampionEntry[]
+  items: ItemEntry[]
+  summonerspells: SummonerEntry[]
+  runes: RuneEntry[]
+}
+
+export const imageUrl = (image: Image) => `images/${image.group}/${image.full}`
+
+export async function loadPatch(patch: string): Promise<PatchData> {
+  const map = 'SR'
+  const [champions, items, runes, summonerspells] = await Promise.all([
+    getJson<ChampionEntry[]>(buildUrl('/champion/all', patch), `load the champions for patch ${patch}`),
+    getJson<ItemEntry[]>(buildUrl('/item/all', patch, { map }), `load the items for patch ${patch}`),
+    getJson<RuneEntry[]>(buildUrl('/rune/all', patch), `load the runes for patch ${patch}`),
+    getJson<SummonerEntry[]>(buildUrl('/summonerspell/all', patch, { map }), `load the summoner spells for patch ${patch}`)
+  ])
+  return { champions, items, runes, summonerspells }
+}
+
+export interface SlotInfo {
+  slot: ActionType
+  name: string
+  icon: string | null
+  rank: number | null  // ability points in Q/W/E/R; null for slots without ranks
+  maxRank: number
+}
+
+const RANKED: Slot[] = ['q', 'w', 'e', 'r']
+
+export function slotInfo(slot: ActionType, build: Build, data: PatchData): SlotInfo {
+  const plain = (name: string, icon: string | null): SlotInfo => ({ slot, name, icon, rank: null, maxRank: 0 })
+  const champion = data.champions.find(c => c.champion_id === build.championId)
+  if (slot === 'ba') return plain('Attack', basicAttackIcon)
+  if (champion && (RANKED as string[]).includes(slot)) {
+    const ability = champion[slot as Slot]
+    return { slot, name: ability.name, icon: imageUrl(ability.image), rank: build.abilityPoints[slot as Slot], maxRank: ability.maxrank }
+  }
+  if (slot === 's1' || slot === 's2') {
+    const spell = data.summonerspells.find(s => s.key === build.summonerspells[Number(slot[1]) - 1])
+    return plain(spell?.name ?? slot.toUpperCase(), spell ? imageUrl(spell.image) : null)
+  }
+  if (/^i\d$/.test(slot)) {
+    const item = data.items.find(i => i.item_id === build.items[Number(slot[1]) - 1])
+    return plain(item?.name ?? slot.toUpperCase(), item ? imageUrl(item.image) : null)
+  }
+  return plain(slot.toUpperCase(), null)
+}
+
+/** What the palette offers: attack, abilities, the summoner spells in the build, and items with an active. */
+export function paletteSlots(build: Build, data: PatchData): SlotInfo[] {
+  const slots: ActionType[] = ['ba', 'q', 'w', 'e', 'r']
+  build.summonerspells.forEach((key, i) => { if (key) slots.push(`s${i + 1}` as ActionType) })
+  build.items.forEach((key, i) => {
+    if (data.items.find(item => item.item_id === key)?.active) slots.push(`i${i + 1}` as ActionType)
+  })
+  return slots.map(slot => slotInfo(slot, build, data))
+}

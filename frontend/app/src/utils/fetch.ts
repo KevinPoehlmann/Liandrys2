@@ -22,6 +22,22 @@ export async function postJson<T = any>(url: string, body: unknown, what: string
   })
 }
 
+/** Wraps a request so only the newest call's answer counts: an older one that arrives later resolves to null, and its
+ * error is dropped too (clicking fast sends several simulations, their answers can overtake each other). */
+export function keepLatest<A extends unknown[], T>(request: (...args: A) => Promise<T>) {
+  let newest = 0
+  return async (...args: A): Promise<T | null> => {
+    const call = ++newest
+    try {
+      const value = await request(...args)
+      return call === newest ? value : null
+    } catch (error) {
+      if (call === newest) throw error
+      return null
+    }
+  }
+}
+
 async function requestJson<T>(url: string, what: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
@@ -42,7 +58,8 @@ async function requestJson<T>(url: string, what: string, init?: RequestInit): Pr
 
 export async function errorFromResponse(res: Response, what: string): Promise<ApiError> {
   const body = await res.json().catch(() => null)
-  return new ApiError(what, codeOf(body, res), detailOf(body, res), res.status, body?.error_id ?? null)
+  return new ApiError(what, codeOf(body, res), detailOf(body, res), res.status, body?.error_id ?? null,
+    body?.action_index ?? null)
 }
 
 // Every backend error has a JSON body. The Vite dev proxy answers 500 with an empty one while the backend is down.

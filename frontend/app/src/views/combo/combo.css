@@ -1,0 +1,31 @@
+/* The combo page's colors, one set per theme. The timeline is absolutely positioned and drawn from these variables,
+   so it uses plain CSS instead of Tailwind classes with a dark: twin on each. */
+.combo {
+  --panel: #f8fafc; --panel2: #eef2f7; --line: #d5dce6; --text: #111827; --muted: #64748b;
+  --blue: #2563eb; --blue-block: #3b74d9; --red: #dc2626; --red-block: #d04545; --accent: #d97706;
+  --cc: 220, 38, 38; --soft: 124, 58, 237; --gridline: rgba(0, 0, 0, .04); --crosshair: rgba(0, 0, 0, .35);
+  --label: 110px;
+  color: var(--text);
+}
+.dark .combo {
+  --panel: #182030; --panel2: #202a3c; --line: #2e3a50; --text: #e6e9ef; --muted: #8b95a8;
+  --blue: #3b82f6; --blue-block: #2557b8; --red: #ef4444; --red-block: #b03030; --accent: #fbbf24;
+  --cc: 248, 113, 113; --soft: 167, 139, 250; --gridline: rgba(255, 255, 255, .025); --crosshair: rgba(255, 255, 255, .35);
+}
+.combo .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.combo .note { color: var(--muted); font-size: 12px; }
+.combo .pill { border: 1px solid var(--line); background: var(--panel2); border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+.combo .pill.on { border-color: var(--accent); color: var(--accent); }
+.combo .btn { border: 1px solid var(--line); background: var(--panel2); border-radius: 6px; padding: 3px 10px; font-size: 13px; }
+.combo .btn:hover:not(:disabled) { border-color: var(--muted); }
+.combo .btn:disabled { opacity: .35; cursor: default; }
+.combo .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.combo .seg button { background: transparent; padding: 2px 9px; font-size: 12px; }
+.combo .seg button.on { background: var(--accent); color: #111; }
+.combo .icon { width: 28px; height: 28px; border-radius: 5px; object-fit: cover; flex: none; background: var(--panel2); }
+.combo input, .combo select { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px; }
+.combo .warn { color: var(--red); }
+.combo .banner { padding: 6px 10px; border-radius: 6px; border: 1px solid var(--red); font-size: 13px; }
+.combo .pips { display: inline-flex; gap: 3px; }
+.combo .pips i { width: 5px; height: 5px; border-radius: 50%; border: 1px solid var(--muted); }
+.combo .pips i.on { background: var(--accent); border-color: var(--accent); }

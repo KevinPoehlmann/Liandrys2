@@ -68,3 +68,16 @@ function latestBoughtRank(champion: ChampionRanks, points: Points, level: number
   }
   return latest
 }
+
+/** A usual skill order for a new champion or level: R whenever possible, every basic ability once, then Q, W, E maxed. */
+export function defaultPoints(champion: ChampionRanks, level: number): Points {
+  const points: Points = { q: 0, w: 0, e: 0, r: 0 }
+  for (let current = 1; current <= level; current++) {
+    for (const slot of SLOTS) points[slot] = Math.max(points[slot], freeRanks(champion[slot], current))
+    const unlearned = SLOTS.filter(slot => slot !== 'r' && points[slot] === 0)
+    const order: Slot[] = ['r', ...unlearned, 'q', 'w', 'e']
+    const slot = order.find(s => learnable(champion, { ...points, [s]: points[s] + 1 }, current))
+    if (slot) points[slot]++
+  }
+  return fitToLevel(champion, points, level)
+}
