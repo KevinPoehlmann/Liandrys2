@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liandrys2 Mockup A</title>
+<style>
+:root {
+  --bg: #111827; --panel: #1f2937; --panel2: #273244; --line: #4b5563; --text: #e5e7eb; --muted: #9ca3af;
+  --blue: #1e40af; --red: #991b1b; --accent: #fbbf24;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+button { font: inherit; color: inherit; cursor: pointer; }
+nav { background: #1a2232; border-bottom: 1px solid #263044; }
+nav .in { max-width: 1100px; margin: 0 auto; padding: 12px 16px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+nav .links { display: flex; gap: 22px; color: #cbd5e1; }
+nav .logo { font-weight: 800; font-size: 20px; }
+nav .theme { justify-self: end; background: #374151; border: 0; border-radius: 4px; padding: 4px 10px; font-size: 12px; }
+.page { max-width: 900px; margin: 0 auto; padding: 24px 16px; }
+.note { color: var(--muted); font-size: 12px; }
+.muted { color: var(--muted); }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+select, input[type=number] { background: #374151; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+.icon { width: 28px; height: 28px; border-radius: 4px; object-fit: cover; display: inline-flex; align-items: center; justify-content: center;
+  background: #374151; font-size: 11px; font-weight: 700; flex: none; }
+.icon.s { width: 20px; height: 20px; font-size: 9px; }
+.icon.m { width: 40px; height: 40px; }
+.icon.l { width: 48px; height: 48px; }
+.btn { border: 1px solid var(--line); background: transparent; border-radius: 4px; padding: 4px 10px; }
+.btn.on { background: var(--blue); border-color: var(--blue); }
+
+/* side panels, like today's app */
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 16px; }
+.panel { padding: 16px; border-radius: 4px; }
+.panel.blue { background: var(--blue); } .panel.red { background: var(--red); }
+.panel h2 { margin: 0 0 8px; font-size: 18px; }
+.panel.red h2 { text-align: right; }
+.inner { background: var(--panel); padding: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.box { border: 1px solid var(--line); border-radius: 4px; padding: 10px; }
+.box.wide { grid-column: 1 / -1; }
+.box h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+.champ { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 600; }
+.red .champ { flex-direction: row-reverse; }
+.stepper { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+.stepper button { width: 30px; height: 30px; border: 0; border-radius: 4px; background: #374151; }
+.summs { display: flex; justify-content: space-around; text-align: center; font-size: 11px; }
+.runes { display: flex; flex-wrap: wrap; gap: 4px; }
+.runes span { font-size: 11px; background: #374151; border-radius: 10px; padding: 2px 8px; }
+.slots { display: grid; grid-template-columns: repeat(3, 46px); gap: 2px; justify-content: center; }
+.slot { width: 46px; height: 46px; padding: 0; border: 1px solid #3b4556; background: #2d3442; border-radius: 3px; overflow: hidden; }
+.slot img { width: 100%; height: 100%; display: block; }
+.gold { text-align: right; margin-top: 6px; }
+.picker { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
+.picker button { border: 1px solid var(--line); background: #374151; border-radius: 4px; padding: 2px; display: flex; gap: 3px; align-items: center; font-size: 10px; }
+.abilities { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ab { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 10px; }
+.ab .arrow { border: 0; background: none; padding: 0; font-size: 10px; line-height: 1; color: var(--muted); }
+.ab .add { position: relative; padding: 0; border: 0; background: none; border-radius: 6px; }
+.ab .add:hover:not(:disabled) { outline: 2px solid var(--accent); }
+.ab .add:disabled { opacity: .35; cursor: default; }
+.ab .add b { position: absolute; top: 0; right: 1px; font-size: 9px; text-shadow: 0 0 3px #000; }
+.ab .add i { position: absolute; top: 0; left: 2px; font-size: 9px; font-style: normal; text-shadow: 0 0 3px #000; }
+
+/* simulation output */
+.output { background: var(--panel); border-radius: 4px; padding: 20px; margin-top: 24px; }
+.output h2 { margin: 0 0 12px; font-size: 18px; }
+.frame { border: 1px solid var(--line); border-radius: 4px; padding: 14px; margin-bottom: 14px; }
+.frame h3 { margin: 0 0 10px; font-size: 16px; }
+.lane { display: flex; align-items: flex-start; gap: 0; padding: 6px 0; border-bottom: 1px solid #2e3746; overflow-x: auto; }
+.lane .who { width: 84px; flex: none; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding-top: 6px; }
+.chip { position: relative; flex: none; width: 52px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0 3px;
+  border-radius: 6px; border: 2px solid transparent; cursor: pointer; }
+.chip.blue { background: #1e3a8a55; } .chip.red { background: #7f1d1d55; }
+.chip.sel { border-color: var(--accent); }
+.chip.err { border-color: #ef4444; background: repeating-linear-gradient(45deg, #5a1d1d, #5a1d1d 5px, #3b1414 5px, #3b1414 10px); }
+.chip.dragover { box-shadow: -3px 0 0 var(--accent); }
+.chip .n { position: absolute; top: 1px; left: 3px; font-size: 9px; color: var(--muted); }
+.chip .lb { font-size: 10px; font-weight: 700; }
+.chip .t { font-size: 9px; color: var(--muted); }
+.chip .stun { position: absolute; top: 0; right: 3px; font-size: 10px; }
+.badge { font-size: 9px; border-radius: 3px; padding: 0 3px; }
+.badge.cd { background: #78350f; color: #fde68a; } .badge.cc { background: #7f1d1d; color: #fecaca; }
+.dl { flex: none; align-self: center; border: 0; background: none; color: #4b5563; font-size: 10px; padding: 0 3px; min-width: 14px; }
+.dl:hover { color: var(--accent); }
+.dl.has { color: #cbd5e1; background: #374151; border-radius: 8px; padding: 1px 6px; margin: 0 2px; }
+.editor { background: var(--panel2); border-radius: 6px; padding: 10px; margin: 6px 0 4px 84px; font-size: 12px; }
+.editor .facts { display: flex; gap: 12px; flex-wrap: wrap; color: var(--muted); margin-bottom: 8px; }
+.editor .facts b { color: var(--text); }
+.warn { color: #fca5a5; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.seg button { border: 0; background: none; padding: 2px 8px; font-size: 12px; }
+.seg button.on { background: var(--accent); color: #111; }
+.banner { margin-top: 8px; padding: 6px 10px; border-radius: 4px; background: #3b1414; border: 1px solid #ef4444; font-size: 12px; }
+.stats { display: grid; grid-template-columns: auto repeat(2, 1fr); gap: 4px 16px; margin-top: 12px; font-size: 13px; max-width: 420px; }
+.stats b { font-weight: 600; }
+.chartcard { border: 1px solid; border-radius: 4px; padding: 14px; margin-top: 12px; position: relative; }
+.chartcard.blue { border-color: #1d4ed8; } .chartcard.red { border-color: #b91c1c; }
+.chartcard .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chartcard .head strong { font-size: 16px; }
+.legend { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin: 8px 0 2px; }
+.legend i { display: inline-block; width: 26px; height: 9px; margin-right: 4px; vertical-align: middle; border: 1px solid; }
+.tip { position: absolute; background: #0b0f18ee; border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; font-size: 11px; pointer-events: none; display: none; }
+svg text { fill: var(--muted); font-size: 10px; }
+
+@media (max-width: 760px) {
+  .sides { grid-template-columns: 1fr; }
+  nav .links { display: none; }
+  .editor { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<nav><div class="in"><div class="links"><span>Simulation</span><span>About</span></div><div class="logo">Liandrys2</div>
+  <button class="theme">☀ Light</button></div></nav>
+<div class="page">
+  <div class="row" style="justify-content: space-between">
+    <label class="row"><b style="font-size:13px">Patch:</b> <select><option>15.13.1 (27 Jun)</option></select></label>
+    <span class="note">Mockup A: today's layout with a better combo row · fake data</span>
+  </div>
+  <div class="sides">
+    <div class="panel blue"><h2>Blue Side</h2><div class="inner" id="blue"></div></div>
+    <div class="panel red"><h2>Red Side</h2><div class="inner" id="red"></div></div>
+  </div>
+  <div class="output">
+    <h2>Simulation Output</h2>
+    <div class="frame">
+      <h3>Combo</h3>
+      <div id="combo"></div>
+      <div id="banner"></div>
+      <div class="note" style="margin-top:8px">Click an ability icon above to add it. Click a chip to edit it, drag it to reorder.
+        The small + between chips adds a delay.</div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div id="charts"></div>
+  </div>
+</div>
+
+<script src="fake-sim.js"></script>
+<script>
+const state = {
+  sides: {
+    blue: { champ: 'Annie', level: 11, ranks: { q: 5, w: 3, e: 1, r: 2 }, items: [6655, 3020, 3089, null, null, null],
+      summs: ['Flash', 'Ignite'], runes: 'Electrocute · Domination + Sorcery', inputs: { pyro: 2 }, hp: 1450, armor: 30, mr: 30, crit: 0,
+      runeList: ['Electrocute', 'Cheap Shot', 'Eyeball Collection', 'Ultimate Hunter', 'Manaflow Band', 'Scorch', 'Adaptive', 'Adaptive', 'Health'] },
+    red: { champ: 'Aatrox', level: 8, ranks: { q: 4, w: 1, e: 2, r: 1 }, items: [6692, 3047, null, null, null, null],
+      summs: ['Flash', 'Ignite'], runes: 'Conqueror · Precision + Resolve', inputs: {}, hp: 1500, armor: 45, mr: 40, crit: .2,
+      runeList: ['Conqueror', 'Triumph', 'Legend: Haste', 'Last Stand', 'Second Wind', 'Overgrowth', 'Adaptive', 'Adaptive', 'Health'] },
+  },
+  combo: {
+    blue: [act('AA'), act('Q'), act('W'), act('S2'), act('R'), act('AA', .3)],
+    red: [act('AA'), act('Q'), act('Q'), act('Q'), act('E'), act('W'), act('AA')],
+  },
+  sel: null, picker: null, dragId: null,
+  charts: { blue: { mode: 'damage', group: 'subtype' }, red: { mode: 'tank', group: 'subtype' } },
+};
+let sim = null;
+const TYPE_NAMES = { phys: 'Physical', magic: 'Magic', true: 'True' };
+const SERIES_COLORS = { Physical: '#dc2626', Magic: '#3b82f6', True: '#e5e7eb', Total: '#a855f7',
+  'Mitigated Physical': '#6b7280', 'Mitigated Magic': '#94a3b8', Mitigated: '#6b7280' };
+
+function render() {
+  sim = simulate();
+  renderSide('blue'); renderSide('red'); renderCombo(); renderStats(); renderCharts();
+}
+
+function renderSide(side) {
+  const s = state.sides[side], c = CHAMPS[s.champ];
+  const gold = sum(s.items.filter(Boolean), id => ITEMS[id].g);
+  const slots = s.items.map((id, i) => `<button class="slot" data-slot="${side}:${i}" title="${id ? ITEMS[id].n : 'empty'}">
+    ${id ? `<img src="${DD}item/${id}.png" alt="">` : ''}</button>`).join('');
+  const picker = state.picker?.side !== side ? '' : `<div class="picker">${c.pool.map(id =>
+    `<button data-pick="${id}">${icon(DD + 'item/' + id + '.png', '', 's')}${ITEMS[id].n}</button>`).join('')}<button data-pick="">clear</button></div>`;
+  const inputs = c.inputs.length ? c.inputs.map(inp => `<label class="row" style="font-size:12px">${inp.label}
+    <input type="range" min="${inp.min}" max="${inp.max}" value="${s.inputs[inp.id]}" data-input="${side}:${inp.id}"><b>${s.inputs[inp.id]}</b></label>`).join('')
+    : '<span class="note">No scenario inputs for this champion.</span>';
+  const used = sum(Object.values(s.ranks), x => x);
+  const ability = key => {
+    const info = actionInfo(side, key), k = key.toLowerCase(), ranked = 'QWER'.includes(key);
+    return `<div class="ab">${ranked ? `<button class="arrow" data-rank="${side}:${k}:1">▲</button>` : '<span style="height:10px"></span>'}
+      <button class="add" data-add="${side}:${key}" ${info.rank ? '' : 'disabled'} title="add ${info.name} to the combo">
+        ${icon(info.url, key === 'AA' ? 'AA' : key, 'm')}${ranked ? `<i>${key}</i><b>${info.rank}</b>` : ''}</button>
+      ${ranked ? `<button class="arrow" data-rank="${side}:${k}:-1">▼</button>` : '<span style="height:10px"></span>'}</div>`;
+  };
+  document.getElementById(side).innerHTML = `
+    <div class="box wide champ">${icon(DD + 'champion/' + s.champ + '.png', s.champ[0], 'l')}<span>${s.champ}</span></div>
+    <div class="box"><span class="stepper">Level <button data-level="${side}:-1">−</button>${s.level}<button data-level="${side}:1">+</button></span></div>
+    <div class="box summs">${s.summs.map(n => `<div>${icon(DD + 'spell/' + SUMMONERS[n].icon + '.png', n[0], 'm')}<br>${n}</div>`).join('')}</div>
+    <div class="box"><h4>Runes</h4><div class="runes">${s.runeList.map(r => `<span>${r}</span>`).join('')}</div></div>
+    <div class="box"><div class="slots">${slots}</div>${picker}<div class="gold">${gold} gold</div></div>
+    <div class="box wide"><h4>Scenario inputs</h4>${inputs}</div>
+    <div class="box wide"><h4>Abilities <span class="${used > s.level ? 'warn' : ''}" style="text-transform:none">(${used}/${s.level} points)</span></h4>
+      <div class="abilities">${['AA', 'Q', 'W', 'E', 'R'].map(ability).join('')}<span style="width:10px"></span>${ability('S1')}${ability('S2')}</div></div>`;
+}
+
+function renderCombo() {
+  const lane = side => {
+    const s = state.sides[side];
+    let html = '';
+    sim.lanes[side].forEach((r, i) => {
+      const a = state.combo[side][i], key = `${side}:${r.id}`;
+      html += `<button class="dl ${a.delay > 0 ? 'has' : ''}" data-sel="${key}" title="delay before this action">${a.delay > 0 ? '+' + a.delay.toFixed(2) + 's' : '+'}</button>`;
+      const sel = state.sel === key;
+      html += `<div class="chip ${side} ${sel ? 'sel' : ''} ${r.error ? 'err' : ''}" draggable="true" data-chip="${key}"
+          title="${r.label} · start ${fmt(r.start)}">
+        <span class="n">${i + 1}</span>${r.stun ? '<span class="stun">⚡</span>' : ''}
+        ${icon(r.url, r.label === 'AA' ? 'AA' : r.label, '')}<span class="lb">${r.label}${a.crit === true ? '!' : ''}</span>
+        <span class="t">${r.start.toFixed(2)}s</span>
+        ${r.waitCd > 1e-6 ? `<span class="badge cd">CD ${r.waitCd.toFixed(1)}</span>` : ''}
+        ${r.waitCc > 1e-6 ? `<span class="badge cc">CC ${r.waitCc.toFixed(1)}</span>` : ''}</div>`;
+    });
+    const editor = state.sel?.startsWith(side + ':') ? renderEditor(side, +state.sel.split(':')[1]) : '';
+    return `<div class="lane" data-lane="${side}"><div class="who">${icon(DD + 'champion/' + s.champ + '.png', s.champ[0], 's')}${s.champ}</div>
+      ${html || '<span class="note" style="padding-top:8px">empty: click an ability above</span>'}</div>${editor}`;
+  };
+  document.getElementById('combo').innerHTML = lane('blue') + lane('red');
+  document.getElementById('banner').innerHTML = sim.errors.map(e => `<div class="banner">⚠ ${e.msg}</div>`).join('');
+}
+
+function renderEditor(side, id) {
+  const r = sim.lanes[side].find(x => x.id === id), a = state.combo[side].find(x => x.id === id), s = state.sides[side];
+  if (!r) return '';
+  const events = eventsFor(side).filter(e => e.t >= r.prevEnd - 1e-6);
+  const crit = actionInfo(side, r.key).def.attack ? `<span class="row">Crit <span class="seg">
+    ${[[null, `expected (${Math.round(s.crit * 100)} %)`], [true, 'crit'], [false, 'no crit']].map(([v, t]) =>
+      `<button class="${a.crit === v ? 'on' : ''}" data-crit="${v}">${t}</button>`).join('')}</span></span>` : '';
+  return `<div class="editor">
+    <div class="row" style="margin-bottom:4px"><strong>${s.champ} · ${r.label}</strong>${r.stun ? '<span class="note">⚡ stuns (Pyromania)</span>' : ''}</div>
+    <div class="facts"><span>start <b>${fmt(r.start)}</b></span><span>end <b>${fmt(r.end)}</b></span>
+      ${r.dmg ? `<span>damage <b>${Math.round(r.dmg)}</b></span>` : ''}${r.cdTo ? `<span>ready again <b>${fmt(r.cdTo)}</b></span>` : ''}
+      ${r.waitCd > 1e-6 ? `<span class="warn">waits ${fmt(r.waitCd)} for its cooldown</span>` : ''}
+      ${r.waitCc > 1e-6 ? `<span class="warn">waits ${fmt(r.waitCc)} while crowd controlled</span>` : ''}
+      ${r.error ? `<span class="warn">${r.error}</span>` : ''}</div>
+    <div class="row"><label class="row">Delay <input type="number" min="0" step="${TICK}" value="${a.delay.toFixed(3)}" data-delay> s</label>
+      <label class="row">Start at <select data-wait><option value="">pick an event…</option>
+        ${events.map(e => `<option value="${e.t}">${e.label} (${fmt(e.t)})</option>`).join('')}</select></label>
+      ${crit}<span style="flex:1"></span><button class="btn" data-remove>Remove</button></div></div>`;
+}
+
+function renderStats() {
+  const row = (label, f) => `<b>${label}</b>${['blue', 'red'].map(side => `<span>${f(side)}</span>`).join('')}`;
+  const dealt = side => sum(sim.hits.filter(h => h.from === side), h => h.value);
+  const lastHit = side => Math.max(0, ...sim.hits.filter(h => h.from === side).map(h => h.t));
+  const death = side => {
+    let acc = 0;
+    for (const h of sim.hits.filter(h => h.to === side).sort((a, b) => a.t - b.t)) if ((acc += h.value) >= state.sides[side].hp) return fmt(h.t);
+    return '—';
+  };
+  document.getElementById('stats').innerHTML = row('', side => `<b>${state.sides[side].champ}</b>`) +
+    row('Damage', side => Math.round(dealt(side)) + ' HP') +
+    row('Time', side => fmt(lastHit(side))) +
+    row('DPS', side => Math.round(dealt(side) / Math.max(lastHit(side), .1))) +
+    row('Dies at', death);
+}
+
+function seriesFor(side, { mode, group }) {
+  const hits = mode === 'damage' ? sim.hits.filter(h => h.from === side) : mode === 'tank' ? sim.hits.filter(h => h.to === side) : [];
+  const keyOf = h => group === 'subtype' ? TYPE_NAMES[h.type] : group === 'source' ? h.source : 'Total';
+  const points = [];
+  for (const h of hits) {
+    points.push({ t: h.t, key: keyOf(h), value: h.value });
+    if (mode === 'tank' && h.raw - h.value > .5) points.push({ t: h.t, key: group === 'subtype' ? 'Mitigated ' + keyOf(h) : 'Mitigated', value: h.raw - h.value });
+  }
+  return points;
+}
+
+function renderCharts() {
+  const duration = Math.max(3, Math.ceil((sim.end + .3) * 2) / 2);
+  document.getElementById('charts').innerHTML = ['blue', 'red'].map(side => {
+    const view = state.charts[side], btn = (attr, value, text) => `<button class="btn ${view[attr] === value ? 'on' : ''}" data-chart="${side}:${attr}:${value}">${text}</button>`;
+    return `<div class="chartcard ${side}"><div class="head"><strong>${state.sides[side].champ}</strong>
+      <div class="row">${btn('mode', 'damage', 'Damage')}${btn('mode', 'tank', 'Tank')}${btn('mode', 'heal', 'Heal')}</div>
+      <div class="row">${btn('group', 'subtype', 'subtype')}${btn('group', 'source', 'source')}${btn('group', 'total', 'total')}</div></div>
+      <div class="chart" data-chartbox="${side}"></div><div class="tip"></div></div>`;
+  }).join('');
+  for (const side of ['blue', 'red']) drawChart(side, duration);
+}
+
+function drawChart(side, duration) {
+  const box = document.querySelector(`[data-chartbox="${side}"]`), points = seriesFor(side, state.charts[side]);
+  if (!points.length) { box.innerHTML = '<p class="note" style="text-align:center;padding:40px 0">Nothing to show for this combo.</p>'; return; }
+  const keys = [...new Set(points.map(p => p.key))].sort((a, b) => a.startsWith('Mitigated') - b.startsWith('Mitigated'));
+  const color = k => SERIES_COLORS[k] || COLORS[k] || '#a855f7';
+  const left = 44, width = box.clientWidth - left - 8, height = 190, top = 6, x = t => left + t / duration * width;
+  const times = [0, ...new Set(points.map(p => p.t)), duration].sort((a, b) => a - b);
+  const cumulative = keys.map(k => times.map(t => sum(points.filter(p => p.key === k && p.t <= t + 1e-9), p => p.value)));
+  const total = times.map((_, i) => sum(cumulative, c => c[i]));
+  const maxY = Math.max(50, total[total.length - 1]) * 1.1, y = v => top + height - v / maxY * height;
+  let paths = '', base = times.map(() => 0);
+  cumulative.forEach((c, i) => {
+    const topV = c.map((v, k) => v + base[k]), n = times.length - 1;
+    let d = `M${x(0)},${y(topV[0])}`;
+    for (let k = 1; k <= n; k++) d += `H${x(times[k])}V${y(topV[k])}`;
+    d += `L${x(times[n])},${y(base[n])}`;
+    for (let k = n; k >= 1; k--) d += `V${y(base[k - 1])}H${x(times[k - 1])}`;
+    paths += `<path d="${d}Z" fill="${color(keys[i])}" fill-opacity=".55" stroke="${color(keys[i])}"/>`;
+    base = topV;
+  });
+  let axis = '';
+  for (let k = 0; k <= 4; k++) {
+    const v = maxY / 1.1 * k / 4;
+    axis += `<line x1="${left}" x2="${left + width}" y1="${y(v)}" y2="${y(v)}" stroke="#2e3746"/><text x="${left - 6}" y="${y(v) + 3}" text-anchor="end">${Math.round(v)}</text>`;
+  }
+  for (let t = 0; t <= duration + 1e-9; t += .5)
+    axis += `<line x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${top + height}" stroke="#2e3746"/><text x="${x(t)}" y="${top + height + 13}" text-anchor="middle">${t}</text>`;
+  box.innerHTML = `<div class="legend">${keys.map(k => `<span><i style="background:${color(k)}88;border-color:${color(k)}"></i>${k}</span>`).join('')}</div>
+    <svg width="${left + width + 8}" height="${height + top + 30}" style="display:block">${axis}${paths}
+    <text x="${left + width / 2}" y="${height + top + 27}" text-anchor="middle">Time (s)</text><line class="xl" y1="${top}" y2="${top + height}" stroke="#fff8" style="display:none"/></svg>`;
+  const svg = box.querySelector('svg'), line = svg.querySelector('.xl'), tip = box.parentElement.querySelector('.tip');
+  svg.onmousemove = e => {
+    const px = e.offsetX, t = (px - left) / width * duration;
+    if (t < 0 || t > duration) return svg.onmouseleave();
+    let k = 0;
+    while (k + 1 < times.length && times[k + 1] <= t) k++;
+    line.setAttribute('x1', px); line.setAttribute('x2', px); line.style.display = '';
+    tip.innerHTML = `<b>${fmt(t)}</b> · ${Math.round(total[k])}<br>` + keys.map((key, i) => `${key} ${Math.round(cumulative[i][k])}`).join('<br>');
+    tip.style.display = 'block';
+    tip.style.left = Math.min(px + 24, box.clientWidth - 150) + 'px';
+    tip.style.top = '70px';
+  };
+  svg.onmouseleave = () => { line.style.display = 'none'; tip.style.display = 'none'; };
+}
+
+function selectedAction() {
+  const [side, id] = state.sel.split(':'), list = state.combo[side], index = list.findIndex(a => a.id === +id);
+  return { side, list, index, a: list[index], row: sim.lanes[side].find(r => r.id === +id) };
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-add],[data-rank],[data-level],[data-slot],[data-pick],[data-sel],[data-chip],[data-crit],[data-remove],[data-chart]');
+  if (!t) return;
+  const d = t.dataset;
+  if (d.add) {
+    const [side, key] = d.add.split(':'), a = act(key);
+    state.combo[side].push(a);
+    state.sel = `${side}:${a.id}`;
+  } else if (d.rank) {
+    const [side, k, step] = d.rank.split(':'), ranks = state.sides[side].ranks;
+    ranks[k] = Math.max(0, Math.min(MAX_RANK[k], ranks[k] + +step));
+  } else if (d.level) {
+    const [side, step] = d.level.split(':'), s = state.sides[side];
+    s.level = Math.max(1, Math.min(18, s.level + +step));
+  } else if (d.slot) {
+    const [side, slot] = d.slot.split(':');
+    state.picker = state.picker?.side === side && state.picker.slot === +slot ? null : { side, slot: +slot };
+  } else if (d.pick !== undefined) {
+    state.sides[state.picker.side].items[state.picker.slot] = d.pick ? +d.pick : null;
+    state.picker = null;
+  } else if (d.sel || d.chip) {
+    const key = d.sel || d.chip;
+    state.sel = state.sel === key && d.chip ? null : key;
+  } else if (d.crit !== undefined) selectedAction().a.crit = d.crit === 'null' ? null : d.crit === 'true';
+  else if (d.remove !== undefined) { const { list, index } = selectedAction(); list.splice(index, 1); state.sel = null; }
+  else if (d.chart) { const [side, attr, value] = d.chart.split(':'); state.charts[side][attr] = value; }
+  render();
+});
+document.addEventListener('change', e => {
+  const d = e.target.dataset;
+  if (d.delay !== undefined) selectedAction().a.delay = Math.max(0, +e.target.value || 0);
+  else if (d.wait !== undefined && e.target.value !== '') { const { a, row } = selectedAction(); a.delay = Math.max(0, +e.target.value - row.prevEnd); }
+  else return;
+  render();
+});
+document.addEventListener('input', e => {
+  if (e.target.dataset.input === undefined) return;
+  const [side, id] = e.target.dataset.input.split(':');
+  state.sides[side].inputs[id] = +e.target.value;
+  render();
+});
+
+// Drag and drop only reorders within one champion's row; timing comes from the delays.
+document.addEventListener('dragstart', e => {
+  const chip = e.target.closest('[data-chip]');
+  if (chip) { state.dragId = chip.dataset.chip; e.dataTransfer.effectAllowed = 'move'; }
+});
+document.addEventListener('dragover', e => {
+  const chip = e.target.closest('[data-chip]');
+  if (!chip || !state.dragId || chip.dataset.chip.split(':')[0] !== state.dragId.split(':')[0]) return;
+  e.preventDefault();
+  document.querySelectorAll('.dragover').forEach(c => c.classList.remove('dragover'));
+  chip.classList.add('dragover');
+});
+document.addEventListener('drop', e => {
+  const chip = e.target.closest('[data-chip]');
+  if (!chip || !state.dragId) return;
+  e.preventDefault();
+  const [side, fromId] = state.dragId.split(':'), toId = +chip.dataset.chip.split(':')[1], list = state.combo[side];
+  if (toId === +fromId) return;
+  const moved = list.splice(list.findIndex(a => a.id === +fromId), 1)[0];
+  list.splice(list.findIndex(a => a.id === toId), 0, moved);
+  state.dragId = null;
+  render();
+});
+document.addEventListener('dragend', () => { state.dragId = null; document.querySelectorAll('.dragover').forEach(c => c.classList.remove('dragover')); });
+window.addEventListener('resize', render);
+render();
+</script>
+</body>
+</html>

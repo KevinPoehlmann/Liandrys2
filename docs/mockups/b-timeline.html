@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liandrys2 Mockup B</title>
+<style>
+:root {
+  --bg: #0f1420; --panel: #182030; --panel2: #202a3c; --line: #2e3a50; --text: #e6e9ef; --muted: #8b95a8;
+  --blue: #3b82f6; --blue-soft: #1e3a8a; --red: #ef4444; --red-soft: #7f1d1d; --accent: #fbbf24;
+  --label: 110px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.page { max-width: 1100px; margin: 0 auto; padding: 16px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+header h1 { font-size: 20px; margin: 0; }
+.note { color: var(--muted); font-size: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+.muted { color: var(--muted); }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pill { border: 1px solid var(--line); background: var(--panel2); border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+.pill.on { border-color: var(--accent); color: var(--accent); }
+.btn { border: 1px solid var(--line); background: var(--panel2); border-radius: 6px; padding: 4px 10px; }
+.btn:hover:not(:disabled) { border-color: var(--muted); }
+.btn:disabled { opacity: .35; cursor: default; }
+.icon { width: 28px; height: 28px; border-radius: 5px; object-fit: cover; display: inline-flex; align-items: center; justify-content: center;
+  background: #2a3448; font-size: 11px; font-weight: 600; flex: none; }
+.icon.s { width: 20px; height: 20px; border-radius: 4px; font-size: 9px; }
+.icon.l { width: 44px; height: 44px; border-radius: 8px; }
+
+/* matchup */
+.matchup { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: stretch; }
+.side { border-radius: 10px; padding: 10px; display: flex; gap: 10px; align-items: center; cursor: pointer; border: 2px solid transparent; }
+.side.blue { background: linear-gradient(90deg, var(--blue-soft), var(--panel)); }
+.side.red { background: linear-gradient(270deg, var(--red-soft), var(--panel)); flex-direction: row-reverse; text-align: right; }
+.side.open { border-color: var(--accent); }
+.side .name { font-weight: 700; font-size: 16px; }
+.side .mini { display: flex; gap: 3px; margin-top: 4px; }
+.side.red .mini { justify-content: flex-end; }
+.vs { align-self: center; color: var(--muted); font-weight: 700; }
+.setup { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+.setup h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.stepper { display: inline-flex; align-items: center; gap: 6px; }
+.stepper button { width: 24px; height: 24px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel2); padding: 0; }
+.ranks { display: grid; grid-template-columns: repeat(4, auto); gap: 6px 10px; justify-content: start; }
+.slots { display: grid; grid-template-columns: repeat(6, 36px); gap: 4px; }
+.slot { width: 36px; height: 36px; border-radius: 6px; border: 1px dashed var(--line); background: #141b28; padding: 0; overflow: hidden; }
+.slot img { width: 100%; height: 100%; display: block; }
+.picker { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.picker button { padding: 2px; border: 1px solid var(--line); background: var(--panel2); border-radius: 6px; display: flex; align-items: center; gap: 4px; font-size: 11px; }
+
+/* timeline + chart share one x axis */
+.timebox { position: relative; user-select: none; }
+.trow { display: flex; }
+.trow > .lbl { width: var(--label); flex: none; padding-right: 8px; }
+.trow > .track { position: relative; flex: 1; min-width: 0; }
+.ruler .track { height: 22px; border-bottom: 1px solid var(--line); }
+.tick { position: absolute; top: 0; height: 100%; border-left: 1px solid var(--line); font-size: 10px; color: var(--muted); padding-left: 3px; }
+.lane { border-bottom: 1px solid var(--line); }
+.lane > .lbl { display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; font-size: 13px; }
+.lane.active > .lbl::before { content: ""; width: 3px; align-self: stretch; border-radius: 2px; background: var(--accent); }
+.lane .track { cursor: copy; background-image: linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px); }
+.block { position: absolute; top: 8px; height: 30px; border-radius: 6px; display: flex; align-items: center; gap: 4px; padding: 0 4px;
+  font-size: 11px; font-weight: 600; overflow: hidden; white-space: nowrap; cursor: grab; border: 1px solid rgba(255,255,255,.18); }
+.block.blue { background: #2557b8; } .block.red { background: #b03030; }
+.block.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+.block.err { background: repeating-linear-gradient(45deg, #5a1d1d, #5a1d1d 5px, #3b1414 5px, #3b1414 10px); border-color: var(--red); }
+.block.stun::after { content: "⚡"; position: absolute; right: 2px; top: -1px; font-size: 10px; }
+.gap { position: absolute; top: 22px; height: 2px; }
+.gap.delay { border-top: 2px dashed #64748b; cursor: pointer; }
+.gap.cd { border-top: 2px dotted var(--accent); }
+.gap.ccw { border-top: 2px dotted #f87171; }
+.gap span { position: absolute; top: -15px; left: 50%; transform: translateX(-50%); font-size: 10px; color: var(--muted); white-space: nowrap; }
+.cc { position: absolute; top: 2px; height: 42px; border-radius: 4px; pointer-events: none;
+  background: repeating-linear-gradient(135deg, rgba(248,113,113,.28), rgba(248,113,113,.28) 4px, transparent 4px, transparent 8px);
+  border: 1px solid rgba(248,113,113,.6); }
+.cc span { position: absolute; bottom: -1px; right: 3px; font-size: 9px; color: #fca5a5; }
+.hit { position: absolute; top: 40px; width: 6px; height: 6px; transform: translateX(-3px) rotate(45deg); background: #fff; opacity: .8; }
+.sub { position: absolute; height: 8px; border-radius: 3px; font-size: 9px; line-height: 8px; padding-left: 3px; color: #0f1420; overflow: hidden; white-space: nowrap; }
+.sub.cdbar { background: rgba(148,163,184,.35); color: var(--text); }
+.sub.buff { background: rgba(250,204,21,.55); }
+.sub.debuff { background: rgba(248,113,113,.55); }
+.snapline { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--accent); pointer-events: none; }
+.xhair { position: absolute; top: 0; bottom: 0; border-left: 1px solid rgba(255,255,255,.35); pointer-events: none; display: none; }
+.xtip { position: absolute; top: 4px; background: #0b0f18ee; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 11px;
+  pointer-events: none; display: none; z-index: 2; min-width: 120px; }
+.xtip .k { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
+
+.palette { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.pal { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--panel2); border-radius: 7px; padding: 3px 7px 3px 3px; }
+.pal kbd { font-size: 10px; color: var(--muted); font-family: inherit; }
+.pal sup { font-size: 9px; color: var(--muted); }
+.detail { margin-top: 10px; padding: 10px; border-radius: 8px; background: var(--panel2); min-height: 52px; }
+.detail .facts { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
+.detail .facts b { color: var(--text); font-weight: 600; }
+.detail input[type=number] { width: 72px; background: #141b28; border: 1px solid var(--line); color: var(--text); border-radius: 5px; padding: 3px 5px; }
+.detail select { background: #141b28; border: 1px solid var(--line); color: var(--text); border-radius: 5px; padding: 3px 5px; max-width: 260px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 3px 8px; font-size: 12px; }
+.seg button.on { background: var(--accent); color: #111; }
+.warn { color: #fca5a5; }
+.banner { margin-top: 8px; padding: 6px 10px; border-radius: 6px; background: #3b1414; border: 1px solid var(--red); font-size: 12px; }
+
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+.tile { background: var(--panel2); border-radius: 8px; padding: 8px 10px; }
+.tile .v { font-size: 20px; font-weight: 700; }
+.tile .t { font-size: 11px; color: var(--muted); }
+.breakdown { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 8px; align-items: center; font-size: 12px; margin-top: 8px; }
+.breakdown .bar { height: 8px; border-radius: 3px; }
+svg text { fill: var(--muted); font-size: 10px; }
+
+@media (max-width: 700px) {
+  :root { --label: 64px; }
+  .matchup { grid-template-columns: 1fr; }
+  .vs { display: none; }
+  .tiles { grid-template-columns: repeat(2, 1fr); }
+  .lane > .lbl span.nm { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Liandrys2</h1>
+    <div class="note">Mockup B: timeline first · fake data, all numbers are made up</div>
+  </header>
+
+  <section class="card">
+    <div class="matchup" id="matchup"></div>
+    <div id="setup"></div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content: space-between; margin-bottom: 6px;">
+      <strong>Combo</strong>
+      <div class="row" id="layers"></div>
+    </div>
+    <div class="timebox" id="timebox"></div>
+    <div class="palette" id="palette"></div>
+    <div id="banner"></div>
+    <div class="detail" id="detail"></div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content: space-between;">
+      <strong>Result</strong>
+      <div class="row" id="targets"></div>
+    </div>
+    <div class="tiles" id="tiles"></div>
+    <div class="timebox" id="chartbox"></div>
+    <div class="breakdown" id="breakdown"></div>
+  </section>
+</div>
+
+<script src="fake-sim.js"></script>
+<script>
+const state = {
+  sides: {
+    blue: { champ: 'Annie', level: 11, ranks: { q: 5, w: 3, e: 1, r: 2 }, items: [6655, 3020, 3089, null, null, null],
+      summs: ['Flash', 'Ignite'], runes: 'Electrocute · Domination + Sorcery', inputs: { pyro: 2 }, hp: 1450, armor: 30, mr: 30, crit: 0 },
+    red: { champ: 'Aatrox', level: 8, ranks: { q: 4, w: 1, e: 2, r: 1 }, items: [6692, 3047, null, null, null, null],
+      summs: ['Flash', 'Ignite'], runes: 'Conqueror · Precision + Resolve', inputs: {}, hp: 1500, armor: 45, mr: 40, crit: .2 },
+  },
+  combo: {
+    blue: [act('AA'), act('Q'), act('W'), act('S2'), act('R'), act('AA', .3)],
+    red: [act('AA'), act('Q'), act('Q'), act('Q'), act('E'), act('W'), act('AA')],
+  },
+  active: 'blue', sel: null, setupOpen: null, picker: null, target: 'red', snap: true,
+  layers: { cc: true, cd: false, buffs: false, hits: false },
+};
+let sim = null, scale = null, drag = null, suppressClick = false;
+
+function render() {
+  sim = simulate();
+  renderMatchup(); renderSetup(); renderLayers(); renderTimeline(); renderPalette(); renderDetail(); renderResult();
+}
+
+function renderMatchup() {
+  const card = side => {
+    const s = state.sides[side];
+    const items = s.items.filter(Boolean).map(id => icon(DD + 'item/' + id + '.png', '', 's')).join('');
+    const summs = s.summs.map(n => icon(DD + 'spell/' + SUMMONERS[n].icon + '.png', n[0], 's')).join('');
+    return `<div class="side ${side} ${state.setupOpen === side ? 'open' : ''}" data-setup="${side}">
+      ${icon(DD + 'champion/' + s.champ + '.png', s.champ[0], 'l')}
+      <div><div class="name">${s.champ} <span class="muted" style="font-weight:400">lvl ${s.level}</span></div>
+      <div class="mini">${summs}<span style="width:6px"></span>${items}</div>
+      <div class="note">${s.runes} · ${state.setupOpen === side ? 'close setup ▴' : 'edit setup ▾'}</div></div></div>`;
+  };
+  document.getElementById('matchup').innerHTML = card('blue') + '<div class="vs">vs</div>' + card('red');
+}
+
+function renderSetup() {
+  const side = state.setupOpen, el = document.getElementById('setup');
+  if (!side) { el.innerHTML = ''; return; }
+  const s = state.sides[side], c = CHAMPS[s.champ];
+  const used = sum(Object.values(s.ranks), x => x);
+  const ranks = ['q', 'w', 'e', 'r'].map(k => `<span class="stepper">${icon(DD + 'spell/' + s.champ + k.toUpperCase() + '.png', k.toUpperCase(), 's')}
+      <button data-rank="${k}" data-d="-1">−</button><b>${s.ranks[k]}</b><button data-rank="${k}" data-d="1">+</button></span>`).join('');
+  const slots = s.items.map((id, i) => `<button class="slot" data-slot="${i}" title="${id ? ITEMS[id].n : 'empty'}">
+      ${id ? `<img src="${DD}item/${id}.png" alt="">` : ''}</button>`).join('');
+  const picker = state.picker === null ? '' : `<div class="picker">${c.pool.map(id =>
+      `<button data-pick="${id}">${icon(DD + 'item/' + id + '.png', '', 's')}${ITEMS[id].n}</button>`).join('')}
+      <button data-pick="">clear slot</button></div>`;
+  const inputs = c.inputs.length ? c.inputs.map(inp => `<label class="row">${inp.label}
+      <input type="range" min="${inp.min}" max="${inp.max}" value="${s.inputs[inp.id]}" data-input="${inp.id}"><b>${s.inputs[inp.id]}</b></label>`).join('')
+    : '<span class="muted">This champion has no scenario inputs.</span>';
+  el.innerHTML = `<div class="setup">
+    <div><h4>Level and ability points</h4>
+      <span class="stepper">Level <button data-level="-1">−</button><b>${s.level}</b><button data-level="1">+</button></span>
+      <div class="ranks" style="margin-top:8px">${ranks}</div>
+      <div class="note ${used > s.level ? 'warn' : ''}">${used} / ${s.level} points</div></div>
+    <div><h4>Items</h4><div class="slots">${slots}</div>${picker}</div>
+    <div><h4>Summoner spells and runes</h4>
+      <div class="row">${s.summs.map(n => icon(DD + 'spell/' + SUMMONERS[n].icon + '.png', n[0])).join('')}</div>
+      <div class="note" style="margin-top:6px">${s.runes}<br>(rune picker like today, not part of this mockup)</div></div>
+    <div><h4>Scenario inputs</h4>${inputs}</div>
+  </div>`;
+}
+
+function renderLayers() {
+  const names = { cc: 'CC', cd: 'Cooldowns', buffs: 'Buffs', hits: 'Hits' };
+  document.getElementById('layers').innerHTML = '<span class="note">show:</span>' +
+    Object.keys(names).map(k => `<button class="pill ${state.layers[k] ? 'on' : ''}" data-layer="${k}">${names[k]}</button>`).join('') +
+    `<button class="pill ${state.snap ? 'on' : ''}" data-snap>Snap</button>`;
+}
+
+function laneHeight() { return 48 + (state.layers.cd ? 12 * 3 : 0) + (state.layers.buffs ? 12 : 0); }
+
+function renderTimeline() {
+  const box = document.getElementById('timebox');
+  const label = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--label'));
+  const width = box.clientWidth - label;
+  const duration = Math.max(3, Math.ceil((sim.end + .4) * 2) / 2);
+  scale = { label, width, duration, pps: width / duration, x: t => t * width / duration };
+  const step = [.25, .5, 1, 2, 5].find(s => s * scale.pps >= 55) || 5;
+  let ticks = '';
+  for (let t = 0; t <= duration + 1e-9; t += step) ticks += `<div class="tick" style="left:${scale.x(t)}px">${+t.toFixed(2)}s</div>`;
+
+  const lane = side => {
+    const s = state.sides[side], h = laneHeight(), x = scale.x;
+    let html = '', lastRight = -99;
+    for (const cc of state.layers.cc ? sim.cc[side] : [])
+      html += `<div class="cc" style="left:${x(cc.from)}px;width:${x(cc.to - cc.from)}px"><span>${cc.name}</span></div>`;
+    for (const r of sim.lanes[side]) {
+      if (r.earliest > r.prevEnd + 1e-6) html += gap('delay', r.prevEnd, r.earliest, '+' + (r.earliest - r.prevEnd).toFixed(2), r.id);
+      if (r.waitCd > 1e-6) html += gap('cd', r.earliest, r.earliest + r.waitCd, 'CD', r.id);
+      if (r.waitCc > 1e-6) html += gap('ccw', r.start - r.waitCc, r.start, 'CC', r.id);
+      // Instant actions get a minimum width; they are nudged right so they never cover each other.
+      const left = Math.max(x(r.start), lastRight + 1), w = Math.max(26, x(r.end - r.start));
+      lastRight = left + w;
+      const sel = state.sel && state.sel.id === r.id;
+      html += `<div class="block ${side} ${sel ? 'sel' : ''} ${r.error ? 'err' : ''} ${r.stun ? 'stun' : ''}" data-block="${r.id}" data-side="${side}"
+        style="left:${left}px;width:${w}px" title="${r.label} · ${fmt(r.start)} → ${fmt(r.end)}">${icon(r.url, r.label === 'AA' ? 'AA' : r.label, 's')}${w > 44 ? r.label : ''}</div>`;
+      if (state.layers.hits && r.dmg && !r.error) html += `<div class="hit" style="left:${x(r.hit)}px"></div>`;
+    }
+    if (state.layers.cd) {
+      const rows = ['Q', 'W', 'E', 'R', 'S1', 'S2'];
+      const bars = sim.lanes[side].filter(r => r.cdTo);
+      const lines = {};
+      for (const b of bars) {
+        const key = b.key.startsWith('S') ? 'S' : b.key, row = lines[key] ??= Object.keys(lines).length;
+        if (row > 2) continue;
+        const to = Math.min(b.cdTo, scale.duration);
+        html += `<div class="sub cdbar" style="top:${48 + row * 12}px;left:${x(b.cdFrom)}px;width:${x(to - b.cdFrom)}px"
+          title="${b.label} ready at ${fmt(b.cdTo)}">${b.label} ${b.cdTo > scale.duration ? '→ ' + fmt(b.cdTo) : ''}</div>`;
+      }
+    }
+    if (state.layers.buffs) {
+      const top = 48 + (state.layers.cd ? 36 : 0);
+      for (const b of sim.buffs[side])
+        html += `<div class="sub ${b.debuff ? 'debuff' : 'buff'}" style="top:${top}px;left:${x(b.from)}px;width:${x(Math.min(b.to, scale.duration) - b.from)}px">${b.name}</div>`;
+    }
+    return `<div class="trow lane ${state.active === side ? 'active' : ''}" data-lane="${side}">
+      <div class="lbl" data-activate="${side}">${icon(DD + 'champion/' + s.champ + '.png', s.champ[0])}<span class="nm">${s.champ}</span></div>
+      <div class="track" data-track="${side}" style="height:${h}px">${html}</div></div>`;
+  };
+  box.innerHTML = `<div class="trow ruler"><div class="lbl"></div><div class="track">${ticks}</div></div>
+    ${lane('blue')}${lane('red')}<div class="xhair"></div>`;
+}
+function gap(kind, from, to, text, id) {
+  const w = scale.x(to - from);
+  return `<div class="gap ${kind}" data-block="${id}" style="left:${scale.x(from)}px;width:${w}px">${w > 30 ? `<span>${text}</span>` : ''}</div>`;
+}
+
+function renderPalette() {
+  const side = state.active, s = state.sides[side];
+  const buttons = KEYS.map(key => {
+    const info = actionInfo(side, key), hot = Object.keys(HOTKEYS).find(k => HOTKEYS[k] === key);
+    return `<button class="pal" data-add="${key}" ${info.rank ? '' : 'disabled title="no ability points"'}>
+      ${icon(info.url, key === 'AA' ? 'AA' : key, 's')}${info.name}${key.length === 1 && key !== 'A' ? `<sup>${info.rank}</sup>` : ''}<kbd>${hot.toUpperCase()}</kbd></button>`;
+  }).join('');
+  document.getElementById('palette').innerHTML = `<span class="note">Add to <b style="color:var(--text)">${s.champ}</b> (Tab switches):</span>
+    ${buttons}<span style="flex:1"></span><button class="btn" data-clear>Clear lane</button>`;
+  document.getElementById('banner').innerHTML = sim.errors.map(e => `<div class="banner">⚠ ${e.msg}</div>`).join('');
+}
+
+function selectedRow() {
+  if (!state.sel) return null;
+  return sim.lanes[state.sel.side].find(r => r.id === state.sel.id) || null;
+}
+function renderDetail() {
+  const el = document.getElementById('detail'), r = selectedRow();
+  if (!r) {
+    el.innerHTML = `<div class="note">Click a block for its details. Drag it to change its delay (snaps to ticks and to events of the other lane).
+      Click an empty spot of a lane to make it active. Keys: A Q W E R D F add, Delete removes, ← → move the selection.</div>`;
+    return;
+  }
+  const a = state.combo[r.side].find(x => x.id === r.id), s = state.sides[r.side];
+  const events = eventsFor(r.side).filter(e => e.t >= r.prevEnd - 1e-6);
+  const waits = [r.waitCd > 1e-6 && `waits ${fmt(r.waitCd)} for its cooldown`, r.waitCc > 1e-6 && `waits ${fmt(r.waitCc)} while crowd controlled`].filter(Boolean);
+  const crit = actionInfo(r.side, r.key).def.attack ? `<span class="row">Crit <span class="seg">
+      ${[[null, `expected (${Math.round(s.crit * 100)} %)`], [true, 'crit'], [false, 'no crit']].map(([v, t]) =>
+        `<button class="${a.crit === v ? 'on' : ''}" data-crit="${v}">${t}</button>`).join('')}</span></span>` : '';
+  el.innerHTML = `<div class="row">${icon(r.url, r.label, '')}<strong>${s.champ} · ${r.label}</strong>
+      <span class="muted">${r.key === 'AA' || r.key.startsWith('S') ? '' : 'rank ' + r.rank}</span>
+      ${r.stun ? '<span class="pill">⚡ stuns (Pyromania)</span>' : ''}
+      ${r.stacks !== undefined ? `<span class="note">Pyromania stacks after: ${r.stacks}</span>` : ''}</div>
+    <div class="facts"><span>start <b>${fmt(r.start)}</b></span><span>end <b>${fmt(r.end)}</b></span>
+      ${r.dmg ? `<span>hits <b>${fmt(r.hit)}</b></span><span>damage <b>${Math.round(r.dmg)}</b></span>` : ''}
+      ${r.cdTo ? `<span>ready again <b>${fmt(r.cdTo)}</b></span>` : ''}
+      ${waits.map(w => `<span class="warn">${w}</span>`).join('')}
+      ${r.error ? `<span class="warn">${r.error}</span>` : ''}</div>
+    <div class="row">
+      <label class="row">Delay <input type="number" min="0" step="${TICK}" value="${a.delay.toFixed(3)}" data-delay> s</label>
+      <label class="row">Start at <select data-wait><option value="">pick an event…</option>
+        ${events.map(e => `<option value="${e.t}">${e.label} (${fmt(e.t)})</option>`).join('')}</select></label>
+      ${crit}
+      <span style="flex:1"></span>
+      <button class="btn" data-move="-1">◀</button><button class="btn" data-move="1">▶</button>
+      <button class="btn" data-remove>Remove</button>
+    </div>`;
+}
+
+function renderResult() {
+  const target = state.target, attacker = other(target), t = state.sides[target];
+  document.getElementById('targets').innerHTML = ['red', 'blue'].map(side =>
+    `<button class="pill ${state.target === side ? 'on' : ''}" data-target="${side}">damage to ${state.sides[side].champ}</button>`).join('');
+  const hits = sim.hits.filter(h => h.to === target).sort((a, b) => a.t - b.t);
+  const total = sum(hits, h => h.value), last = hits.length ? hits[hits.length - 1].t : 0;
+  let acc = 0, death = null;
+  for (const h of hits) { acc += h.value; if (death === null && acc >= t.hp) death = h.t; }
+  document.getElementById('tiles').innerHTML = [
+    [Math.round(total), `damage to ${t.champ} (after resistances)`],
+    [Math.round(Math.max(0, t.hp - total)) + ' / ' + t.hp, 'health left'],
+    [fmt(last), 'until the last hit'],
+    [death === null ? '—' : fmt(death), death === null ? `${t.champ} survives` : `${t.champ} dies`],
+  ].map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="t">${l}</div></div>`).join('');
+
+  const sources = [...new Set(hits.map(h => h.source))];
+  const bySource = Object.fromEntries(sources.map(s => [s, sum(hits.filter(h => h.source === s), h => h.value)]));
+  document.getElementById('breakdown').innerHTML = sources.sort((a, b) => bySource[b] - bySource[a]).map(s =>
+    `<span><span class="icon s" style="background:${COLORS[s]};width:10px;height:10px"></span> ${s}</span>
+     <div class="bar" style="width:${bySource[s] / total * 100}%;background:${COLORS[s]}"></div><span>${Math.round(bySource[s])}</span>`).join('');
+  renderChart(hits, sources, t, death, attacker);
+}
+
+function renderChart(hits, sources, target, death) {
+  const box = document.getElementById('chartbox'), { label, width, duration, x } = scale, height = 200, top = 10;
+  const times = [0, ...new Set(hits.map(h => h.t)), duration].sort((a, b) => a - b);
+  const cumulative = sources.map(s => times.map(t => sum(hits.filter(h => h.source === s && h.t <= t + 1e-9), h => h.value)));
+  const total = times.map((_, k) => sum(cumulative, c => c[k]));
+  const maxY = Math.max(100, total[total.length - 1], target.hp <= total[total.length - 1] * 1.4 ? target.hp : 0) * 1.08;
+  const y = v => top + height - v / maxY * height;
+  let paths = '', base = times.map(() => 0);
+  cumulative.forEach((c, i) => {
+    const topV = c.map((v, k) => v + base[k]), n = times.length - 1;
+    let d = `M${label + x(times[0])},${y(topV[0])}`;
+    for (let k = 1; k <= n; k++) d += `H${label + x(times[k])}V${y(topV[k])}`;
+    d += `L${label + x(times[n])},${y(base[n])}`;
+    for (let k = n; k >= 1; k--) d += `V${y(base[k - 1])}H${label + x(times[k - 1])}`;
+    paths += `<path d="${d}Z" fill="${COLORS[sources[i]]}" fill-opacity=".75" stroke="${COLORS[sources[i]]}"/>`;
+    base = topV;
+  });
+  let axis = '';
+  for (let k = 0; k <= 4; k++) {
+    const v = maxY / 1.08 * k / 4;
+    axis += `<line x1="${label}" x2="${label + width}" y1="${y(v)}" y2="${y(v)}" stroke="#2e3a50"/>
+      <text x="${label - 6}" y="${y(v) + 3}" text-anchor="end">${Math.round(v)}</text>`;
+  }
+  const hpLine = target.hp < maxY ? `<line x1="${label}" x2="${label + width}" y1="${y(target.hp)}" y2="${y(target.hp)}" stroke="#ef4444" stroke-dasharray="4 4"/>
+    <text x="${label + width - 4}" y="${y(target.hp) - 4}" text-anchor="end">${target.champ} health ${target.hp}</text>` : '';
+  const deathMark = death === null ? '' : `<line x1="${label + x(death)}" x2="${label + x(death)}" y1="${top}" y2="${top + height}" stroke="#ef4444"/>
+    <text x="${label + x(death) + 4}" y="${top + 10}">☠ ${fmt(death)}</text>`;
+  box.innerHTML = `<svg width="${label + width}" height="${height + top + 18}" style="display:block">${axis}${paths}${hpLine}${deathMark}
+    <text x="${label + width}" y="${height + top + 14}" text-anchor="end">time (same axis as the combo above)</text></svg>
+    <div class="xhair"></div><div class="xtip"></div>`;
+  box._data = { times, cumulative, sources, total };
+}
+
+// One crosshair across the combo and the chart: hovering either shows the same moment in both.
+function showCrosshair(clientX) {
+  const boxes = [document.getElementById('timebox'), document.getElementById('chartbox')];
+  const rect = boxes[0].getBoundingClientRect(), px = clientX - rect.left - scale.label;
+  const inside = px >= 0 && px <= scale.width;
+  for (const b of boxes) {
+    const line = b.querySelector('.xhair');
+    line.style.display = inside ? 'block' : 'none';
+    line.style.left = scale.label + px + 'px';
+  }
+  const tip = document.getElementById('chartbox').querySelector('.xtip'), data = document.getElementById('chartbox')._data;
+  if (!inside || !data) { tip.style.display = 'none'; return; }
+  const t = px / scale.pps;
+  let k = 0;
+  while (k + 1 < data.times.length && data.times[k + 1] <= t) k++;
+  tip.innerHTML = `<b>${fmt(t)}</b> · total ${Math.round(data.total[k])}<br>` + data.sources.map((s, i) =>
+    `<span class="k" style="background:${COLORS[s]}"></span>${s} ${Math.round(data.cumulative[i][k])}`).join('<br>');
+  tip.style.display = 'block';
+  const left = scale.label + px + 10;
+  tip.style.left = (left + 140 > scale.label + scale.width ? left - 160 : left) + 'px';
+}
+function hideCrosshair() {
+  for (const id of ['timebox', 'chartbox']) document.getElementById(id).querySelectorAll('.xhair,.xtip').forEach(e => e.style.display = 'none');
+}
+
+function addAction(key) {
+  const side = state.active;
+  if (!actionInfo(side, key).rank) return;
+  const a = act(key);
+  state.combo[side].push(a);
+  state.sel = { side, id: a.id };
+  render();
+}
+function findAction() {
+  if (!state.sel) return {};
+  const list = state.combo[state.sel.side];
+  const index = list.findIndex(a => a.id === state.sel.id);
+  return { list, index, a: list[index] };
+}
+
+document.addEventListener('click', e => {
+  if (suppressClick) { suppressClick = false; return; }
+  const gapEl = e.target.closest('.gap');
+  if (gapEl) {
+    state.sel = { side: gapEl.closest('[data-lane]').dataset.lane, id: +gapEl.dataset.block };
+    return render();
+  }
+  const t = e.target.closest('[data-setup],[data-rank],[data-level],[data-slot],[data-pick],[data-layer],[data-snap],[data-add],[data-clear],[data-activate],[data-move],[data-remove],[data-crit],[data-target],[data-track]');
+  if (!t) return;
+  const d = t.dataset, side = state.setupOpen, s = side && state.sides[side];
+  if (d.setup) { state.setupOpen = state.setupOpen === d.setup ? null : d.setup; state.picker = null; }
+  else if (d.rank) { const k = d.rank; s.ranks[k] = Math.max(0, Math.min(MAX_RANK[k], s.ranks[k] + +d.d)); }
+  else if (d.level) s.level = Math.max(1, Math.min(18, s.level + +d.level));
+  else if (d.slot) state.picker = state.picker === +d.slot ? null : +d.slot;
+  else if (d.pick !== undefined) { s.items[state.picker] = d.pick ? +d.pick : null; state.picker = null; }
+  else if (d.layer) state.layers[d.layer] = !state.layers[d.layer];
+  else if (d.snap !== undefined) state.snap = !state.snap;
+  else if (d.add) return addAction(d.add);
+  else if (d.clear !== undefined) { state.combo[state.active] = []; state.sel = null; }
+  else if (d.activate) state.active = d.activate;
+  else if (d.track) { if (e.target === t) { state.active = d.track; state.sel = null; } else return; }
+  else if (d.move) {
+    const { list, index } = findAction(), to = index + +d.move;
+    if (to < 0 || to >= list.length) return;
+    [list[index], list[to]] = [list[to], list[index]];
+  }
+  else if (d.remove !== undefined) { const { list, index } = findAction(); list.splice(index, 1); state.sel = null; }
+  else if (d.crit !== undefined) findAction().a.crit = d.crit === 'null' ? null : d.crit === 'true';
+  else if (d.target) state.target = d.target;
+  render();
+});
+
+document.addEventListener('change', e => {
+  const d = e.target.dataset;
+  if (d.delay !== undefined) findAction().a.delay = Math.max(0, +e.target.value || 0);
+  else if (d.wait !== undefined && e.target.value !== '') {
+    const r = selectedRow();
+    findAction().a.delay = Math.max(0, +e.target.value - r.prevEnd);
+  } else return;
+  render();
+});
+document.addEventListener('input', e => {
+  if (e.target.dataset.input === undefined) return;
+  state.sides[state.setupOpen].inputs[e.target.dataset.input] = +e.target.value;
+  render();
+});
+
+// Dragging a block changes the delay before it; the simulation then decides where it really lands.
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('.block');
+  if (!b) return;
+  const side = b.dataset.side, id = +b.dataset.block, row = sim.lanes[side].find(r => r.id === id);
+  const a = state.combo[side].find(x => x.id === id);
+  drag = { side, id, x0: e.clientX, delay0: a.delay, start0: row.earliest, moved: false };
+  state.sel = { side, id }; state.active = side;
+  render();
+  e.preventDefault();
+});
+window.addEventListener('pointermove', e => {
+  if (drag) {
+    const dx = e.clientX - drag.x0;
+    if (Math.abs(dx) > 3) drag.moved = true;
+    if (!drag.moved) return;
+    let t = drag.start0 + dx / scale.pps, snapped = null;
+    if (state.snap) {
+      for (const ev of eventsFor(drag.side)) if (Math.abs(scale.x(ev.t - t)) < 8) { snapped = ev.t; break; }
+    }
+    if (snapped !== null) t = snapped;
+    const a = state.combo[drag.side].find(x => x.id === drag.id);
+    const delay = Math.max(0, drag.delay0 + t - drag.start0);
+    a.delay = snapped !== null ? delay : Math.round(delay / TICK) * TICK;
+    render();
+    if (snapped !== null) document.querySelector(`[data-track="${drag.side}"]`).insertAdjacentHTML('beforeend',
+      `<div class="snapline" style="left:${scale.x(snapped)}px"></div>`);
+  }
+  if (e.target.closest && e.target.closest('#timebox,#chartbox')) showCrosshair(e.clientX); else hideCrosshair();
+});
+// The pointerdown re-render replaced the block, so the browser sends the click to the lane, which would deselect it.
+window.addEventListener('pointerup', () => { if (drag) { drag = null; suppressClick = true; render(); } });
+
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input,select')) return;
+  const key = HOTKEYS[e.key.toLowerCase()];
+  if (key) return addAction(key);
+  if (e.key === 'Tab') { e.preventDefault(); state.active = other(state.active); state.sel = null; return render(); }
+  if (!state.sel) return;
+  const { list, index } = findAction();
+  if (e.key === 'Delete' || e.key === 'Backspace') { list.splice(index, 1); state.sel = null; }
+  else if (e.key === 'ArrowLeft' && index > 0) state.sel.id = list[index - 1].id;
+  else if (e.key === 'ArrowRight' && index < list.length - 1) state.sel.id = list[index + 1].id;
+  else return;
+  render();
+});
+window.addEventListener('resize', render);
+render();
+</script>
+</body>
+</html>
