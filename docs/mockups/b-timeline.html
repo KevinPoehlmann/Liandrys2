@@ -25,12 +25,16 @@ header h1 { font-size: 20px; margin: 0; }
 .btn { border: 1px solid var(--line); background: var(--panel2); border-radius: 6px; padding: 4px 10px; }
 .btn:hover:not(:disabled) { border-color: var(--muted); }
 .btn:disabled { opacity: .35; cursor: default; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 3px 9px; font-size: 12px; }
+.seg button.on { background: var(--accent); color: #111; }
 .icon { width: 28px; height: 28px; border-radius: 5px; object-fit: cover; display: inline-flex; align-items: center; justify-content: center;
   background: #2a3448; font-size: 11px; font-weight: 600; flex: none; }
 .icon.s { width: 20px; height: 20px; border-radius: 4px; font-size: 9px; }
 .icon.l { width: 44px; height: 44px; border-radius: 8px; }
+.icon.xl { width: 52px; height: 52px; border-radius: 8px; font-size: 14px; }
 
-/* matchup */
+/* matchup and setup */
 .matchup { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: stretch; }
 .side { border-radius: 10px; padding: 10px; display: flex; gap: 10px; align-items: center; cursor: pointer; border: 2px solid transparent; }
 .side.blue { background: linear-gradient(90deg, var(--blue-soft), var(--panel)); }
@@ -40,66 +44,92 @@ header h1 { font-size: 20px; margin: 0; }
 .side .mini { display: flex; gap: 3px; margin-top: 4px; }
 .side.red .mini { justify-content: flex-end; }
 .vs { align-self: center; color: var(--muted); font-weight: 700; }
-.setup { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
-.setup h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.setup { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; margin-top: 14px; }
+.setup h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.setup select { background: #141b28; border: 1px solid var(--line); color: var(--text); border-radius: 5px; padding: 3px 6px; }
 .stepper { display: inline-flex; align-items: center; gap: 6px; }
 .stepper button { width: 24px; height: 24px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel2); padding: 0; }
-.ranks { display: grid; grid-template-columns: repeat(4, auto); gap: 6px 10px; justify-content: start; }
-.slots { display: grid; grid-template-columns: repeat(6, 36px); gap: 4px; }
-.slot { width: 36px; height: 36px; border-radius: 6px; border: 1px dashed var(--line); background: #141b28; padding: 0; overflow: hidden; }
+.ranks { display: flex; gap: 10px; margin-top: 10px; }
+.rankab { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.rankab .arrow { position: absolute; left: 0; width: 52px; height: 18px; border: 0; padding: 0; font-size: 11px; opacity: 0;
+  background: rgba(10, 14, 22, .75); transition: opacity .1s; }
+.rankab .arrow.up { top: 0; border-radius: 8px 8px 0 0; }
+.rankab .arrow.down { top: 34px; border-radius: 0 0 8px 8px; }
+.rankab:hover .arrow { opacity: 1; }
+.rankab .arrow:disabled { color: #4b5563; cursor: default; }
+.rankab .key { position: absolute; top: 2px; left: 4px; font-size: 10px; font-weight: 700; text-shadow: 0 0 3px #000; pointer-events: none; }
+.rankab:hover .key { display: none; }
+.pips { display: flex; gap: 3px; }
+.pips i { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--muted); }
+.pips i.on { background: var(--accent); border-color: var(--accent); }
+.slots { display: grid; grid-template-columns: repeat(6, 38px); gap: 4px; }
+.slot { width: 38px; height: 38px; border-radius: 6px; border: 1px dashed var(--line); background: #141b28; padding: 0; overflow: hidden; }
+.slot.on { border: 1px solid var(--accent); }
 .slot img { width: 100%; height: 100%; display: block; }
-.picker { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.picker button { padding: 2px; border: 1px solid var(--line); background: var(--panel2); border-radius: 6px; display: flex; align-items: center; gap: 4px; font-size: 11px; }
+.picker { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.picker button { padding: 2px 6px 2px 2px; border: 1px solid var(--line); background: var(--panel2); border-radius: 6px; display: flex; align-items: center; gap: 4px; font-size: 11px; }
 
-/* timeline + chart share one x axis */
-.timebox { position: relative; user-select: none; }
-.trow { display: flex; }
-.trow > .lbl { width: var(--label); flex: none; padding-right: 8px; }
-.trow > .track { position: relative; flex: 1; min-width: 0; }
-.ruler .track { height: 22px; border-bottom: 1px solid var(--line); }
-.tick { position: absolute; top: 0; height: 100%; border-left: 1px solid var(--line); font-size: 10px; color: var(--muted); padding-left: 3px; }
-.lane { border-bottom: 1px solid var(--line); }
-.lane > .lbl { display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; font-size: 13px; }
-.lane.active > .lbl::before { content: ""; width: 3px; align-self: stretch; border-radius: 2px; background: var(--accent); }
-.lane .track { cursor: copy; background-image: linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px); }
-.block { position: absolute; top: 8px; height: 30px; border-radius: 6px; display: flex; align-items: center; gap: 4px; padding: 0 4px;
-  font-size: 11px; font-weight: 600; overflow: hidden; white-space: nowrap; cursor: grab; border: 1px solid rgba(255,255,255,.18); }
+/* timeline and chart: fixed label column, one shared horizontally scrolling x axis */
+.tl { display: flex; position: relative; user-select: none; }
+.tl > .labels { width: var(--label); flex: none; padding-right: 8px; }
+.scroller { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; }
+.scroller.hidebar { scrollbar-width: none; }
+.scroller.hidebar::-webkit-scrollbar { display: none; }
+.content { position: relative; }
+.ruler { position: relative; height: 22px; border-bottom: 1px solid var(--line); }
+.tick { position: absolute; top: 0; height: 100%; border-left: 1px solid var(--line); font-size: 10px; color: var(--muted); padding-left: 3px; white-space: nowrap; }
+.lanelabel { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 13px; border-bottom: 1px solid var(--line); }
+.lanelabel.active::before { content: ""; width: 3px; align-self: stretch; margin: 6px 0; border-radius: 2px; background: var(--accent); }
+.lanetrack { position: relative; border-bottom: 1px solid var(--line); cursor: copy;
+  background-image: linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px); }
+.block { position: absolute; top: 11px; height: 40px; border-radius: 7px; display: flex; align-items: center; gap: 5px; padding: 0 6px;
+  font-size: 12px; font-weight: 600; overflow: hidden; white-space: nowrap; cursor: grab; border: 1px solid rgba(255,255,255,.18); }
 .block.blue { background: #2557b8; } .block.red { background: #b03030; }
 .block.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
 .block.err { background: repeating-linear-gradient(45deg, #5a1d1d, #5a1d1d 5px, #3b1414 5px, #3b1414 10px); border-color: var(--red); }
-.block.stun::after { content: "⚡"; position: absolute; right: 2px; top: -1px; font-size: 10px; }
-.gap { position: absolute; top: 22px; height: 2px; }
+.block .mark { position: absolute; right: 3px; top: 1px; font-size: 11px; }
+.block .grip { position: absolute; right: 0; top: 0; bottom: 0; width: 9px; cursor: ew-resize;
+  background: repeating-linear-gradient(90deg, rgba(255,255,255,.5) 0 1px, transparent 1px 3px); }
+.gap { position: absolute; top: 30px; height: 2px; }
 .gap.delay { border-top: 2px dashed #64748b; cursor: pointer; }
 .gap.cd { border-top: 2px dotted var(--accent); }
 .gap.ccw { border-top: 2px dotted #f87171; }
-.gap span { position: absolute; top: -15px; left: 50%; transform: translateX(-50%); font-size: 10px; color: var(--muted); white-space: nowrap; }
-.cc { position: absolute; top: 2px; height: 42px; border-radius: 4px; pointer-events: none;
+.gap span { position: absolute; top: -16px; left: 50%; transform: translateX(-50%); font-size: 10px; color: var(--muted); white-space: nowrap; }
+.cc { position: absolute; top: 3px; height: 56px; border-radius: 4px; pointer-events: none;
   background: repeating-linear-gradient(135deg, rgba(248,113,113,.28), rgba(248,113,113,.28) 4px, transparent 4px, transparent 8px);
   border: 1px solid rgba(248,113,113,.6); }
+.cc.soft { background: repeating-linear-gradient(135deg, rgba(167,139,250,.22), rgba(167,139,250,.22) 4px, transparent 4px, transparent 8px);
+  border-color: rgba(167,139,250,.6); }
 .cc span { position: absolute; bottom: -1px; right: 3px; font-size: 9px; color: #fca5a5; }
-.hit { position: absolute; top: 40px; width: 6px; height: 6px; transform: translateX(-3px) rotate(45deg); background: #fff; opacity: .8; }
-.sub { position: absolute; height: 8px; border-radius: 3px; font-size: 9px; line-height: 8px; padding-left: 3px; color: #0f1420; overflow: hidden; white-space: nowrap; }
+.cc.soft span { color: #c4b5fd; }
+.hit { position: absolute; top: 54px; width: 6px; height: 6px; transform: translateX(-3px) rotate(45deg); background: #fff; opacity: .8; }
+.sub { position: absolute; height: 9px; border-radius: 3px; font-size: 9px; line-height: 9px; padding-left: 3px; color: #0f1420; overflow: hidden; white-space: nowrap; }
 .sub.cdbar { background: rgba(148,163,184,.35); color: var(--text); }
 .sub.buff { background: rgba(250,204,21,.55); }
 .sub.debuff { background: rgba(248,113,113,.55); }
+.vline { position: absolute; top: 0; bottom: 0; pointer-events: none; display: none; }
+.xhair { border-left: 1px solid rgba(255,255,255,.35); }
+.preview { border-left: 2px solid var(--accent); }
+.preview::after { content: attr(data-t); position: absolute; top: 2px; left: 4px; font-size: 10px; color: var(--accent); white-space: nowrap; }
 .snapline { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--accent); pointer-events: none; }
-.xhair { position: absolute; top: 0; bottom: 0; border-left: 1px solid rgba(255,255,255,.35); pointer-events: none; display: none; }
 .xtip { position: absolute; top: 4px; background: #0b0f18ee; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 11px;
   pointer-events: none; display: none; z-index: 2; min-width: 120px; }
-.xtip .k { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
+.xtip .k, .legend .k { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
 
+.toolbar { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .palette { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
-.pal { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--panel2); border-radius: 7px; padding: 3px 7px 3px 3px; }
+.pal { display: flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--panel2); border-radius: 7px; padding: 3px 8px 3px 3px; }
 .pal kbd { font-size: 10px; color: var(--muted); font-family: inherit; }
-.pal sup { font-size: 9px; color: var(--muted); }
+.pal .pips i { width: 5px; height: 5px; }
 .detail { margin-top: 10px; padding: 10px; border-radius: 8px; background: var(--panel2); min-height: 52px; }
 .detail .facts { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
 .detail .facts b { color: var(--text); font-weight: 600; }
 .detail input[type=number] { width: 72px; background: #141b28; border: 1px solid var(--line); color: var(--text); border-radius: 5px; padding: 3px 5px; }
-.detail select { background: #141b28; border: 1px solid var(--line); color: var(--text); border-radius: 5px; padding: 3px 5px; max-width: 260px; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-.seg button { border: 0; background: transparent; padding: 3px 8px; font-size: 12px; }
-.seg button.on { background: var(--accent); color: #111; }
+.startat { position: relative; }
+.startat .list { position: absolute; z-index: 5; top: 100%; left: 0; margin-top: 4px; width: 280px; max-height: 240px; overflow-y: auto;
+  background: #0f1420; border: 1px solid var(--line); border-radius: 6px; padding: 4px; }
+.startat .opt { padding: 4px 8px; border-radius: 4px; font-size: 12px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+.startat .opt:hover { background: var(--panel2); color: var(--accent); }
 .warn { color: #fca5a5; }
 .banner { margin-top: 8px; padding: 6px 10px; border-radius: 6px; background: #3b1414; border: 1px solid var(--red); font-size: 12px; }
 
@@ -107,7 +137,8 @@ header h1 { font-size: 20px; margin: 0; }
 .tile { background: var(--panel2); border-radius: 8px; padding: 8px 10px; }
 .tile .v { font-size: 20px; font-weight: 700; }
 .tile .t { font-size: 11px; color: var(--muted); }
-.breakdown { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 8px; align-items: center; font-size: 12px; margin-top: 8px; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin: 0 0 6px var(--label); }
+.breakdown { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 8px; align-items: center; font-size: 12px; margin-top: 10px; }
 .breakdown .bar { height: 8px; border-radius: 3px; }
 svg text { fill: var(--muted); font-size: 10px; }
 
@@ -116,7 +147,7 @@ svg text { fill: var(--muted); font-size: 10px; }
   .matchup { grid-template-columns: 1fr; }
   .vs { display: none; }
   .tiles { grid-template-columns: repeat(2, 1fr); }
-  .lane > .lbl span.nm { display: none; }
+  .lanelabel span.nm { display: none; }
 }
 </style>
 </head>
@@ -124,7 +155,7 @@ svg text { fill: var(--muted); font-size: 10px; }
 <div class="page">
   <header>
     <h1>Liandrys2</h1>
-    <div class="note">Mockup B: timeline first · fake data, all numbers are made up</div>
+    <div class="note">Mockup B, round 2 · fake data, all numbers are made up</div>
   </header>
 
   <section class="card">
@@ -133,48 +164,67 @@ svg text { fill: var(--muted); font-size: 10px; }
   </section>
 
   <section class="card">
-    <div class="row" style="justify-content: space-between; margin-bottom: 6px;">
+    <div class="toolbar">
       <strong>Combo</strong>
-      <div class="row" id="layers"></div>
+      <div class="row" id="toolbar"></div>
     </div>
-    <div class="timebox" id="timebox"></div>
+    <div class="tl" id="timeline"></div>
     <div class="palette" id="palette"></div>
     <div id="banner"></div>
     <div class="detail" id="detail"></div>
   </section>
 
   <section class="card">
-    <div class="row" style="justify-content: space-between;">
-      <strong>Result</strong>
-      <div class="row" id="targets"></div>
+    <div class="toolbar">
+      <div class="row" id="actors"></div>
+      <div class="row" id="chartmodes"></div>
     </div>
     <div class="tiles" id="tiles"></div>
-    <div class="timebox" id="chartbox"></div>
+    <div class="legend" id="legend"></div>
+    <div class="tl" id="chart"></div>
     <div class="breakdown" id="breakdown"></div>
   </section>
 </div>
 
 <script src="fake-sim.js"></script>
 <script>
+const BASE_PPS = 120, MAX_PPS = 800, LANE = 62;
+const TYPE_NAMES = { phys: 'Physical', magic: 'Magic', true: 'True' };
+const SERIES_COLORS = { Physical: '#f87171', Magic: '#60a5fa', True: '#e5e7eb', Mitigated: '#475569' };
+const start = { blue: DEFAULT_SETUPS.Annie(), red: DEFAULT_SETUPS.Aatrox() };
 const state = {
-  sides: {
-    blue: { champ: 'Annie', level: 11, ranks: { q: 5, w: 3, e: 1, r: 2 }, items: [6655, 3020, 3089, null, null, null],
-      summs: ['Flash', 'Ignite'], runes: 'Electrocute · Domination + Sorcery', inputs: { pyro: 2 }, hp: 1450, armor: 30, mr: 30, crit: 0 },
-    red: { champ: 'Aatrox', level: 8, ranks: { q: 4, w: 1, e: 2, r: 1 }, items: [6692, 3047, null, null, null, null],
-      summs: ['Flash', 'Ignite'], runes: 'Conqueror · Precision + Resolve', inputs: {}, hp: 1500, armor: 45, mr: 40, crit: .2 },
-  },
-  combo: {
-    blue: [act('AA'), act('Q'), act('W'), act('S2'), act('R'), act('AA', .3)],
-    red: [act('AA'), act('Q'), act('Q'), act('Q'), act('E'), act('W'), act('AA')],
-  },
-  active: 'blue', sel: null, setupOpen: null, picker: null, target: 'red', snap: true,
+  sides: { blue: start.blue.setup, red: start.red.setup },
+  combo: { blue: start.blue.combo, red: start.red.combo },
+  active: 'blue', sel: null, setupOpen: null, picker: null, snap: true, startAtOpen: false,
   layers: { cc: true, cd: false, buffs: false, hits: false },
+  wheel: 'scroll', pps: null, scrollLeft: 0,
+  chart: { actor: 'blue', mode: 'dealt', group: 'ability', mitigated: true },
 };
 let sim = null, scale = null, drag = null, suppressClick = false;
 
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const labelWidth = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--label'));
+const colorOf = key => SERIES_COLORS[key] || COLORS[key] || '#a855f7';
+const pips = (rank, max) => `<span class="pips">${Array.from({ length: max }, (_, i) => `<i class="${i < rank ? 'on' : ''}"></i>`).join('')}</span>`;
+
 function render() {
   sim = simulate();
-  renderMatchup(); renderSetup(); renderLayers(); renderTimeline(); renderPalette(); renderDetail(); renderResult();
+  scale = computeScale();
+  renderMatchup(); renderSetup(); renderToolbar(); renderTimeline(); renderPalette(); renderDetail(); renderResult();
+  setScroll(state.scrollLeft);
+}
+
+// Short combos fill the width; long ones keep at least BASE_PPS and scroll. Zoom overrides it.
+function computeScale() {
+  const label = labelWidth(), viewport = document.getElementById('timeline').clientWidth - label;
+  const end = Math.max(3, sim.end + .4), fit = viewport / end;
+  const pps = clamp(state.pps ?? Math.max(fit, BASE_PPS), Math.min(fit, BASE_PPS), MAX_PPS);
+  const duration = Math.max(end, viewport / pps);
+  return { label, viewport, fit, pps, duration, width: duration * pps, x: t => t * pps };
+}
+function setScroll(left) {
+  state.scrollLeft = clamp(left, 0, Math.max(0, scale.width - scale.viewport));
+  document.querySelectorAll('[data-scroll]').forEach(s => { if (Math.abs(s.scrollLeft - state.scrollLeft) > .5) s.scrollLeft = state.scrollLeft; });
 }
 
 function renderMatchup() {
@@ -194,11 +244,15 @@ function renderMatchup() {
 function renderSetup() {
   const side = state.setupOpen, el = document.getElementById('setup');
   if (!side) { el.innerHTML = ''; return; }
-  const s = state.sides[side], c = CHAMPS[s.champ];
-  const used = sum(Object.values(s.ranks), x => x);
-  const ranks = ['q', 'w', 'e', 'r'].map(k => `<span class="stepper">${icon(DD + 'spell/' + s.champ + k.toUpperCase() + '.png', k.toUpperCase(), 's')}
-      <button data-rank="${k}" data-d="-1">−</button><b>${s.ranks[k]}</b><button data-rank="${k}" data-d="1">+</button></span>`).join('');
-  const slots = s.items.map((id, i) => `<button class="slot" data-slot="${i}" title="${id ? ITEMS[id].n : 'empty'}">
+  const s = state.sides[side], c = CHAMPS[s.champ], used = sum(Object.values(s.ranks), x => x);
+  const ranks = ['q', 'w', 'e', 'r'].map(k => {
+    const K = k.toUpperCase();
+    return `<div class="rankab">${icon(DD + 'spell/' + s.champ + K + '.png', K, 'xl')}<span class="key">${K}</span>
+      <button class="arrow up" data-rank="${k}" data-d="1" ${s.ranks[k] >= MAX_RANK[k] ? 'disabled' : ''}>▲</button>
+      <button class="arrow down" data-rank="${k}" data-d="-1" ${s.ranks[k] <= 0 ? 'disabled' : ''}>▼</button>
+      ${pips(s.ranks[k], MAX_RANK[k])}</div>`;
+  }).join('');
+  const slots = s.items.map((id, i) => `<button class="slot ${state.picker === i ? 'on' : ''}" data-slot="${i}" title="${id ? ITEMS[id].n : 'empty'}">
       ${id ? `<img src="${DD}item/${id}.png" alt="">` : ''}</button>`).join('');
   const picker = state.picker === null ? '' : `<div class="picker">${c.pool.map(id =>
       `<button data-pick="${id}">${icon(DD + 'item/' + id + '.png', '', 's')}${ITEMS[id].n}</button>`).join('')}
@@ -207,10 +261,11 @@ function renderSetup() {
       <input type="range" min="${inp.min}" max="${inp.max}" value="${s.inputs[inp.id]}" data-input="${inp.id}"><b>${s.inputs[inp.id]}</b></label>`).join('')
     : '<span class="muted">This champion has no scenario inputs.</span>';
   el.innerHTML = `<div class="setup">
-    <div><h4>Level and ability points</h4>
-      <span class="stepper">Level <button data-level="-1">−</button><b>${s.level}</b><button data-level="1">+</button></span>
-      <div class="ranks" style="margin-top:8px">${ranks}</div>
-      <div class="note ${used > s.level ? 'warn' : ''}">${used} / ${s.level} points</div></div>
+    <div><h4>Champion and level</h4>
+      <div class="row"><select data-champ>${Object.keys(CHAMPS).map(n => `<option ${n === s.champ ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <span class="stepper">Level <button data-level="-1">−</button><b>${s.level}</b><button data-level="1">+</button></span></div>
+      <div class="ranks">${ranks}</div>
+      <div class="note ${used > s.level ? 'warn' : ''}" style="margin-top:6px">${used} / ${s.level} points · hover an ability for ▲ ▼</div></div>
     <div><h4>Items</h4><div class="slots">${slots}</div>${picker}</div>
     <div><h4>Summoner spells and runes</h4>
       <div class="row">${s.summs.map(n => icon(DD + 'spell/' + SUMMONERS[n].icon + '.png', n[0])).join('')}</div>
@@ -219,65 +274,70 @@ function renderSetup() {
   </div>`;
 }
 
-function renderLayers() {
+function renderToolbar() {
   const names = { cc: 'CC', cd: 'Cooldowns', buffs: 'Buffs', hits: 'Hits' };
-  document.getElementById('layers').innerHTML = '<span class="note">show:</span>' +
+  document.getElementById('toolbar').innerHTML = '<span class="note">show:</span>' +
     Object.keys(names).map(k => `<button class="pill ${state.layers[k] ? 'on' : ''}" data-layer="${k}">${names[k]}</button>`).join('') +
-    `<button class="pill ${state.snap ? 'on' : ''}" data-snap>Snap</button>`;
+    `<button class="pill ${state.snap ? 'on' : ''}" data-snap>Snap</button>
+    <span class="note" style="margin-left:8px">mouse wheel:</span><span class="seg">
+      <button class="${state.wheel === 'scroll' ? 'on' : ''}" data-wheel="scroll">scrolls</button>
+      <button class="${state.wheel === 'zoom' ? 'on' : ''}" data-wheel="zoom">zooms</button></span>
+    <span class="seg"><button data-zoom="out">−</button><button data-zoom="fit">fit</button><button data-zoom="in">+</button></span>`;
 }
 
-function laneHeight() { return 48 + (state.layers.cd ? 12 * 3 : 0) + (state.layers.buffs ? 12 : 0); }
+function laneHeight() { return LANE + (state.layers.cd ? 12 * 3 : 0) + (state.layers.buffs ? 12 : 0); }
 
 function renderTimeline() {
-  const box = document.getElementById('timebox');
-  const label = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--label'));
-  const width = box.clientWidth - label;
-  const duration = Math.max(3, Math.ceil((sim.end + .4) * 2) / 2);
-  scale = { label, width, duration, pps: width / duration, x: t => t * width / duration };
-  const step = [.25, .5, 1, 2, 5].find(s => s * scale.pps >= 55) || 5;
+  const { x, duration, pps, width } = scale, h = laneHeight();
+  const step = [.25, .5, 1, 2, 5].find(s => s * pps >= 55) || 5;
   let ticks = '';
-  for (let t = 0; t <= duration + 1e-9; t += step) ticks += `<div class="tick" style="left:${scale.x(t)}px">${+t.toFixed(2)}s</div>`;
+  for (let t = 0; t <= duration + 1e-9; t += step) ticks += `<div class="tick" style="left:${x(t)}px">${+t.toFixed(2)}s</div>`;
+  const labels = ['blue', 'red'].map(side => {
+    const s = state.sides[side];
+    return `<div class="lanelabel ${state.active === side ? 'active' : ''}" data-activate="${side}" style="height:${h}px">
+      ${icon(DD + 'champion/' + s.champ + '.png', s.champ[0])}<span class="nm">${s.champ}</span></div>`;
+  }).join('');
+  document.getElementById('timeline').innerHTML = `<div class="labels"><div style="height:22px;border-bottom:1px solid var(--line)"></div>${labels}</div>
+    <div class="scroller hidebar" data-scroll><div class="content" style="width:${width}px">
+      <div class="ruler">${ticks}</div>${laneTrack('blue', h)}${laneTrack('red', h)}
+      <div class="vline xhair"></div><div class="vline preview"></div></div></div>`;
+}
 
-  const lane = side => {
-    const s = state.sides[side], h = laneHeight(), x = scale.x;
-    let html = '', lastRight = -99;
-    for (const cc of state.layers.cc ? sim.cc[side] : [])
-      html += `<div class="cc" style="left:${x(cc.from)}px;width:${x(cc.to - cc.from)}px"><span>${cc.name}</span></div>`;
-    for (const r of sim.lanes[side]) {
-      if (r.earliest > r.prevEnd + 1e-6) html += gap('delay', r.prevEnd, r.earliest, '+' + (r.earliest - r.prevEnd).toFixed(2), r.id);
-      if (r.waitCd > 1e-6) html += gap('cd', r.earliest, r.earliest + r.waitCd, 'CD', r.id);
-      if (r.waitCc > 1e-6) html += gap('ccw', r.start - r.waitCc, r.start, 'CC', r.id);
-      // Instant actions get a minimum width; they are nudged right so they never cover each other.
-      const left = Math.max(x(r.start), lastRight + 1), w = Math.max(26, x(r.end - r.start));
-      lastRight = left + w;
-      const sel = state.sel && state.sel.id === r.id;
-      html += `<div class="block ${side} ${sel ? 'sel' : ''} ${r.error ? 'err' : ''} ${r.stun ? 'stun' : ''}" data-block="${r.id}" data-side="${side}"
-        style="left:${left}px;width:${w}px" title="${r.label} · ${fmt(r.start)} → ${fmt(r.end)}">${icon(r.url, r.label === 'AA' ? 'AA' : r.label, 's')}${w > 44 ? r.label : ''}</div>`;
-      if (state.layers.hits && r.dmg && !r.error) html += `<div class="hit" style="left:${x(r.hit)}px"></div>`;
+function laneTrack(side, h) {
+  const x = scale.x;
+  let html = '', lastRight = -99;
+  for (const cc of state.layers.cc ? sim.cc[side] : [])
+    html += `<div class="cc ${cc.blocks ? '' : 'soft'}" style="left:${x(cc.from)}px;width:${x(cc.to - cc.from)}px"><span>${cc.name}</span></div>`;
+  for (const r of sim.lanes[side]) {
+    if (r.earliest > r.prevEnd + 1e-6) html += gap('delay', r.prevEnd, r.earliest, '+' + (r.earliest - r.prevEnd).toFixed(2), r.id);
+    if (r.waitCd > 1e-6) html += gap('cd', r.earliest, r.earliest + r.waitCd, 'CD', r.id);
+    if (r.waitCc > 1e-6) html += gap('ccw', r.start - r.waitCc, r.start, 'CC', r.id);
+    // Instant actions get a minimum width; they are nudged right so they never cover each other.
+    const left = Math.max(x(r.start), lastRight + 1), w = Math.max(40, x(r.end - r.start));
+    lastRight = left + w;
+    const sel = state.sel && state.sel.id === r.id;
+    const mark = r.stun ? '⚡' : r.root ? '⛓' : r.shield ? '🛡' : '';
+    html += `<div class="block ${side} ${sel ? 'sel' : ''} ${r.error ? 'err' : ''}" data-block="${r.id}" data-side="${side}"
+      style="left:${left}px;width:${w}px" title="${r.label} · ${fmt(r.start)} → ${fmt(r.end)}">
+      ${icon(r.url, r.label, '')}${w > 62 ? r.label : ''}${mark ? `<span class="mark">${mark}</span>` : ''}
+      ${r.charge !== undefined ? '<span class="grip" title="drag to change the charge time"></span>' : ''}</div>`;
+    if (state.layers.hits && r.dmg && !r.error) html += `<div class="hit" style="left:${x(r.hit)}px"></div>`;
+  }
+  if (state.layers.cd) {
+    const lines = {};
+    for (const b of sim.lanes[side].filter(r => r.cdTo)) {
+      const key = b.key.startsWith('S') ? 'S' : b.key, row = lines[key] ??= Object.keys(lines).length;
+      if (row > 2) continue;
+      html += `<div class="sub cdbar" style="top:${LANE + row * 12}px;left:${x(b.cdFrom)}px;width:${x(Math.min(b.cdTo, scale.duration) - b.cdFrom)}px"
+        title="${b.label} ready at ${fmt(b.cdTo)}">${b.label} ${b.cdTo > scale.duration ? '→ ' + fmt(b.cdTo) : ''}</div>`;
     }
-    if (state.layers.cd) {
-      const rows = ['Q', 'W', 'E', 'R', 'S1', 'S2'];
-      const bars = sim.lanes[side].filter(r => r.cdTo);
-      const lines = {};
-      for (const b of bars) {
-        const key = b.key.startsWith('S') ? 'S' : b.key, row = lines[key] ??= Object.keys(lines).length;
-        if (row > 2) continue;
-        const to = Math.min(b.cdTo, scale.duration);
-        html += `<div class="sub cdbar" style="top:${48 + row * 12}px;left:${x(b.cdFrom)}px;width:${x(to - b.cdFrom)}px"
-          title="${b.label} ready at ${fmt(b.cdTo)}">${b.label} ${b.cdTo > scale.duration ? '→ ' + fmt(b.cdTo) : ''}</div>`;
-      }
-    }
-    if (state.layers.buffs) {
-      const top = 48 + (state.layers.cd ? 36 : 0);
-      for (const b of sim.buffs[side])
-        html += `<div class="sub ${b.debuff ? 'debuff' : 'buff'}" style="top:${top}px;left:${x(b.from)}px;width:${x(Math.min(b.to, scale.duration) - b.from)}px">${b.name}</div>`;
-    }
-    return `<div class="trow lane ${state.active === side ? 'active' : ''}" data-lane="${side}">
-      <div class="lbl" data-activate="${side}">${icon(DD + 'champion/' + s.champ + '.png', s.champ[0])}<span class="nm">${s.champ}</span></div>
-      <div class="track" data-track="${side}" style="height:${h}px">${html}</div></div>`;
-  };
-  box.innerHTML = `<div class="trow ruler"><div class="lbl"></div><div class="track">${ticks}</div></div>
-    ${lane('blue')}${lane('red')}<div class="xhair"></div>`;
+  }
+  if (state.layers.buffs) {
+    const top = LANE + (state.layers.cd ? 36 : 0);
+    for (const b of sim.buffs[side])
+      html += `<div class="sub ${b.debuff ? 'debuff' : 'buff'}" style="top:${top}px;left:${x(b.from)}px;width:${x(Math.min(b.to, scale.duration) - b.from)}px">${b.name}</div>`;
+  }
+  return `<div class="lanetrack" data-track="${side}" style="height:${h}px">${html}</div>`;
 }
 function gap(kind, from, to, text, id) {
   const w = scale.x(to - from);
@@ -288,11 +348,12 @@ function renderPalette() {
   const side = state.active, s = state.sides[side];
   const buttons = KEYS.map(key => {
     const info = actionInfo(side, key), hot = Object.keys(HOTKEYS).find(k => HOTKEYS[k] === key);
+    const ranked = 'QWER'.includes(key);
     return `<button class="pal" data-add="${key}" ${info.rank ? '' : 'disabled title="no ability points"'}>
-      ${icon(info.url, key === 'AA' ? 'AA' : key, 's')}${info.name}${key.length === 1 && key !== 'A' ? `<sup>${info.rank}</sup>` : ''}<kbd>${hot.toUpperCase()}</kbd></button>`;
+      ${icon(info.url, key, '')}<span>${info.name}${ranked ? '<br>' + pips(info.rank, MAX_RANK[key.toLowerCase()]) : ''}</span><kbd>${hot.toUpperCase()}</kbd></button>`;
   }).join('');
   document.getElementById('palette').innerHTML = `<span class="note">Add to <b style="color:var(--text)">${s.champ}</b> (Tab switches):</span>
-    ${buttons}<span style="flex:1"></span><button class="btn" data-clear>Clear lane</button>`;
+    ${buttons}<span style="flex:1"></span><button class="btn" data-long>Long example combo</button><button class="btn" data-clear>Clear lane</button>`;
   document.getElementById('banner').innerHTML = sim.errors.map(e => `<div class="banner">⚠ ${e.msg}</div>`).join('');
 }
 
@@ -304,18 +365,25 @@ function renderDetail() {
   const el = document.getElementById('detail'), r = selectedRow();
   if (!r) {
     el.innerHTML = `<div class="note">Click a block for its details. Drag it to change its delay (snaps to ticks and to events of the other lane).
-      Click an empty spot of a lane to make it active. Keys: A Q W E R D F add, Delete removes, ← → move the selection.</div>`;
+      Varus' Q has a grip on its right edge: drag it to change the charge time. Click an empty spot of a lane to make it active.
+      Keys: A Q W E R D F add, Delete removes, ← → move the selection.</div>`;
     return;
   }
-  const a = state.combo[r.side].find(x => x.id === r.id), s = state.sides[r.side];
-  const events = eventsFor(r.side).filter(e => e.t >= r.prevEnd - 1e-6);
-  const waits = [r.waitCd > 1e-6 && `waits ${fmt(r.waitCd)} for its cooldown`, r.waitCc > 1e-6 && `waits ${fmt(r.waitCc)} while crowd controlled`].filter(Boolean);
-  const crit = actionInfo(r.side, r.key).def.attack ? `<span class="row">Crit <span class="seg">
+  const a = state.combo[r.side].find(x => x.id === r.id), s = state.sides[r.side], def = actionInfo(r.side, r.key).def;
+  const waits = [r.waitCd > 1e-6 && `waits ${fmt(r.waitCd)} for its cooldown`, r.waitCc > 1e-6 && `waits ${fmt(r.waitCc)} while stunned`].filter(Boolean);
+  const crit = def.attack ? `<span class="row">Crit <span class="seg">
       ${[[null, `expected (${Math.round(s.crit * 100)} %)`], [true, 'crit'], [false, 'no crit']].map(([v, t]) =>
         `<button class="${a.crit === v ? 'on' : ''}" data-crit="${v}">${t}</button>`).join('')}</span></span>` : '';
+  const charge = def.charge ? `<label class="row">${def.charge.label}
+      <input type="range" min="${def.charge.min}" max="${def.charge.max}" step="${TICK}" value="${r.charge}" data-charge>
+      <b>${fmt(r.charge)}</b></label>` : '';
+  const events = eventsFor(r.side).filter(e => e.t >= r.prevEnd - 1e-6);
+  const list = state.startAtOpen ? `<div class="list" data-startlist>${events.length ? events.map(e =>
+      `<div class="opt" data-startat="${e.t}"><span>${e.label}</span><span class="muted">${fmt(e.t)}</span></div>`).join('')
+      : '<div class="note" style="padding:4px 8px">no later events on the other lane</div>'}</div>` : '';
   el.innerHTML = `<div class="row">${icon(r.url, r.label, '')}<strong>${s.champ} · ${r.label}</strong>
-      <span class="muted">${r.key === 'AA' || r.key.startsWith('S') ? '' : 'rank ' + r.rank}</span>
-      ${r.stun ? '<span class="pill">⚡ stuns (Pyromania)</span>' : ''}
+      ${r.stun ? '<span class="pill">⚡ stuns (Pyromania)</span>' : ''}${r.root ? '<span class="pill">⛓ roots</span>' : ''}
+      ${r.shield ? `<span class="pill">🛡 shield ${Math.round(r.shield)}</span>` : ''}
       ${r.stacks !== undefined ? `<span class="note">Pyromania stacks after: ${r.stacks}</span>` : ''}</div>
     <div class="facts"><span>start <b>${fmt(r.start)}</b></span><span>end <b>${fmt(r.end)}</b></span>
       ${r.dmg ? `<span>hits <b>${fmt(r.hit)}</b></span><span>damage <b>${Math.round(r.dmg)}</b></span>` : ''}
@@ -324,94 +392,127 @@ function renderDetail() {
       ${r.error ? `<span class="warn">${r.error}</span>` : ''}</div>
     <div class="row">
       <label class="row">Delay <input type="number" min="0" step="${TICK}" value="${a.delay.toFixed(3)}" data-delay> s</label>
-      <label class="row">Start at <select data-wait><option value="">pick an event…</option>
-        ${events.map(e => `<option value="${e.t}">${e.label} (${fmt(e.t)})</option>`).join('')}</select></label>
-      ${crit}
+      <span class="startat"><button class="btn" data-startopen>Start at an event ▾</button>${list}</span>
+      ${charge}${crit}
       <span style="flex:1"></span>
       <button class="btn" data-move="-1">◀</button><button class="btn" data-move="1">▶</button>
       <button class="btn" data-remove>Remove</button>
     </div>`;
 }
 
-function renderResult() {
-  const target = state.target, attacker = other(target), t = state.sides[target];
-  document.getElementById('targets').innerHTML = ['red', 'blue'].map(side =>
-    `<button class="pill ${state.target === side ? 'on' : ''}" data-target="${side}">damage to ${state.sides[side].champ}</button>`).join('');
-  const hits = sim.hits.filter(h => h.to === target).sort((a, b) => a.t - b.t);
-  const total = sum(hits, h => h.value), last = hits.length ? hits[hits.length - 1].t : 0;
-  let acc = 0, death = null;
-  for (const h of hits) { acc += h.value; if (death === null && acc >= t.hp) death = h.t; }
-  document.getElementById('tiles').innerHTML = [
-    [Math.round(total), `damage to ${t.champ} (after resistances)`],
-    [Math.round(Math.max(0, t.hp - total)) + ' / ' + t.hp, 'health left'],
-    [fmt(last), 'until the last hit'],
-    [death === null ? '—' : fmt(death), death === null ? `${t.champ} survives` : `${t.champ} dies`],
-  ].map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="t">${l}</div></div>`).join('');
-
-  const sources = [...new Set(hits.map(h => h.source))];
-  const bySource = Object.fromEntries(sources.map(s => [s, sum(hits.filter(h => h.source === s), h => h.value)]));
-  document.getElementById('breakdown').innerHTML = sources.sort((a, b) => bySource[b] - bySource[a]).map(s =>
-    `<span><span class="icon s" style="background:${COLORS[s]};width:10px;height:10px"></span> ${s}</span>
-     <div class="bar" style="width:${bySource[s] / total * 100}%;background:${COLORS[s]}"></div><span>${Math.round(bySource[s])}</span>`).join('');
-  renderChart(hits, sources, t, death, attacker);
+// The chart's lines: one entry per hit, heal or shield, keyed by what the colors split by.
+function chartEntries() {
+  const { actor, mode, group, mitigated } = state.chart;
+  const keyOf = h => group === 'ability' ? h.source : TYPE_NAMES[h.type];
+  if (mode === 'heal') return sim.heals.filter(h => h.from === actor).map(h => ({ t: h.t, key: h.source + (h.kind === 'shield' ? ' shield' : ''), value: h.value }));
+  const hits = sim.hits.filter(h => (mode === 'dealt' ? h.from : h.to) === actor);
+  const entries = hits.map(h => ({ t: h.t, key: keyOf(h), value: h.value }));
+  if (mode === 'taken' && mitigated) for (const h of hits) if (h.raw - h.value > .5) entries.push({ t: h.t, key: 'Mitigated', value: h.raw - h.value });
+  return entries;
 }
 
-function renderChart(hits, sources, target, death) {
-  const box = document.getElementById('chartbox'), { label, width, duration, x } = scale, height = 200, top = 10;
-  const times = [0, ...new Set(hits.map(h => h.t)), duration].sort((a, b) => a - b);
-  const cumulative = sources.map(s => times.map(t => sum(hits.filter(h => h.source === s && h.t <= t + 1e-9), h => h.value)));
-  const total = times.map((_, k) => sum(cumulative, c => c[k]));
-  const maxY = Math.max(100, total[total.length - 1], target.hp <= total[total.length - 1] * 1.4 ? target.hp : 0) * 1.08;
+function renderResult() {
+  const c = state.chart, me = state.sides[c.actor], foe = state.sides[other(c.actor)];
+  document.getElementById('actors').innerHTML = ['blue', 'red'].map(side =>
+    `<button class="pill ${c.actor === side ? 'on' : ''}" data-actor="${side}">${icon(DD + 'champion/' + state.sides[side].champ + '.png', '', 's')}
+      ${state.sides[side].champ}</button>`).join('') + '<span class="note">later: Pets, other builds and combos</span>';
+  const seg = (attr, options) => `<span class="seg">${options.map(([v, t]) =>
+    `<button class="${c[attr] === v ? 'on' : ''}" data-chart="${attr}:${v}">${t}</button>`).join('')}</span>`;
+  document.getElementById('chartmodes').innerHTML = seg('mode', [['dealt', 'damage dealt'], ['taken', 'damage taken'], ['heal', 'healing & shielding']]) +
+    (c.mode === 'heal' ? '' : seg('group', [['ability', 'by ability'], ['type', 'by damage type']])) +
+    (c.mode === 'taken' ? `<label class="row note"><input type="checkbox" data-mitigated ${c.mitigated ? 'checked' : ''}> mitigated</label>` : '');
+
+  const entries = chartEntries().sort((a, b) => a.t - b.t);
+  const counted = entries.filter(e => e.key !== 'Mitigated'), total = sum(counted, e => e.value);
+  const last = counted.length ? counted[counted.length - 1].t : 0;
+  const victim = c.mode === 'dealt' ? foe : c.mode === 'taken' ? me : null;
+  let acc = 0, death = null;
+  if (victim) for (const e of counted) if (death === null && (acc += e.value) >= victim.hp) death = e.t;
+  const tiles = c.mode === 'dealt' ? [
+      [Math.round(total), `damage to ${foe.champ}`], [Math.round(total / Math.max(last, .1)), 'DPS'],
+      [fmt(last), 'until the last hit'], [death === null ? '—' : fmt(death), death === null ? `${foe.champ} survives` : `${foe.champ} dies`]]
+    : c.mode === 'taken' ? [
+      [Math.round(total), 'damage taken (after resistances)'], [Math.round(sum(sim.hits.filter(h => h.to === c.actor), h => h.raw - h.value)), 'mitigated'],
+      [Math.round(Math.max(0, me.hp - total)) + ' / ' + me.hp, 'health left'], [death === null ? '—' : fmt(death), death === null ? `${me.champ} survives` : `${me.champ} dies`]]
+    : [[Math.round(sum(entries.filter(e => e.key.endsWith('shield')), e => e.value)), 'shielding'],
+      [Math.round(sum(entries.filter(e => !e.key.endsWith('shield')), e => e.value)), 'healing'], ['—', ''], ['—', '']];
+  document.getElementById('tiles').innerHTML = tiles.map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="t">${l}</div></div>`).join('');
+
+  const keys = [...new Set(entries.map(e => e.key))].sort((a, b) => (a === 'Mitigated') - (b === 'Mitigated'));
+  document.getElementById('legend').innerHTML = keys.map(k => `<span><span class="k" style="background:${colorOf(k)}"></span>${k}</span>`).join('');
+  const byKey = Object.fromEntries(keys.map(k => [k, sum(entries.filter(e => e.key === k), e => e.value)]));
+  const biggest = Math.max(1, ...Object.values(byKey));
+  document.getElementById('breakdown').innerHTML = keys.filter(k => k !== 'Mitigated').sort((a, b) => byKey[b] - byKey[a]).map(k =>
+    `<span><span class="icon s" style="background:${colorOf(k)};width:10px;height:10px"></span> ${k}</span>
+     <div class="bar" style="width:${byKey[k] / biggest * 100}%;background:${colorOf(k)}"></div><span>${Math.round(byKey[k])}</span>`).join('');
+  renderChart(entries, keys, victim, death);
+}
+
+function renderChart(entries, keys, victim, death) {
+  const { label, width, duration, x } = scale, height = 200, top = 10, el = document.getElementById('chart');
+  if (!entries.length) {
+    el.innerHTML = `<div class="labels"></div><div class="scroller hidebar" data-scroll><div class="content" style="width:${width}px;height:${height}px">
+      <p class="note" style="padding-top:80px;position:sticky;left:0;width:${scale.viewport}px;text-align:center">Nothing to show for this combo.</p>
+      <div class="vline xhair"></div><div class="vline preview"></div></div></div>`;
+    el._data = null;
+    return;
+  }
+  const times = [0, ...new Set(entries.map(e => e.t)), duration].sort((a, b) => a - b);
+  const cumulative = keys.map(k => times.map(t => sum(entries.filter(e => e.key === k && e.t <= t + 1e-9), e => e.value)));
+  const total = times.map((_, i) => sum(cumulative, c => c[i]));
+  const maxY = Math.max(100, total[total.length - 1], victim && victim.hp <= total[total.length - 1] * 1.4 ? victim.hp : 0) * 1.08;
   const y = v => top + height - v / maxY * height;
   let paths = '', base = times.map(() => 0);
   cumulative.forEach((c, i) => {
     const topV = c.map((v, k) => v + base[k]), n = times.length - 1;
-    let d = `M${label + x(times[0])},${y(topV[0])}`;
-    for (let k = 1; k <= n; k++) d += `H${label + x(times[k])}V${y(topV[k])}`;
-    d += `L${label + x(times[n])},${y(base[n])}`;
-    for (let k = n; k >= 1; k--) d += `V${y(base[k - 1])}H${label + x(times[k - 1])}`;
-    paths += `<path d="${d}Z" fill="${COLORS[sources[i]]}" fill-opacity=".75" stroke="${COLORS[sources[i]]}"/>`;
+    let d = `M${x(times[0])},${y(topV[0])}`;
+    for (let k = 1; k <= n; k++) d += `H${x(times[k])}V${y(topV[k])}`;
+    d += `L${x(times[n])},${y(base[n])}`;
+    for (let k = n; k >= 1; k--) d += `V${y(base[k - 1])}H${x(times[k - 1])}`;
+    paths += `<path d="${d}Z" fill="${colorOf(keys[i])}" fill-opacity=".75" stroke="${colorOf(keys[i])}"/>`;
     base = topV;
   });
-  let axis = '';
+  let grid = '', axis = '';
   for (let k = 0; k <= 4; k++) {
     const v = maxY / 1.08 * k / 4;
-    axis += `<line x1="${label}" x2="${label + width}" y1="${y(v)}" y2="${y(v)}" stroke="#2e3a50"/>
-      <text x="${label - 6}" y="${y(v) + 3}" text-anchor="end">${Math.round(v)}</text>`;
+    grid += `<line x1="0" x2="${width}" y1="${y(v)}" y2="${y(v)}" stroke="#2e3a50"/>`;
+    axis += `<text x="${label - 8}" y="${y(v) + 3}" text-anchor="end">${Math.round(v)}</text>`;
   }
-  const hpLine = target.hp < maxY ? `<line x1="${label}" x2="${label + width}" y1="${y(target.hp)}" y2="${y(target.hp)}" stroke="#ef4444" stroke-dasharray="4 4"/>
-    <text x="${label + width - 4}" y="${y(target.hp) - 4}" text-anchor="end">${target.champ} health ${target.hp}</text>` : '';
-  const deathMark = death === null ? '' : `<line x1="${label + x(death)}" x2="${label + x(death)}" y1="${top}" y2="${top + height}" stroke="#ef4444"/>
-    <text x="${label + x(death) + 4}" y="${top + 10}">☠ ${fmt(death)}</text>`;
-  box.innerHTML = `<svg width="${label + width}" height="${height + top + 18}" style="display:block">${axis}${paths}${hpLine}${deathMark}
-    <text x="${label + width}" y="${height + top + 14}" text-anchor="end">time (same axis as the combo above)</text></svg>
-    <div class="xhair"></div><div class="xtip"></div>`;
-  box._data = { times, cumulative, sources, total };
+  const hpLine = victim && victim.hp < maxY ? `<line x1="0" x2="${width}" y1="${y(victim.hp)}" y2="${y(victim.hp)}" stroke="#ef4444" stroke-dasharray="4 4"/>
+    <text x="${Math.min(width, scale.viewport) - 4 + state.scrollLeft}" y="${y(victim.hp) - 4}" text-anchor="end">${victim.champ} health ${victim.hp}</text>` : '';
+  const deathMark = death === null ? '' : `<line x1="${x(death)}" x2="${x(death)}" y1="${top}" y2="${top + height}" stroke="#ef4444"/>
+    <text x="${x(death) + 4}" y="${top + 10}">☠ ${fmt(death)}</text>`;
+  el.innerHTML = `<div class="labels"><svg width="${label}" height="${height + top + 18}">${axis}</svg></div>
+    <div class="scroller hidebar" data-scroll><div class="content" style="width:${width}px">
+      <svg width="${width}" height="${height + top + 18}" style="display:block">${grid}${paths}${hpLine}${deathMark}
+      <text x="4" y="${height + top + 14}">time: same axis and scroll as the combo above</text></svg>
+      <div class="vline xhair"></div><div class="vline preview"></div><div class="xtip"></div></div></div>`;
+  el._data = { times, cumulative, keys, total };
 }
 
 // One crosshair across the combo and the chart: hovering either shows the same moment in both.
 function showCrosshair(clientX) {
-  const boxes = [document.getElementById('timebox'), document.getElementById('chartbox')];
-  const rect = boxes[0].getBoundingClientRect(), px = clientX - rect.left - scale.label;
+  const content = document.querySelector('#timeline .content'), px = clientX - content.getBoundingClientRect().left;
   const inside = px >= 0 && px <= scale.width;
-  for (const b of boxes) {
-    const line = b.querySelector('.xhair');
-    line.style.display = inside ? 'block' : 'none';
-    line.style.left = scale.label + px + 'px';
-  }
-  const tip = document.getElementById('chartbox').querySelector('.xtip'), data = document.getElementById('chartbox')._data;
+  document.querySelectorAll('.xhair').forEach(l => { l.style.display = inside ? 'block' : 'none'; l.style.left = px + 'px'; });
+  const tip = document.querySelector('#chart .xtip'), data = document.getElementById('chart')._data;
+  if (!tip) return;
   if (!inside || !data) { tip.style.display = 'none'; return; }
   const t = px / scale.pps;
   let k = 0;
   while (k + 1 < data.times.length && data.times[k + 1] <= t) k++;
-  tip.innerHTML = `<b>${fmt(t)}</b> · total ${Math.round(data.total[k])}<br>` + data.sources.map((s, i) =>
-    `<span class="k" style="background:${COLORS[s]}"></span>${s} ${Math.round(data.cumulative[i][k])}`).join('<br>');
+  tip.innerHTML = `<b>${fmt(t)}</b> · total ${Math.round(data.total[k])}<br>` + data.keys.map((key, i) =>
+    `<span class="k" style="background:${colorOf(key)}"></span>${key} ${Math.round(data.cumulative[i][k])}`).join('<br>');
   tip.style.display = 'block';
-  const left = scale.label + px + 10;
-  tip.style.left = (left + 140 > scale.label + scale.width ? left - 160 : left) + 'px';
+  const right = state.scrollLeft + scale.viewport;
+  tip.style.left = (px + 160 > right ? px - 160 : px + 10) + 'px';
 }
-function hideCrosshair() {
-  for (const id of ['timebox', 'chartbox']) document.getElementById(id).querySelectorAll('.xhair,.xtip').forEach(e => e.style.display = 'none');
+function hideCrosshair() { document.querySelectorAll('.xhair,.xtip').forEach(e => e.style.display = 'none'); }
+function showPreview(t) {
+  document.querySelectorAll('.preview').forEach(l => {
+    l.style.display = t === null ? 'none' : 'block';
+    if (t !== null) { l.style.left = scale.x(t) + 'px'; l.dataset.t = fmt(t); }
+  });
 }
 
 function addAction(key) {
@@ -421,6 +522,8 @@ function addAction(key) {
   state.combo[side].push(a);
   state.sel = { side, id: a.id };
   render();
+  const row = selectedRow();
+  if (scale.x(row.end) > state.scrollLeft + scale.viewport - 40) setScroll(scale.x(row.end) - scale.viewport + 80);
 }
 function findAction() {
   if (!state.sel) return {};
@@ -428,26 +531,46 @@ function findAction() {
   const index = list.findIndex(a => a.id === state.sel.id);
   return { list, index, a: list[index] };
 }
+function zoom(factor, anchorClientX) {
+  const scroller = document.querySelector('#timeline [data-scroll]'), rect = scroller.getBoundingClientRect();
+  const anchorPx = anchorClientX === undefined ? scale.viewport / 2 : anchorClientX - rect.left;
+  const t = (state.scrollLeft + anchorPx) / scale.pps;
+  state.pps = factor === null ? null : clamp(scale.pps * factor, Math.min(scale.fit, BASE_PPS), MAX_PPS);
+  if (factor === null) state.pps = scale.fit;
+  render();
+  setScroll(t * scale.pps - anchorPx);
+}
+function loadLongCombo() {
+  const keys = ['AA', 'Q', 'AA', 'W', 'AA', 'E', 'AA', 'AA', 'Q', 'AA', 'W', 'AA', 'AA', 'Q', 'AA'];
+  state.combo[state.active] = keys.map(k => act(k, k === 'AA' ? 0 : .2));
+  state.sel = null; state.pps = null;
+}
 
 document.addEventListener('click', e => {
   if (suppressClick) { suppressClick = false; return; }
+  const listWasOpen = state.startAtOpen;
+  if (!e.target.closest('.startat')) state.startAtOpen = false;
   const gapEl = e.target.closest('.gap');
   if (gapEl) {
-    state.sel = { side: gapEl.closest('[data-lane]').dataset.lane, id: +gapEl.dataset.block };
+    state.sel = { side: gapEl.closest('[data-track]').dataset.track, id: +gapEl.dataset.block };
     return render();
   }
-  const t = e.target.closest('[data-setup],[data-rank],[data-level],[data-slot],[data-pick],[data-layer],[data-snap],[data-add],[data-clear],[data-activate],[data-move],[data-remove],[data-crit],[data-target],[data-track]');
-  if (!t) return;
+  const t = e.target.closest('[data-setup],[data-rank],[data-level],[data-slot],[data-pick],[data-layer],[data-snap],[data-wheel],[data-zoom],[data-add],[data-clear],[data-long],[data-activate],[data-move],[data-remove],[data-crit],[data-actor],[data-chart],[data-startopen],[data-startat],[data-track]');
+  // Re-rendering on every click would take the focus out of inputs, so only close an open list.
+  if (!t) { if (listWasOpen) { showPreview(null); render(); } return; }
   const d = t.dataset, side = state.setupOpen, s = side && state.sides[side];
   if (d.setup) { state.setupOpen = state.setupOpen === d.setup ? null : d.setup; state.picker = null; }
-  else if (d.rank) { const k = d.rank; s.ranks[k] = Math.max(0, Math.min(MAX_RANK[k], s.ranks[k] + +d.d)); }
-  else if (d.level) s.level = Math.max(1, Math.min(18, s.level + +d.level));
+  else if (d.rank) { const k = d.rank; s.ranks[k] = clamp(s.ranks[k] + +d.d, 0, MAX_RANK[k]); }
+  else if (d.level) s.level = clamp(s.level + +d.level, 1, 18);
   else if (d.slot) state.picker = state.picker === +d.slot ? null : +d.slot;
   else if (d.pick !== undefined) { s.items[state.picker] = d.pick ? +d.pick : null; state.picker = null; }
   else if (d.layer) state.layers[d.layer] = !state.layers[d.layer];
   else if (d.snap !== undefined) state.snap = !state.snap;
+  else if (d.wheel) state.wheel = d.wheel;
+  else if (d.zoom) return zoom(d.zoom === 'in' ? 1.4 : d.zoom === 'out' ? 1 / 1.4 : null);
   else if (d.add) return addAction(d.add);
   else if (d.clear !== undefined) { state.combo[state.active] = []; state.sel = null; }
+  else if (d.long !== undefined) loadLongCombo();
   else if (d.activate) state.active = d.activate;
   else if (d.track) { if (e.target === t) { state.active = d.track; state.sel = null; } else return; }
   else if (d.move) {
@@ -457,32 +580,46 @@ document.addEventListener('click', e => {
   }
   else if (d.remove !== undefined) { const { list, index } = findAction(); list.splice(index, 1); state.sel = null; }
   else if (d.crit !== undefined) findAction().a.crit = d.crit === 'null' ? null : d.crit === 'true';
-  else if (d.target) state.target = d.target;
+  else if (d.actor) state.chart.actor = d.actor;
+  else if (d.chart) { const [attr, value] = d.chart.split(':'); state.chart[attr] = value; }
+  else if (d.startopen !== undefined) state.startAtOpen = !state.startAtOpen;
+  else if (d.startat) { findAction().a.delay = Math.max(0, +d.startat - selectedRow().prevEnd); state.startAtOpen = false; }
   render();
 });
 
 document.addEventListener('change', e => {
   const d = e.target.dataset;
   if (d.delay !== undefined) findAction().a.delay = Math.max(0, +e.target.value || 0);
-  else if (d.wait !== undefined && e.target.value !== '') {
-    const r = selectedRow();
-    findAction().a.delay = Math.max(0, +e.target.value - r.prevEnd);
-  } else return;
+  else if (d.champ !== undefined) {
+    const fresh = DEFAULT_SETUPS[e.target.value]();
+    state.sides[state.setupOpen] = fresh.setup; state.combo[state.setupOpen] = fresh.combo;
+    state.sel = null; state.picker = null;
+  } else if (d.mitigated !== undefined) state.chart.mitigated = e.target.checked;
+  else return;
   render();
 });
 document.addEventListener('input', e => {
-  if (e.target.dataset.input === undefined) return;
-  state.sides[state.setupOpen].inputs[e.target.dataset.input] = +e.target.value;
+  const d = e.target.dataset;
+  if (d.input !== undefined) state.sides[state.setupOpen].inputs[d.input] = +e.target.value;
+  else if (d.charge !== undefined) findAction().a.params.charge = +e.target.value;
+  else return;
   render();
 });
+document.addEventListener('mouseover', e => {
+  const opt = e.target.closest('[data-startat]');
+  if (opt) showPreview(+opt.dataset.startat);
+  else if (e.target.closest('[data-startlist]') === null) showPreview(null);
+});
 
-// Dragging a block changes the delay before it; the simulation then decides where it really lands.
+// Dragging a block changes the delay before it; dragging its grip changes the charge time. The simulation then decides
+// where it really lands.
 document.addEventListener('pointerdown', e => {
   const b = e.target.closest('.block');
   if (!b) return;
   const side = b.dataset.side, id = +b.dataset.block, row = sim.lanes[side].find(r => r.id === id);
   const a = state.combo[side].find(x => x.id === id);
-  drag = { side, id, x0: e.clientX, delay0: a.delay, start0: row.earliest, moved: false };
+  const mode = e.target.classList.contains('grip') ? 'charge' : 'delay';
+  drag = { mode, side, id, x0: e.clientX, delay0: a.delay, charge0: row.charge, start0: row.earliest, moved: false };
   state.sel = { side, id }; state.active = side;
   render();
   e.preventDefault();
@@ -492,28 +629,46 @@ window.addEventListener('pointermove', e => {
     const dx = e.clientX - drag.x0;
     if (Math.abs(dx) > 3) drag.moved = true;
     if (!drag.moved) return;
+    const a = state.combo[drag.side].find(x => x.id === drag.id);
+    if (drag.mode === 'charge') {
+      const limits = actionInfo(drag.side, a.key).def.charge;
+      a.params.charge = Math.round(clamp(drag.charge0 + dx / scale.pps, limits.min, limits.max) / TICK) * TICK;
+      return render();
+    }
     let t = drag.start0 + dx / scale.pps, snapped = null;
     if (state.snap) {
       for (const ev of eventsFor(drag.side)) if (Math.abs(scale.x(ev.t - t)) < 8) { snapped = ev.t; break; }
     }
     if (snapped !== null) t = snapped;
-    const a = state.combo[drag.side].find(x => x.id === drag.id);
     const delay = Math.max(0, drag.delay0 + t - drag.start0);
     a.delay = snapped !== null ? delay : Math.round(delay / TICK) * TICK;
     render();
     if (snapped !== null) document.querySelector(`[data-track="${drag.side}"]`).insertAdjacentHTML('beforeend',
       `<div class="snapline" style="left:${scale.x(snapped)}px"></div>`);
   }
-  if (e.target.closest && e.target.closest('#timebox,#chartbox')) showCrosshair(e.clientX); else hideCrosshair();
+  if (e.target.closest && e.target.closest('#timeline [data-scroll], #chart [data-scroll]')) showCrosshair(e.clientX); else hideCrosshair();
 });
 // The pointerdown re-render replaced the block, so the browser sends the click to the lane, which would deselect it.
 window.addEventListener('pointerup', () => { if (drag) { drag = null; suppressClick = true; render(); } });
+
+document.addEventListener('scroll', e => {
+  if (e.target.matches && e.target.matches('[data-scroll]')) setScroll(e.target.scrollLeft);
+}, true);
+// The wheel either scrolls the time axis (only when there is something to scroll) or zooms around the cursor.
+document.addEventListener('wheel', e => {
+  if (!e.target.closest('[data-scroll]')) return;
+  if (state.wheel === 'zoom') { e.preventDefault(); return zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX); }
+  if (scale.width <= scale.viewport + 1 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  setScroll(state.scrollLeft + e.deltaY);
+}, { passive: false });
 
 document.addEventListener('keydown', e => {
   if (e.target.matches('input,select')) return;
   const key = HOTKEYS[e.key.toLowerCase()];
   if (key) return addAction(key);
   if (e.key === 'Tab') { e.preventDefault(); state.active = other(state.active); state.sel = null; return render(); }
+  if (e.key === 'Escape') { state.startAtOpen = false; return render(); }
   if (!state.sel) return;
   const { list, index } = findAction();
   if (e.key === 'Delete' || e.key === 'Backspace') { list.splice(index, 1); state.sel = null; }

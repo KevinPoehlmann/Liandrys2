@@ -57,8 +57,8 @@ All steps done (decisions "Timeline" to "What the user sees when something can't
 
 ### 5b: UI design
 
-- [ ] UI layout via clickable mockups (after 5a, before the Vue work, so they know every input: lanes, forms, scenario inputs, crits, ability points): HTML mockups with fake data of the core view (champion setup, combo builder, chart): the current `frontend/app` design (screenshots from the Pi) plus two alternatives, compare by using them, then merge. Visual polish stays after V1
-  - The combo builder has one lane per champion (decisions "Timeline"): decide how `delay` is entered, and check whether the request's single `combo` list with `actor` causes problems (the order between champions only breaks ties)
+- [ ] UI layout via clickable mockups in `docs/mockups/` (GitHub Pages from `/docs`, to ask friends): A (today's layout) vs B (timeline first); B won. Round 2 of B tests the open questions: bigger combo, mouse wheel scrolls vs zooms, skill points as pips with ▲▼ on hover, "start at" list with a preview line, charge time by slider vs dragging the block's edge, charts per actor. Then write the outcome into docs/decisions.md. Visual polish stays after V1
+  - Settled: the single `combo` list with `actor` is fine (the UI holds lanes and flattens them); `delay` stays relative to the own previous action, "start at an event" computes it from the last response (a real anchor would be a format change: only if testing shows the need)
 
 ### 5c: User UI (Vue, TypeScript)
 
@@ -72,6 +72,11 @@ All steps done (decisions "Timeline" to "What the user sees when something can't
   - From the backlog (`character.py` review): two copies of an item whose non-unique passive or active defines a buff fail with "Buff is defined twice" (DataError); the same summoner spell in S1 and S2 too. Decide: one definition per document, or duplicate equipment is a `ComboError`. The UI should refuse the same summoner spell twice anyway, like the game
 - [ ] Crits in the UI: pick crit/no crit per attack below a threshold (e.g. 5 attacks) and show how likely that number of crits is (pseudo-random algorithm, docs/league-mechanics.md); expected value above (`Action.crit` = None)
   - From the backlog: formula variable `crit` in rules triggered by an attack: 1 if this attack crits, 0 if not, the crit chance without a choice (expected value). For damage that crits by a factor other than `crit_damage`: Garen Q's bonus (league-mechanics "Critical strikes"). Today `Damage` only crits fully (`can_crit`) or not. Then give Garen Q the formula. A format change: ask first
+- [ ] Combo timeline as in mockup B: lanes with blocks as long as the action, delay by dragging/typing/"start at", CC/cooldown/buff layers, one crosshair and one scrolling time axis shared with the chart. Needs per-action timing in the response (start, end, cooldown ready) and CC intervals: a format change, ask first
+- [ ] Setup panel: skill points (pips, ▲▼ on hover), item search per slot with a stat filter, tooltips for items, runes, summoner spells and abilities, the champion's main stats (AD, AP, armor, MR, attack speed, ability haste, crit chance, movement speed; needs a response field; later: stats at the crosshair's time)
+- [ ] Lane and lane quest (owner: mid and bot quests change items): check the mechanics on the wiki first, then a format change (ask first) and a scenario input
+- [ ] Charts per actor: damage dealt / damage taken (with mitigated) / healing & shielding, colored by ability or damage type
+- [ ] Variants: compare several builds, combos or patches (one request each, charts pick "Aatrox combo 1/2"). The UI state holds a list of variants from the start, so this doesn't need a rewrite
 - [ ] Request handling and old findings:
   - Show the response's `warnings` (unvalidated parts left out, or run as drafts) and mark the failing combo action from the error's `action_index`/`actor` (decisions "What the user sees when something can't run")
   - Ignore outdated simulation responses (race when clicking fast)
@@ -113,7 +118,7 @@ The clock starts here. Enter champions, items and runes, working from the "only 
 Ideas collected for later; mostly frontend.
 
 - Champion selection: class filter with the Data Dragon `tags` (Fighter, Mage, …; not positions, the champion model doesn't store them yet)
-- Item shop like in game: tag filters (Data Dragon item `tags`) and a build tree from `from`/`into`
+- Item shop like in game: tag filters (Data Dragon item `tags`) and a build tree from `from`/`into`. Plus a short pick list per slot with the most built items (needs Riot API match data: API key, collecting matches)
 - Damage summary: total physical / magic / true taken, and a breakdown per source
 - Item contribution to damage, healing and mitigation (the defender's items: damage taken with vs. without), plus gold efficiency (contribution per gold, "which item paid off most"). Direct procs via the result's origin (see Phase 2). Stat contribution through extra simulations: leaving one item out double-counts or loses synergy (stats amplify each other), Shapley values split it fairly (average marginal contribution over all item subsets, the parts add up to the total; 6 items = 64 runs, check the run time). Cheaper default: leave-one-out per item in this build (n + 1 runs, synergy counted in each item's value); a "split synergy" checkbox switches to Shapley. Decide when we get there
 - Quick rune pages: first by hand in the admin editor or "recently used" in the browser; later aggregated from the Riot Match-V5 API, which would also give positions for a position filter (needs a production API key, rate limits, a collector job). Riot offers no recommended pages through the API
