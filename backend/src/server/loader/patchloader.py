@@ -20,8 +20,8 @@ from src.server.loader.champion_source import (CDRAGON, PBE, cdragon_folder, cdr
 from src.server.loader.helper import SafeSession, info_loader, riot_to_wiki_patch
 from src.server.loader.images import (CLIENT_DATA, load_champion_images, load_item_image, load_masterwork_border, load_rune_image,
                                      load_rune_tree_icons, load_summonerspell_image)
-from src.server.loader.item_builder import (build_item, item_from_document, loaded_item, patch_item, rift_items,
-                                            unknown_stat_fields)
+from src.server.loader.item_builder import (ROLE_QUEST_REWARDS, build_item, item_from_document, loaded_item,
+                                            missing_role_quest_rewards, patch_item, rift_items, unknown_stat_fields)
 from src.server.loader.item_builder import wiki_mismatches as item_wiki_mismatches
 from src.server.loader.item_source import fetch_item_data, fetch_item_list, fetch_items_bin, load_raw_item
 from src.server.loader.names import DDragonName, NameDictionary, ddragon_notes, load_name_dictionaries
@@ -895,8 +895,14 @@ async def _item_data_or_nothing(session: SafeSession) -> dict[str, dict]:
 
 
 async def load_all_items(items: list[ItemEntry], session: SafeSession, patch: NewPatch, sources: ItemSources) -> None:
+    _warn_missing_rewards(items)
     await _load_masterwork_border(session, patch, sources)
     await _each_item(items, lambda entry: load_item(entry, session, patch, sources), "load")
+
+
+def _warn_missing_rewards(items: list[ItemEntry]) -> None:
+    for item_id in missing_role_quest_rewards(items):
+        patch_logger.warning(f"[ITEM] [ROLE QUEST] Reward {item_id} not in Data Dragon's list")
 
 
 async def _load_masterwork_border(session: SafeSession, patch: NewPatch, sources: ItemSources) -> None:
@@ -939,7 +945,7 @@ async def _stored_raw_item(item_id: str, item_json: ItemJson, patch: NewPatch, s
 def _downloaded_raw_item(item_id: str, item_json: ItemJson, patch: NewPatch, sources: ItemSources) -> RawItem:
     raw = load_raw_item(item_id, patch.patch, sources.build, sources.items, sources.shared, sources.strings,
                         sources.item_data)
-    if sources.item_data and not raw.item_data:
+    if sources.item_data and not raw.item_data and item_id not in ROLE_QUEST_REWARDS:
         patch_logger.warning(f"[ITEM] [WIKI] [{item_json.name}] Not in Module:ItemData")
     return raw
 
@@ -965,6 +971,7 @@ async def patch_all_items(items: list[ItemEntry], notes: dict, session: SafeSess
     `notes` are the patch notes' {"changed": {item: [lines]}, ...}, with Data Dragon's names."""
     previous = {item.item_id: item for item in await db.fetch_items_by_patch(old_patch.patch)}
     patch.item_count = len(items)
+    _warn_missing_rewards(items)
     await _load_masterwork_border(session, patch, sources)
     for item_id in previous.keys() - {item_id for item_id, _ in items}:
         load_logger.info(f"[ITEM] {previous[item_id].name} ✔ Not in patch {patch.patch} anymore, left behind")

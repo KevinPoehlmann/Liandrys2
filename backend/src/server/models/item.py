@@ -9,7 +9,7 @@ from src.server.models.passive import ItemPassive
 from src.server.models.image import Image
 from src.server.models.pydanticid import PydanticObjectId
 
-from src.server.models.enums import ItemClass, Map, Stat
+from src.server.models.enums import ItemClass, Map, Role, Stat
 
 
 
@@ -22,6 +22,7 @@ class NewItem(BaseModel):
     into: list[str]
     from_: list[str]
     class_: ItemClass = ItemClass.NONE
+    role: Role | None = None  # a role quest reward's role
     validated: bool = True  # computed from the active and passives, stored for the lists
     stats: dict[Stat, float] = {}
     masterwork: dict[Stat, float] = {}
@@ -44,7 +45,7 @@ class NewItem(BaseModel):
     HAND_MADE: ClassVar[frozenset[str]] = frozenset({"active", "passives"})
     NESTED: ClassVar[frozenset[str]] = frozenset()
     LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({
-        "item_id", "name", "patch", "gold", "into", "from_", "class_", "validated", "stats", "masterwork",
+        "item_id", "name", "patch", "gold", "into", "from_", "class_", "role", "validated", "stats", "masterwork",
         "limitations", "requirements", "maps", "values", "tooltip", "changes", "image"})
 
     @property
@@ -68,6 +69,7 @@ class ShortItem(BaseModel):
     name: str
     gold: int
     class_: ItemClass
+    role: Role | None = None
     active: bool
     validated: bool
     maps: list[Map]

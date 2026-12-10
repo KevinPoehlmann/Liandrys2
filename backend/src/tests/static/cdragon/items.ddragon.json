@@ -432,6 +432,39 @@
     "PercentMovementSpeedMod": 0.06
    },
    "depth": 3
+  },
+  "1206": {
+   "name": "Mid Lane Quest Reward",
+   "description": "<mainText><stats></stats><br><br><font color = '#00FF00'>Rewards</font><br>• Upgrade boots to tier 3<br>• +8% bonus Attack Damage and Ability Power</mainText>",
+   "colloq": "",
+   "plaintext": "",
+   "inStore": false,
+   "image": {
+    "full": "1206.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 432,
+    "y": 192,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 0,
+    "purchasable": false,
+    "total": 0,
+    "sell": 0
+   },
+   "tags": [
+    "Lane"
+   ],
+   "maps": {
+    "11": false,
+    "12": false,
+    "22": false,
+    "30": false,
+    "453": false
+   },
+   "stats": {}
   }
  }
 }

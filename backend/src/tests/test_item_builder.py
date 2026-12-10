@@ -5,12 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from src.server.loader.item_builder import (build_item, item_from_document, loaded_item, masterwork, patch_item,
-                                            rift_items, unknown_stat_fields, wiki_mismatches)
+from src.server.loader.item_builder import (build_item, item_from_document, loaded_item, masterwork,
+                                            missing_role_quest_rewards, patch_item, rift_items, unknown_stat_fields,
+                                            wiki_mismatches)
 from src.server.loader.item_source import item_record, item_spell, item_strings, resolved
 from src.server.loader.lua import parse_lua_table
 from src.server.models.change import patch_note
-from src.server.models.enums import ActiveType, ChangeSource, ItemClass, Map, Stat
+from src.server.models.enums import ActiveType, ChangeSource, ItemClass, Map, Role, Stat
 from src.server.models.item import NewItem, RawItem
 from src.server.models.json_validation import ItemJson
 
@@ -25,6 +26,7 @@ DDRAGON = json.loads((CDRAGON / "items.ddragon.json").read_text(encoding="utf-8"
 ITEM_DATA_ENTRIES = parse_lua_table((CDRAGON / "item_data.lua").read_text(encoding="utf-8"))
 ITEM_DATA = {str(entry["id"]): resolved(entry, ITEM_DATA_ENTRIES) for entry in ITEM_DATA_ENTRIES.values()}
 SHEEN, GUNBLADE, THORNMAIL, TITANIC, POTION, MURAMANA = "3057", "3146", "3075", "3748", "2003", "3042"
+MID_REWARD = "1206"
 
 
 def entry(item_id: str) -> ItemJson:
@@ -167,6 +169,39 @@ class TestMasterwork():
     ])
     def test_shares_1000_gold_and_rounds_down(self, stats, bonus):
         assert masterwork(stats) == bonus
+
+
+class TestRoleQuestRewards():
+
+    def test_a_reward_is_a_role_quest_item_on_the_rift(self):
+        item = build_item(raw(MID_REWARD), entry(MID_REWARD))
+
+        assert (item.name, item.class_, item.role, item.maps) == (
+            "Mid Lane Quest Reward", ItemClass.ROLE_QUEST, Role.MID, [Map.SR])  # Data Dragon: not on map 11
+        assert item.values["BonusADAP"] == "0.08"
+
+    def test_a_reward_starts_unvalidated(self):
+        # The wiki's module doesn't know the rewards, so nothing names their effects.
+        item = build_item(raw(MID_REWARD), entry(MID_REWARD))
+
+        assert [passive.name for passive in item.passives] == ["Mid Lane Quest Reward"]
+        assert not item.validated
+
+    def test_other_items_have_no_role(self):
+        item = build_item(raw(SHEEN), entry(SHEEN))
+
+        assert item.role is None and item.class_ != ItemClass.ROLE_QUEST
+
+    def test_the_rewards_are_rift_items_with_and_without_the_module(self):
+        items = [(item_id, entry(item_id)) for item_id in (SHEEN, MID_REWARD)]
+
+        assert [item_id for item_id, _ in rift_items(items, {SHEEN: ITEM_DATA[SHEEN]})] == [SHEEN, MID_REWARD]
+        assert [item_id for item_id, _ in rift_items(items, {})] == [SHEEN, MID_REWARD]
+
+    def test_names_the_rewards_data_dragon_lacks(self):
+        missing = missing_role_quest_rewards([(MID_REWARD, entry(MID_REWARD))])
+
+        assert MID_REWARD not in missing and "1207" in missing
 
 
 class TestRiftItems():

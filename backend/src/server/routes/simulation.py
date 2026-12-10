@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from src.server.models.enums import Actor
 from src.server.simulation.ability_points import check_ability_points
+from src.server.simulation.role_quest import check_role_quest
 from src.server.simulation.simulation import Simulation
 from src.server.simulation.character import Character
 from src.server.errors import simulation_failed
@@ -37,6 +38,7 @@ async def setup_info(setup_request: SetupRequest) -> SetupResponse:
 
 def _characters(request: SetupRequest, blue: dict, red: dict, strict_scenario: bool = True) -> list[Character]:
     for actor, build in ((Actor.BLUE, blue), (Actor.RED, red)):
+        check_role_quest(build["lvl"], build["items"], build["role_quest"], actor)
         check_ability_points(build["champion"], build["lvl"], build["rank"], actor)
     # Setup hooks see the other champion (Hijack copies its R).
     return [Character(**build, require_validated=not request.allow_drafts, opponent=other["champion"],
@@ -51,6 +53,7 @@ async def _load_build(setup: Setup) -> dict:
         "lvl": setup.level,
         "rank": setup.ability_points,
         "items": [await get_required_item(id_) if id_ else None for id_ in setup.items],
+        "role_quest": await get_required_item(setup.role_quest) if setup.role_quest else None,
         "summonerspells": [await get_required_summonerspell(id_) if id_ else None for id_ in setup.summonerspells],
         "runes": [await get_required_rune(id_) for id_ in setup.runes],
         "scenario": setup.scenario,

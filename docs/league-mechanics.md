@@ -35,6 +35,18 @@ Pages: none (practice tool, levels 19/20 exist there)
 
 **Simulation:** the translator continues interpolations past 18 unless `mScalePastDefaultMaxLevel` is false. ✓ Hand-made formulas write level curves as `start + (end - start) * (level - 1) / 17`, without `min(level, 18)`; a cap only where a measurement shows one. Level lists (`values` per level) and breakpoints come from CDragon as they are.
 
+## Role quests
+Pages: [Role Quests](https://wiki.leagueoflegends.com/en-us/Role_Quests) (edited 2026-11-08, newest entry V26.19); CDragon `items.cdtb.bin.json` (`RoleQuestGroup`)
+
+- The role picked in champion select gives a quest; finishing it gives a reward, which is an item in the inventory's role quest slot (slot 8). The quest's progress itself (points, gold, XP) doesn't touch a fight.
+- Top: level cap 20; Unleashed Teleport as a bonus summoner spell, or with Teleport equipped a shield of 35 % max health for 10 s after its channel and 30 s less cooldown.
+- Jungle: Unleashed Smite becomes Primal Smite (one reward per pet); bonus movement speed in the jungle and river.
+- Mid: **8 % bonus AD and 8 % AP** (tooltip: "bonus Attack Damage", so it scales the bonus like a percent modifier; AP has no base). Tier 2 boots upgrade for free into exclusive tier 3 boots (Gunmetal Greaves, Swiftmarch, Immortal Path, Crimson Lucidity, Chainlaced Crushers, Armored Advance, Spellslinger's Shoes).
+- Bot: the role quest slot holds the boots, which frees a 6th slot for other items; gold.
+- Support: Runic Compass becomes Bounty of Worlds, which upgrades for free into Bloodsong, Celestial Opposition, Dream Maker, Solstice Sleigh or Zaz'Zak's Realmspike.
+
+**Simulation:** the reward is `Setup.role_quest`, an item in the slot `rq` whose passive holds its effect (mid: two `mode: percent` modifiers with `BonusADAP`). ✓ Levels 19/20 need the top reward. ✓ `i7` holds boots with the bot reward. ⚠ Tier 3 boots and Bounty of Worlds aren't refused without their quest yet (item picking). ⚠ Primal Smite waits for Smite's data.
+
 ## Damage and mitigation
 Pages: Damage, Armor, Magic_resistance, Armor_penetration, Magic_penetration
 

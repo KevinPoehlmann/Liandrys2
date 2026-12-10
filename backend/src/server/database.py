@@ -88,7 +88,7 @@ raw_rune_collection: AgnosticCollection = database.raw_runes
 
 SCHEMA_VERSION = "schema_version"
 # What the loader writes today: one higher with every migration in `migrations.py` (a test checks it).
-SCHEMA_VERSIONS = {"patch": 1, "champion": 7, "item": 2, "rune": 2, "summonerspell": 2}
+SCHEMA_VERSIONS = {"patch": 1, "champion": 7, "item": 3, "rune": 2, "summonerspell": 2}
 
 
 def _collection(kind: str) -> AgnosticCollection:
@@ -412,7 +412,8 @@ async def fetch_short_items_by_patch(patch: str, map: Map | None = None) -> list
 
     cursor = item_collection.find(
         query,
-        {"_id": 1, "item_id": 1, "name": 1, "gold": 1, "active": 1, "class_": 1, "validated": 1, "maps": 1, "image": 1},
+        {"_id": 1, "item_id": 1, "name": 1, "gold": 1, "active": 1, "class_": 1, "role": 1, "validated": 1, "maps": 1,
+         "image": 1},
         sort=[("name", 1)])
     items = [ShortItem(**doc) async for doc in cursor]
     return items

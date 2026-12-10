@@ -71,7 +71,8 @@ CHAMPION_SLOTS = {ActionType.PASSIVE, ActionType.Q, ActionType.W, ActionType.E, 
 ADAPTIVE_AD_RATIO = 0.6  # one adaptive force is 0.6 bonus AD or 1 AP
 # Stage rules with these triggers don't land when the cast time ends, but when the stage's dash or channel ends or breaks.
 STAGE_END_TRIGGERS = {Trigger.ON_DASH_END, Trigger.ON_CHANNEL_END, Trigger.ON_CHANNEL_INTERRUPT}
-ITEM_SLOTS = (ActionType.I1, ActionType.I2, ActionType.I3, ActionType.I4, ActionType.I5, ActionType.I6)
+INVENTORY_SLOTS = (ActionType.I1, ActionType.I2, ActionType.I3, ActionType.I4, ActionType.I5, ActionType.I6, ActionType.I7)
+ITEM_SLOTS = (*INVENTORY_SLOTS, ActionType.ROLE_QUEST)
 
 
 class Recast(NamedTuple):
@@ -134,7 +135,8 @@ class Character():
     ad_to_ap_slots: frozenset[ActionType] = frozenset()  # slots whose AD ratios read AP (Hijack)
     def __init__(self, champion: Champion, lvl: int, rank: Rank, items: list[Item | None], scenario: dict[str, float] | None = None,
                  summonerspells: list[Summonerspell | None] | None = None, runes: list[Rune] | None = None,
-                 require_validated: bool = True, opponent: Champion | None = None, strict_scenario: bool = True) -> None:
+                 require_validated: bool = True, opponent: Champion | None = None, strict_scenario: bool = True,
+                 role_quest: Item | None = None) -> None:
         setup = run_setup_hooks(champion, opponent)
         self.strict_scenario = strict_scenario
         champion = setup.champion
@@ -153,15 +155,18 @@ class Character():
         spells = {slot: spell for slot, spell in zip(SUMMONER_SLOTS, summonerspells or []) if spell}
         ability_dict |= {slot: (spell.ability, 1) for slot, spell in spells.items()}
         self.summoner_names: dict[ActionType, str] = {slot: spell.name for slot, spell in spells.items()}
-        self._setup(lvl, items, ability_dict, scenario or {}, runes or [])
+        # A list position is its slot, so an empty slot (None) keeps the later items in theirs.
+        item_slots = {slot: item for slot, item in zip(INVENTORY_SLOTS, items) if item}
+        item_slots |= {ActionType.ROLE_QUEST: role_quest} if role_quest else {}
+        self._setup(lvl, item_slots, ability_dict, scenario or {}, runes or [])
 
 
-    def _setup(self, level: int, items: list[Item | None], ability_dict: dict[ActionType, tuple[Ability, int]], scenario: dict[str, float],
+    def _setup(self, level: int, item_slots: dict[ActionType, Item], ability_dict: dict[ActionType, tuple[Ability, int]], scenario: dict[str, float],
                runes: list[Rune] = ()) -> None:
         self.current_tick: int = 0
         self.distance: float = 0  # to the enemy, set by the simulation
         self.level: int = level
-        self.items: list[Item] = [item for item in items if item]
+        self.items: list[Item] = list(item_slots.values())
         self.shields: list[ShieldInstance] = []
         self.status_effects: dict[StatusType, list[tuple[int, float]]] = defaultdict(list)
         self.status_applied_ticks: dict[StatusType, int] = {}  # the tick each status last landed
@@ -170,8 +175,7 @@ class Character():
         self.evaluating_stat: set = set()
         self.ignoring_conversions: bool = False
 
-        # A list position is its slot, so an empty slot (None) keeps the later items in theirs.
-        self.item_slots: dict[ActionType, Item] = {slot: item for slot, item in zip(ITEM_SLOTS, items) if item}
+        self.item_slots: dict[ActionType, Item] = item_slots
         # Item actives run like abilities in their item's slot, always at rank 1 (like summoner spells).
         actives = {slot: (item.active, 1) for slot, item in self.item_slots.items() if item.active}
         self.ability_dict: dict[ActionType, tuple[Ability, int]] = ability_dict | actives

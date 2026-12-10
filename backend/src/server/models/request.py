@@ -30,9 +30,10 @@ class Action(BaseModel):
 class Setup(BaseModel):
     """One side's champion and build. Item and summoner spell positions are their slots (i3, s2), so empty slots stay null."""
     champion_id: str
-    level: Level
+    level: Level  # 19 and 20 only with the top lane quest's reward
     ability_points: Rank
-    items: list[str | None] = Field([], max_items=6)
+    items: list[str | None] = Field([], max_items=7)  # i7 only for boots, with the bot lane quest's reward
+    role_quest: str | None = None  # the completed role quest's reward item (role quest slot)
     summonerspells: list[str | None] = Field([], max_items=2)
     runes: list[str] = []  # runes and stat shards
     scenario: dict[str, float | list[float]] = {}  # values of the scenario inputs that aren't chosen per cast

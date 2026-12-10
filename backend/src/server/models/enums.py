@@ -12,6 +12,7 @@ TICKRATE = 1 / TICK_SECONDS  # about 30.3 ticks per second
 BUFF_UPDATE_TICKS = 8  # buffs update every 8 server ticks (0.264 s); DoT ticks and stack losses wait for one
 # Top laners can reach level 20 on newer patches, so tables always cover 20 levels.
 MAX_LEVEL = 20
+LEVEL_CAP = 18  # without the top lane quest's reward
 # Edge to edge like attack range: close enough for any melee attack; projectiles still need travel time (Vladimir's E
 # lands after a Hemoplague cast at its release).
 DEFAULT_DISTANCE = 100
@@ -93,6 +94,8 @@ class ActionType(str, Enum):
     I4="i4"
     I5="i5"
     I6="i6"
+    I7="i7"  # the bot lane quest's boots slot
+    ROLE_QUEST="rq"  # the role quest reward (Unleashed Teleport's active)
     # Extra champion abilities (Nidalee's cougar form) in the order of Champion.extra_abilities; a buff maps Q/W/E/R to them.
     X1="x1"
     X2="x2"
@@ -214,9 +217,18 @@ class ItemClass(str, Enum):
     STARTER="starter item"
     TRINKET="trinket item"
     TOWER_MINION="tower and minion item"
+    ROLE_QUEST="role quest item"
 
 
 #Ability details
+
+class Role(str, Enum):
+    TOP="top"
+    JUNGLE="jungle"
+    MID="mid"
+    BOT="bot"
+    SUPPORT="support"
+
 
 class DamageType(str, Enum):
     ABILITY="Ability damage"

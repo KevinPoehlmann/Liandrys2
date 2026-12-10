@@ -158,6 +158,12 @@
   "item_3748_colloquialism": ";beefer",
   "item_3146_brief": "Hybrid Burst",
   "generatedtip_item_3042_displayname": "Muramana",
-  "item_3057_tooltip": "<passive>Spellblade</passive> {{ Item_Cooldown }}<br>After using an Ability, your next Attack deals <physicalDamage>@SpellbladeDamage@ bonus physical damage</physicalDamage> {{ Item_Keyword_OnHit }}.<br>"
+  "item_3057_tooltip": "<passive>Spellblade</passive> {{ Item_Cooldown }}<br>After using an Ability, your next Attack deals <physicalDamage>@SpellbladeDamage@ bonus physical damage</physicalDamage> {{ Item_Keyword_OnHit }}.<br>",
+  "item_1206_tooltipinventoryextended": "Takedown champions(<b>@f4@</b>), minions(<b>@f3@</b>), towers(<b>@f5@</b>), plates(<b>@f5@</b>), and epic monsters(<b>@f6@</b>) to complete your quest. Earn more points in mid lane!<br><br><font color = '#00FF00'>Rewards</font><br>• Upgrade boots to tier 3<br>• Enhanced Recall",
+  "item_1206_tooltip": "<font color = '#00FF00'>Rewards</font><br>• Upgrade boots to tier 3<br>• +@BonusADAP*100@% bonus Attack Damage (@f1@%i:scaleAD%) and Ability Power (@f2@%i:scaleAP%)",
+  "item_1206_tooltipexternal": "<font color = '#00FF00'>Rewards</font><br>• Upgrade boots to tier 3<br>• +@BonusADAP*100@% bonus Attack Damage and Ability Power",
+  "item_1206_brief": "<b><gold>COMPLETED</gold></b>",
+  "item_1206_name": "Mid Lane Quest Reward",
+  "item_1206_colloquialism": ""
  }
 }

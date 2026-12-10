@@ -88,7 +88,7 @@ class PetCharacter(Character):
         self.record: PetRecord | None = owner.champion.pet_records.get(definition.character or "")
         self.owner_view: Character | OwnerSnapshot = OwnerSnapshot(owner) if definition.snapshot_owner else owner
         self.stat_snapshots: dict[Stat, float] = {}
-        self._setup(owner.level, [], {}, {})
+        self._setup(owner.level, {}, {}, {})
         self.stat_snapshots = {stat: self.get_base_stat(stat) for stat in definition.snapshot}
 
 

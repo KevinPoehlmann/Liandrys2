@@ -231,10 +231,18 @@ class TestSimulationSetup:
         assert [warning["message"] for warning in left_out["warnings"]] == [
             "Vayne ability 'W' is not validated yet and was left out"]
 
-    def test_more_than_six_items_are_rejected(self, simulate, loggers):
-        response = simulate([action("ba")], blue={"items": [None] * 7})
+    def test_more_than_seven_items_are_rejected(self, simulate, loggers):
+        response = simulate([action("ba")], blue={"items": [None] * 8})
 
         assert response.status_code == 422
+
+    def test_level_19_without_the_top_lane_reward_is_a_client_error(self, simulate, loggers):
+        response = simulate([action("ba")], level=19)
+
+        body = response.json()
+        assert response.status_code == 400
+        assert body["code"] == "invalid_combo"
+        assert body["detail"] == "By blue: Level 19 needs the top lane quest's reward (level cap 18)"
 
 
 class TestUnexpectedErrors:

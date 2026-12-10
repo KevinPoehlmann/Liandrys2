@@ -2195,5 +2195,59 @@
   "mVisualPriority": 1,
   "inventoryIconToOverlay": "assets/items/itemmodifiers/bordertreatmentornn.tex",
   "__type": "ItemModifier"
+ },
+ "Items/1206": {
+  "mDisplayName": "Item_1206_Name",
+  "itemID": 1206,
+  "maxStack": 1,
+  "mItemGroups": [
+   "Items/ItemGroups/RoleQuestGroup"
+  ],
+  "ShowCooldownVfxToAllies": false,
+  "ShowCooldownInPings": false,
+  "epicness": 1,
+  "mDataValues": [
+   {
+    "mName": "BonusADAP",
+    "mValue": 0.07999999821186066,
+    "__type": "ItemDataValue"
+   }
+  ],
+  "sellBackModifier": 0.0,
+  "mCategories": [
+   "Lane"
+  ],
+  "mItemDataAvailability": {
+   "mForceLoad": true,
+   "__type": "ItemDataAvailability"
+  },
+  "mItemDataClient": {
+   "mTooltipData": {
+    "mObjectName": "1206",
+    "mFormat": "{bc6521c8}",
+    "EnableExtendedTooltip": false,
+    "mLocKeys": {
+     "keyName": "Item_1206_Name",
+     "keyBrief": "Item_S2026_Mid_Brief",
+     "keyTooltip": "Item_1206_Tooltip",
+     "keyColloquialism": "Item_1206_Colloquialism",
+     "keyTooltipExternal": "Item_1206_TooltipExternal"
+    },
+    "mLists": {
+     "Stats": {
+      "__type": "TooltipInstanceList"
+     }
+    },
+    "__type": "TooltipInstanceItem"
+   },
+   "mDescription": "GeneratedTip_ItemNoPrice_1206_Description",
+   "mDynamicTooltip": "GeneratedTip_ItemNoPrice_1206_TooltipInventory",
+   "mShopTooltip": "GeneratedTip_ItemNoPrice_1206_TooltipShop",
+   "inventoryIcon": "assets/items/icons2d/rolequest_midreward_complete.dds",
+   "InventoryIconSmall": "ASSETS/Items/Icons2D/AutoAtlas/SmallIcons/RoleQuest_MidReward_Complete.png",
+   "epicness": 0,
+   "__type": "ItemDataClient"
+  },
+  "__type": "ItemData"
  }
 }

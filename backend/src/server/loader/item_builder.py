@@ -11,7 +11,7 @@ from src.server.loader.patch_notes import wikitext_to_text
 from src.server.loader.summonerspell_builder import maps
 from src.server.models.ability import ItemActive
 from src.server.models.change import Change
-from src.server.models.enums import ActiveType, ItemClass, Stat
+from src.server.models.enums import ActiveType, ItemClass, Map, Role, Stat
 from src.server.models.json_validation import ItemJson
 from src.server.models.item import NewItem, RawItem
 from src.server.models.passive import ItemPassive
@@ -59,6 +59,13 @@ MASTERWORK_GOLD = 1000
 MASTERWORK_STATS = {Stat.ABILITY_HASTE: 31.25, Stat.AP: 20, Stat.AD: 35, Stat.ATTACKSPEED_P: 3000, Stat.ARMOR: 20,
                     Stat.MR: 18}
 MASTERWORK_HP = {0: 375, 1: 185, 2: 125, 3: 90}  # health by the number of other upgradeable stats, fixed by Riot
+# The role quest rewards are items in the inventory's role quest slot (CDragon's RoleQuestGroup). Data Dragon lists them
+# off the Rift and the wiki's module not at all. Top: Unleashed Teleport without Teleport, the Teleport upgrade with it;
+# jungle: one per pet (Mosstomper, Gustwalker, Scorchclaw). 1205 is an unused copy.
+ROLE_QUEST_REWARDS = {
+    "1220": Role.TOP, "1221": Role.TOP, "1209": Role.JUNGLE, "1210": Role.JUNGLE, "1211": Role.JUNGLE,
+    "1206": Role.MID, "1207": Role.BOT, "1208": Role.SUPPORT,
+}
 
 
 @dataclass
@@ -72,16 +79,25 @@ def rift_items(items: list[tuple[str, ItemJson]], item_data: dict[str, dict]) ->
     copies (Swiftplay's 32xxxx, the 66xxxx ones), so without the module only its purchasable 4-digit ids count."""
     if item_data:
         return [(item_id, item) for item_id, item in items
-                if (item_data.get(item_id, {}).get("modes") or {}).get(RIFT_MODE)]
+                if (item_data.get(item_id, {}).get("modes") or {}).get(RIFT_MODE) or item_id in ROLE_QUEST_REWARDS]
     return [(item_id, item) for item_id, item in items
-            if item.maps.get("11") and item.gold.purchasable and len(item_id) == 4]
+            if (item.maps.get("11") and item.gold.purchasable and len(item_id) == 4) or item_id in ROLE_QUEST_REWARDS]
+
+
+def missing_role_quest_rewards(items: list[tuple[str, ItemJson]]) -> list[str]:
+    """Reward ids Data Dragon doesn't list any more: Riot renumbered or dropped one."""
+    return sorted(ROLE_QUEST_REWARDS.keys() - {item_id for item_id, _ in items})
 
 
 def build_item(raw: RawItem, entry: ItemJson) -> NewItem:
     item = NewItem(item_id=raw.item_id, name=entry.name, patch=raw.patch, gold=entry.gold.total, into=entry.into,
                    from_=entry.from_, image=entry.image)
     loaded = loaded_item(raw)
-    item.active, item.passives = initial_effects(raw.item_data, entry.name, loaded.values.values)
+    if raw.item_id in ROLE_QUEST_REWARDS:
+        # Without the wiki's effects a reward would count as stats only, so validated with its effect missing.
+        item.passives = [ItemPassive(name=entry.name)]
+    else:
+        item.active, item.passives = initial_effects(raw.item_data, entry.name, loaded.values.values)
     apply_loader_part(item, raw, entry, loaded)
     item.refresh_validated()
     return item
@@ -117,10 +133,12 @@ def initial_effects(item_data: dict, name: str, values: dict[str, str]) -> tuple
 def apply_loader_part(item: NewItem, raw: RawItem, entry: ItemJson, loaded: LoadedSpell) -> None:
     """Overwrites what the loader owns; the active's and passives' hand-made parts stay."""
     item.name, item.gold, item.into, item.from_ = entry.name, entry.gold.total, entry.into, entry.from_
-    item.maps = maps([map_id for map_id, available in entry.maps.items() if available])
+    item.role = ROLE_QUEST_REWARDS.get(raw.item_id)
+    # Data Dragon marks a reward as off the Rift because it can't be bought.
+    item.maps = [Map.SR] if item.role else maps([map_id for map_id, available in entry.maps.items() if available])
     item.values, item.tooltip = loaded.values.values, loaded.tooltip
     item.stats = item_stats(raw.cdragon)
-    item.class_ = item_class(raw.item_data)
+    item.class_ = ItemClass.ROLE_QUEST if item.role else item_class(raw.item_data)
     item.masterwork = masterwork(item.stats) if item.class_ == ItemClass.LEGENDARY else {}
     item.limitations = limitations(raw.item_data)
     item.requirements = requirements(raw.item_data)

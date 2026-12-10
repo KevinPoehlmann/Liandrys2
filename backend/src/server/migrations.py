@@ -146,7 +146,12 @@ MIGRATIONS: dict[str, list[Migration]] = {
                   per_document=_champion_gameplay_radius),
         Migration("`rank_levels` from the raw data (decisions \"Ability points\")", per_document=_champion_rank_levels),
     ],
-    "item": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST],
+    "item": [
+        INPUT_BOUNDS,
+        DAMAGE_BLOCK_AGAINST,
+        Migration("`role` for the role quest rewards, none before them (decisions \"Role quests\")",
+                  update={"$set": {"role": None}}),
+    ],
     "rune": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST],
     "summonerspell": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST],
 }

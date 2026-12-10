@@ -59,11 +59,10 @@ All steps done (decisions "UI design"). The mockups stay in `docs/mockups/` as t
 
 ### 5c: User UI (Vue, TypeScript)
 
-Node 26 and the user API for the new UI done (decisions "Node 26", "User API for the new UI").
+Node 26, the user API for the new UI and the role quests done (decisions "Node 26", "User API for the new UI", "Role quests").
 
 **Order** (decisions "UI design"): the backend changes the new UI needs come first, bundled, then the new UI's skeleton, so no UI work lands in the old layout. The pilot review starts once the skeleton and the scenario inputs work.
 
-- [ ] Lane and lane quest (owner: mid and bot quests change items): check the mechanics on the wiki first, then a format change (ask first) and a scenario input. Early, since it may change data the Phase 6 drafts learn
 - [ ] Skeleton of the new UI as in mockup B (decisions "UI design"): compact matchup, combo timeline (lanes with blocks as long as the action, delay by dragging/typing/"start at" with the preview line, CC/cooldown/buff layers, mouse wheel zooms), one chart on the same time axis with one crosshair. The UI state holds a **list of variants** from the start (see "Variants"). Charge time: slider and dragging the block's edge were both built in the mockup, keep whichever feels better. Request handling and old findings go in here, since the fetch layer is rebuilt anyway:
   - Show the response's `warnings` (unvalidated parts left out, or run as drafts) and mark the failing combo action from the error's `action_index`/`actor` (decisions "What the user sees when something can't run")
   - Ignore outdated simulation responses (race when clicking fast)
@@ -75,6 +74,7 @@ Node 26 and the user API for the new UI done (decisions "Node 26", "User API for
 - [ ] Setup panel: champion picker (search like items and runes, not a plain dropdown), skill points (pips, ▲▼ on hover), item search per slot with a stat filter, tooltips for items, runes, summoner spells and abilities, the stats panel. Mark which side the open setup belongs to (owner: with red open, Annie top left above Aatrox's abilities confuses): try a tint in the side's color or the champion's splash art as background
 - [ ] Item and summoner spell picking, right after the setup panel (same area; all are "which equipment is allowed"):
   - Item groups from `limitations` ("Limited to 1 Spellblade item"): reject two items of one group when picking items
+  - Items that need a role quest (decisions "Role quests"): tier 3 boots only with the mid reward, Bounty of Worlds and its upgrades only with the support reward (today only the wiki's sentence in `requirements`). The setup shows the role quest slot (reward per role, jungle pet, Teleport variant) and the 7th slot for boots with the bot reward
   - Champion-bound items (`Module:ItemData`'s `champion`): Gangplank's R upgrades (3901–3903, bought with Silver Serpents; they buff his R), Kalista's Black Spear (also Sylas), Fiddlesticks' Scarecrow Effigy. They load as normal items today; show them only to their champion. Data Dragon names the upgrades with markup (`<rarityLegendary>Fire at Will</rarityLegendary><br><subtitleLeft>…`), which needs cleaning
   - From the backlog (`character.py` review): two copies of an item whose non-unique passive or active defines a buff fail with "Buff is defined twice" (DataError); the same summoner spell in S1 and S2 too. Decide: one definition per document, or duplicate equipment is a `ComboError`. The UI should refuse the same summoner spell twice anyway, like the game
 - [ ] Crits, in the timeline's detail panel: pick crit/no crit per attack below a threshold (e.g. 5 attacks) and show how likely that number of crits is (pseudo-random algorithm, docs/league-mechanics.md); expected value above (`Action.crit` = None)
