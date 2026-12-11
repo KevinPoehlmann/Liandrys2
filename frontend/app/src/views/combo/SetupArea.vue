@@ -1,5 +1,6 @@
 <template>
-  <!-- The legacy pickers translate between the state's stable keys and the patch's objects; the step "Setup panel" replaces them. -->
+  <!-- The legacy pickers translate between the state's stable keys and the patch's objects; the step "Setup panel" replaces them.
+       The item picker sits below the row of items, summoner spells and runes, so it gets the whole width. -->
   <div class="setup" :class="side" :style="background">
     <div class="wide">
       <h4>{{ build.dummy ? 'Target dummy' : 'Champion and level' }}</h4>
@@ -46,7 +47,13 @@
     </div>
     <div>
       <h4>Items</h4>
-      <ItemSelector :items="items" @update="setItems" />
+      <div class="slots">
+        <button v-for="(item, slot) in items" :key="slot" type="button" class="slot" :class="{ on: itemSlot === slot }"
+                :title="item ? `${item.name} · ${item.gold} gold` : 'empty'" @click="itemSlot = itemSlot === slot ? null : slot">
+          <img v-if="item" :src="imageUrl(item.image)" alt="">
+        </button>
+      </div>
+      <span class="note">{{ totalGold(build.items, data.items) }} gold</span>
     </div>
     <div v-if="!build.dummy">
       <h4>Summoner spells</h4>
@@ -56,6 +63,8 @@
       <h4>Runes</h4>
       <RuneSelector :runes="runes" @update="setRunes" />
     </div>
+    <ItemPicker v-if="itemSlot !== null" class="wide" :items="data.items" :slot="itemSlot" :selected="build.items[itemSlot]"
+                @pick="pickItem" @clear="build.items[itemSlot!] = null" @close="itemSlot = null" />
     <div class="wide">
       <h4>Scenario inputs</h4>
       <div v-if="shownInputs.length" class="inputs">
@@ -72,12 +81,13 @@ import { computed, provide, ref } from 'vue'
 import { type Slot, SLOTS, canChange, defaultPoints } from '@/utils/abilityPoints'
 import type { ScenarioInput, Side } from './api'
 import { type ChampionEntry, type ItemEntry, type PatchData, type SummonerEntry, imageUrl, unitOf } from './catalog'
+import { nextEmptySlot, totalGold } from './items'
 import { scenarioInputs, setValue, valueOf } from './inputs'
 import { type LegacyRunes, fromLegacyRunes, toLegacyRunes } from './runes'
 import type { Build, DummySettings } from './variant'
 import ChampionPicker from './ChampionPicker.vue'
 import InputField from './InputField.vue'
-import ItemSelector from './legacy/ItemSelector.vue'
+import ItemPicker from './ItemPicker.vue'
 import RuneSelector from './legacy/RuneSelector.vue'
 import SummonerspellSelector from './legacy/SummonerspellSelector.vue'
 
@@ -88,7 +98,6 @@ const shownInputs = computed(() => scenarioInputs(props.inputs ?? []))
 
 // What the legacy pickers inject.
 provide('champions', computed(() => props.data.champions))
-provide('items', computed(() => props.data.items))
 provide('runes', computed(() => props.data.runes))
 provide('summonerspells', computed(() => props.data.summonerspells))
 provide('patchContext', computed(() => ({ patch: props.patch })))
@@ -136,7 +145,12 @@ function step(slot: Slot, by: 1 | -1) {
 }
 
 const items = computed(() => props.build.items.map(id => props.data.items.find(i => i.item_id === id) ?? null))
-const setItems = (picked: (ItemEntry | null)[]) => { props.build.items = picked.map(item => item?.item_id ?? null) }
+const itemSlot = ref<number | null>(null)
+// Filling a build goes on with the next empty slot; the picker closes once all are full.
+function pickItem(item: ItemEntry) {
+  props.build.items[itemSlot.value!] = item.item_id
+  itemSlot.value = nextEmptySlot(props.build.items, itemSlot.value!)
+}
 
 const summonerspells = computed(() => props.build.summonerspells.map(key => props.data.summonerspells.find(s => s.key === key) ?? null))
 const setSummonerspells = (picked: (SummonerEntry | null)[]) => { props.build.summonerspells = picked.map(spell => spell?.key ?? null) }
@@ -169,4 +183,8 @@ h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing
 .rank .pips { grid-column: span 2; }
 .arrow { font-size: 9px; line-height: 1; color: var(--muted); }
 .arrow:disabled { opacity: .25; }
+.slots { display: grid; grid-template-columns: repeat(3, 44px); gap: 4px; margin-bottom: 4px; }
+.slot { width: 44px; height: 44px; border-radius: 6px; border: 1px dashed var(--line); background: var(--panel2); overflow: hidden; }
+.slot.on { border: 2px solid var(--accent); }
+.slot img { width: 100%; height: 100%; object-fit: cover; }
 </style>

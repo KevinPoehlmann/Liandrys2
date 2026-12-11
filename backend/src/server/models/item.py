@@ -73,6 +73,7 @@ class ShortItem(BaseModel):
     active: bool
     validated: bool
     maps: list[Map]
+    stats: dict[Stat, float] = {}
     image: Image
 
     @root_validator(pre=True)

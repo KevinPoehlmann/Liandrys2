@@ -34,7 +34,10 @@ export interface ItemEntry {
   _id: string
   item_id: string
   name: string
+  gold: number  // the total cost
+  class_: string
   active: boolean
+  stats: Record<string, number>  // percent stats as fractions (0.25 = 25 %)
   image: Image
 }
 
