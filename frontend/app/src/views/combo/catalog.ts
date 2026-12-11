@@ -1,4 +1,5 @@
 import basicAttackIcon from '@/assets/basic_attack.png'
+import dummyIcon from '@/assets/target_dummy.svg'
 import { buildUrl, getJson } from '@/utils/fetch'
 import type { RankRules, Slot } from '@/utils/abilityPoints'
 import type { ActionType } from './api'
@@ -22,6 +23,7 @@ export interface ChampionEntry {
   key: string
   name: string
   image: Image
+  splash?: Image | null
   q: AbilityEntry
   w: AbilityEntry
   e: AbilityEntry
@@ -60,6 +62,23 @@ export interface PatchData extends Catalog {
 }
 
 export const imageUrl = (image: Image) => `images/${image.group}/${image.full}`
+
+export const DUMMY_NAME = 'Target Dummy'
+export const DUMMY_HEALTH = 1000
+
+export interface Unit {
+  name: string
+  icon: string
+  splash: string | null
+}
+
+/** Who stands on a side: its champion, the target dummy, or null while nothing is picked. */
+export function unitOf(build: Build, data: PatchData | null): Unit | null {
+  if (build.dummy) return { name: DUMMY_NAME, icon: dummyIcon, splash: null }
+  const champion = data?.champions.find(c => c.champion_id === build.championId)
+  if (!champion) return null
+  return { name: champion.name, icon: imageUrl(champion.image), splash: champion.splash ? imageUrl(champion.splash) : null }
+}
 
 export async function loadPatch(patch: string): Promise<PatchData> {
   const map = 'SR'
@@ -103,6 +122,7 @@ export function slotInfo(slot: ActionType, build: Build, data: PatchData): SlotI
 
 /** What the palette offers: attack, abilities, the summoner spells in the build, and items with an active. */
 export function paletteSlots(build: Build, data: PatchData): SlotInfo[] {
+  if (build.dummy) return []  // the dummy doesn't act
   const slots: ActionType[] = ['ba', 'q', 'w', 'e', 'r']
   build.summonerspells.forEach((key, i) => { if (key) slots.push(`s${i + 1}` as ActionType) })
   build.items.forEach((key, i) => {

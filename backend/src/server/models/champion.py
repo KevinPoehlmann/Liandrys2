@@ -128,6 +128,7 @@ class ShortChampion(BaseModel):
     r: ShortChampionAbility
     validated: bool
     image: Image
+    splash: Image | None = None  # the setup panel's background
 
 
 

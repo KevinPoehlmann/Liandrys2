@@ -64,7 +64,7 @@ import { ApiError, type ShownError, describeError } from '@/utils/errors'
 import { getJson, keepLatest, postJson } from '@/utils/fetch'
 import { type ActionType, type SetupResponse, type Side, type SimulationResponse, SIDES, teamOf } from './api'
 import { AXIS, createAxis } from './axis'
-import { type PatchData, imageUrl, loadPatch, paletteSlots, slotInfo } from './catalog'
+import { type PatchData, loadPatch, paletteSlots, slotInfo, unitOf } from './catalog'
 import { HOTKEYS, isTyping } from './hotkeys'
 import { castInputs, fitValues, scenarioInputs, setValue } from './inputs'
 import { type LaneLayout, laneEvents, layoutLane } from './layout'
@@ -110,12 +110,20 @@ watch(() => variant.value.patch, async patch => {
   if (loaded) data.value = loaded
 })
 
-const championOf = (side: Side) => data.value?.champions.find(c => c.champion_id === variant.value.builds[side].championId)
-
 const champions = computed(() => Object.fromEntries(SIDES.map(side => {
-  const champion = championOf(side)
-  return [side, { name: champion?.name ?? side, icon: champion ? imageUrl(champion.image) : null }]
+  const unit = unitOf(variant.value.builds[side], data.value)
+  return [side, { name: unit?.name ?? side, icon: unit?.icon ?? null }]
 })) as Record<Side, { name: string; icon: string | null }>)
+
+// The dummy never acts, and the simulation refuses its actions.
+const canAct = (side: Side) => !!data.value?.champions.some(c => c.champion_id === variant.value.builds[side].championId)
+for (const side of SIDES) {
+  watch(() => !!variant.value.builds[side].dummy, isDummy => {
+    if (!isDummy) return
+    variant.value.lanes[side].splice(0)
+    if (active.value === side) active.value = otherSide(side)
+  })
+}
 
 const info = (side: Side, slot: ActionType) => slotInfo(slot, variant.value.builds[side], data.value!)
 
@@ -241,7 +249,7 @@ function select(side: Side, actionId: number) {
 }
 
 function add(slot: ActionType) {
-  if (!data.value || !championOf(active.value) || info(active.value, slot).rank === 0) return
+  if (!data.value || !canAct(active.value) || info(active.value, slot).rank === 0) return
   const action = newAction(slot)
   variant.value.lanes[active.value].push(action)
   select(active.value, action.id)

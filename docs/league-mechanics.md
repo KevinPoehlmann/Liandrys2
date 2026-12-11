@@ -327,6 +327,16 @@ Pages: Unit, Monster, Pets
 
 **Simulation:** every unit has a `UnitKind`; formulas and conditions read it as nested 0/1 flags (`is_monster` covers large and epic). ⚠ Only champions and pets exist; other targets are post-V1 (ROADMAP "Other targets").
 
+## Target dummy (Practice Tool)
+Page: Practice Tool (section "Dummy"; there is no page of its own)
+
+- "It stands in as a champion for all intents and purposes." 1000 health, 0 armor, 0 magic resist, 0.66 attack speed, 175 attack range, 370 movement speed, gameplay radius 65. No level control (the wiki doesn't confirm level 1) *(unverified)*.
+- Only an enemy dummy's maximum health and resistances can be changed: "Add 100 Max HP" grants 100 **bonus** health, "Add 10 Resistances" 10 **bonus** armor and magic resist at once. It can get items in the Practice Tool too (owner).
+- It can't die (like Undying Rage): its health stays ≥ 1 and one hit deals at most its maximum health − 1. Urgot's R and Aspect of the Dragon are exceptions. After 3 s without damage its damage counter resets and its health is restored to full. It is immune to Grievous Wounds; Sundered Sky's Lightshield Strike doesn't work on it (bug).
+- The page says it grows with bonus health (up to 130 radius at 10 000 health); the owner doesn't see it grow in game, so the simulation keeps 65.
+
+**Simulation** (`simulation/target_dummy.py`): `Setup.dummy` instead of a champion: the numbers above at level 1, no regeneration, the bonuses as stats on its passive (so they count as bonus stats), items allowed, no actions (`ComboError`). Its health stops at 1 while every hit counts in full. ⚠ Not built: the 3 s reset (combos with long pauses differ in effects that read missing health) and the per-hit cap at max health − 1. To measure, give it enough health never to reach 1.
+
 ## Summoned units (pets)
 Pages: Champion_summoned_units (wiki marks it outdated, last updated V14.22)
 

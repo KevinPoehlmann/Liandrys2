@@ -42,7 +42,7 @@ def simulate(monkeypatch, load_champion, load_item):
     """Posts a combo for Vayne against Darius; the ids of items, runes and summoner spells are their fixture file names,
     `documents` replaces some of them by id. `url` "/simulation/setup" asks for the setup panel's values instead."""
     def _simulate(combo: list[dict], attacker=None, level=6, blue: dict | None = None, documents: dict | None = None,
-                  url="/simulation/v1", **request):
+                  url="/simulation/v1", red: dict | None = None, **request):
         champions = {"vayne": attacker or load_champion("vayne"), "darius": load_champion("darius")}
         def fetch(load):
             return AsyncMock(side_effect=lambda id_: (documents or {}).get(id_) or load(id_))
@@ -55,7 +55,7 @@ def simulate(monkeypatch, load_champion, load_item):
         app.include_router(simulation.router, prefix="/simulation")
         rank = {"q": 1, "w": 1, "e": 1, "r": 1}
         body = {"blue": {"champion_id": "vayne", "level": level, "ability_points": rank} | (blue or {}),
-                "red": {"champion_id": "darius", "level": 6, "ability_points": rank},
+                "red": red or {"champion_id": "darius", "level": 6, "ability_points": rank},
                 "combo": combo} | request
         return send(app, "POST", url, json=body)
     return _simulate
@@ -243,6 +243,45 @@ class TestSimulationSetup:
         assert response.status_code == 400
         assert body["code"] == "invalid_combo"
         assert body["detail"] == "By blue: Level 19 needs the top lane quest's reward (level cap 18)"
+
+
+def dummy(**setup) -> dict:
+    return {"dummy": {}, "level": 1, "ability_points": {"q": 0, "w": 0, "e": 0, "r": 0}} | setup
+
+
+class TestTargetDummy:
+    def test_its_settings_are_bonus_health_and_resistances(self, simulate, loggers):
+        red = dummy(dummy={"bonus_health": 2000, "bonus_resistances": 50})
+
+        stats = simulate([], red=red, url="/simulation/setup").json()["red"]["stats"]
+
+        assert (stats["hp"], stats["armor"], stats["mr"]) == (3000, 50, 50)
+
+    def test_it_carries_items(self, simulate, loggers):
+        stats = simulate([], red=dummy(items=["thornmail"]), url="/simulation/setup").json()["red"]["stats"]
+
+        assert (stats["hp"], stats["armor"]) == (1150, 75)
+
+    def test_it_takes_damage_like_a_champion(self, simulate, loggers):
+        response = simulate([action("ba")], red=dummy())
+
+        assert response.status_code == 200
+        assert response.json()["damage"] > 0
+
+    def test_it_cant_act(self, simulate, loggers):
+        body = simulate([action("ba"), {"actor": "red", "target": "blue", "action_type": "ba"}], red=dummy()).json()
+
+        assert (body["code"], body["action_index"]) == ("invalid_combo", 1)
+
+    @pytest.mark.parametrize("red", [
+        {"champion_id": "darius", "dummy": {}, "level": 1, "ability_points": {"q": 0, "w": 0, "e": 0, "r": 0}},
+        {"level": 1, "ability_points": {"q": 0, "w": 0, "e": 0, "r": 0}},
+        dummy(level=6),
+        dummy(runes=["conqueror"]),
+        dummy(summonerspells=["flash", None]),
+    ])
+    def test_a_side_is_a_champion_or_a_plain_dummy(self, simulate, loggers, red):
+        assert simulate([], red=red).status_code == 422
 
 
 class TestUnexpectedErrors:

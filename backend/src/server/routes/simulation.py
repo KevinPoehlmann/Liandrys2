@@ -4,6 +4,7 @@ from src.server.models.enums import Actor
 from src.server.simulation.ability_points import check_ability_points
 from src.server.simulation.role_quest import check_role_quest
 from src.server.simulation.simulation import Simulation
+from src.server.simulation.target_dummy import DummyCharacter, check_dummy_actions, target_dummy
 from src.server.simulation.character import Character
 from src.server.errors import simulation_failed
 from src.server.models.request import Setup, SetupRequest, SetupResponse, V1Request, V1Response
@@ -20,6 +21,7 @@ router = APIRouter()
 async def v1_simulation(v1_request: V1Request) -> V1Response:
     blue, red = await _load_build(v1_request.blue), await _load_build(v1_request.red)
     try:
+        check_dummy_actions(v1_request)
         return Simulation(*_characters(v1_request, blue, red), distance=v1_request.distance).do_combo(v1_request.combo)
     except Exception as error:
         return simulation_failed(v1_request, error)
@@ -41,15 +43,16 @@ def _characters(request: SetupRequest, blue: dict, red: dict, strict_scenario: b
         check_role_quest(build["lvl"], build["items"], build["role_quest"], actor)
         check_ability_points(build["champion"], build["lvl"], build["rank"], actor)
     # Setup hooks see the other champion (Hijack copies its R).
-    return [Character(**build, require_validated=not request.allow_drafts, opponent=other["champion"],
-                      strict_scenario=strict_scenario)
-            for build, other in ((blue, red), (red, blue))]
+    return [(DummyCharacter if setup.dummy else Character)(
+                **build, require_validated=not request.allow_drafts, opponent=other["champion"],
+                strict_scenario=strict_scenario)
+            for setup, build, other in ((request.blue, blue, red), (request.red, red, blue))]
 
 
 async def _load_build(setup: Setup) -> dict:
     """Fetches the setup's documents before the simulation runs, so a missing one is a 404, not a failed simulation."""
     return {
-        "champion": await get_required_champion(setup.champion_id),
+        "champion": target_dummy(setup.dummy) if setup.dummy else await get_required_champion(setup.champion_id),
         "lvl": setup.level,
         "rank": setup.ability_points,
         "items": [await get_required_item(id_) if id_ else None for id_ in setup.items],

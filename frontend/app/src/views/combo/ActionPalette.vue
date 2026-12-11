@@ -1,6 +1,7 @@
 <template>
   <div class="palette">
     <span class="note">Add to <b>{{ champion }}</b> (Tab switches):</span>
+    <span v-if="!slots.length" class="note">nothing, it doesn't act.</span>
     <button v-for="info in slots" :key="info.slot" class="pal" :disabled="info.rank === 0"
             :title="info.rank === 0 ? 'no ability points' : info.name" @click="emit('add', info.slot)">
       <img v-if="info.icon" :src="info.icon" class="icon" alt="">

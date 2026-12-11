@@ -14,8 +14,15 @@ export interface RuneTrees {
   secondary: number | null
 }
 
+// The Practice Tool's target dummy, raised in the tool's steps: +100 health, +10 armor and magic resist.
+export interface DummySettings {
+  bonusHealth: number
+  bonusResistances: number
+}
+
 export interface Build {
   championId: string | null
+  dummy: DummySettings | null  // instead of a champion
   level: number
   abilityPoints: { q: number; w: number; e: number; r: number }
   items: (string | null)[]  // item ids, the position is the slot (i1 .. i7)
@@ -65,6 +72,7 @@ export const newId = () => ++lastId
 export function emptyBuild(): Build {
   return {
     championId: null,
+    dummy: null,
     level: 1,
     abilityPoints: { q: 0, w: 0, e: 0, r: 0 },
     items: Array(6).fill(null),
@@ -91,9 +99,16 @@ export function newAction(slot: ActionType): ComboAction {
 export const otherSide = (side: Side): Side => (side === 'blue' ? 'red' : 'blue')
 
 function setupOf(build: Build, catalog: Catalog): Setup | null {
+  const itemId = (key: string | null) => catalog.items.find(i => i.item_id === key)?._id ?? null
+  if (build.dummy) {
+    return {
+      dummy: { bonus_health: build.dummy.bonusHealth, bonus_resistances: build.dummy.bonusResistances },
+      level: 1, ability_points: { q: 0, w: 0, e: 0, r: 0 }, items: build.items.map(itemId), role_quest: null,
+      summonerspells: [], runes: [], scenario: { ...build.scenario }
+    }
+  }
   const champion = catalog.champions.find(c => c.champion_id === build.championId)
   if (!champion) return null
-  const itemId = (key: string | null) => catalog.items.find(i => i.item_id === key)?._id ?? null
   const spellId = (key: string | null) => catalog.summonerspells.find(s => s.key === key)?._id ?? null
   const runeId = (ref: RuneRef) => catalog.runes.find(r => r.rune_id === ref.runeId && r.row === ref.row)?._id
   return {

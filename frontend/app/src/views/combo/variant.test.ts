@@ -36,6 +36,20 @@ describe('toRequest', () => {
     expect(setup.runes).toEqual(['r-shard-2'])
   })
 
+  it('sends the dummy with its settings and items only, keeping the champion build for a switch back', () => {
+    const variant = annieVsAatrox()
+    const red = variant.builds.red
+    Object.assign(red, { championId: null, dummy: { bonusHealth: 2000, bonusResistances: 50 }, level: 9 })
+    red.items = ['6655']
+    red.runes = [{ runeId: 5008, row: 2 }]
+    red.summonerspells = ['SummonerFlash', null]
+    const setup = toRequest(variant, catalog)!.request.red
+    expect(setup).toEqual({
+      dummy: { bonus_health: 2000, bonus_resistances: 50 }, level: 1, ability_points: { q: 0, w: 0, e: 0, r: 0 },
+      items: ['i-ludens'], role_quest: null, summonerspells: [], runes: [], scenario: {}
+    })
+  })
+
   it('concatenates the lanes and remembers which action each combo entry is', () => {
     const variant = annieVsAatrox()
     const q = newAction('q')

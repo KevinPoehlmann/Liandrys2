@@ -130,6 +130,7 @@ def clamp_attackspeed(attack_speed: float) -> float:
 class Character():
     kind: UnitKind = UnitKind.CHAMPION
     require_validated: bool = True
+    min_health: float = -math.inf  # the simulation goes on after a death to show the overkill
     # False (the setup panel): unknown inputs and values of the wrong shape are left out, the bounds go unchecked.
     strict_scenario: bool = True
     ad_to_ap_slots: frozenset[ActionType] = frozenset()  # slots whose AD ratios read AP (Hijack)
@@ -1245,7 +1246,7 @@ class Character():
             except Exception as error:
                 raise located(error, action_type=component.source, actor=component.actor, origin=component.origin)
         self.damage_taken += total_damage
-        self.current_hp -= total_damage
+        self.current_hp = max(self.current_hp - total_damage, self.min_health)
         return vamps, results
 
 

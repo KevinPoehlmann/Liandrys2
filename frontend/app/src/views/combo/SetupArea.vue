@@ -1,17 +1,36 @@
 <template>
   <!-- The legacy pickers translate between the state's stable keys and the patch's objects; the step "Setup panel" replaces them. -->
-  <div class="setup" :class="side">
-    <div>
-      <h4>Champion and level</h4>
-      <div class="flex items-start gap-4">
-        <ChampionSelector :champion="champion" :team="side" @select="pickChampion" />
-        <div class="flex flex-col gap-2">
+  <div class="setup" :class="side" :style="background">
+    <div class="wide">
+      <h4>{{ build.dummy ? 'Target dummy' : 'Champion and level' }}</h4>
+      <div class="flex flex-wrap items-start gap-4">
+        <button type="button" class="unit" :title="picking ? 'close the picker' : 'change'" @click="picking = !picking">
+          <img v-if="unit" :src="unit.icon" class="portrait" alt="">
+          <span v-else class="portrait" />
+          <span>{{ unit?.name ?? 'Pick a champion' }} <span class="note">{{ picking ? '▴' : '▾' }}</span></span>
+        </button>
+        <div v-if="build.dummy" class="flex flex-col gap-2">
+          <span class="stepper">Bonus health
+            <button class="btn" :disabled="!build.dummy.bonusHealth" @click="stepDummy('bonusHealth', -HEALTH_STEP)">−</button>
+            <input type="number" :value="build.dummy.bonusHealth" min="0" :step="HEALTH_STEP" class="w-20"
+                   @change="setDummy('bonusHealth', $event)">
+            <button class="btn" @click="stepDummy('bonusHealth', HEALTH_STEP)">+</button>
+          </span>
+          <span class="stepper">Bonus armor and magic resist
+            <button class="btn" :disabled="!build.dummy.bonusResistances" @click="stepDummy('bonusResistances', -RESIST_STEP)">−</button>
+            <input type="number" :value="build.dummy.bonusResistances" min="0" :step="RESIST_STEP" class="w-16"
+                   @change="setDummy('bonusResistances', $event)">
+            <button class="btn" @click="stepDummy('bonusResistances', RESIST_STEP)">+</button>
+          </span>
+          <span class="note">Like the Practice Tool: 1000 health, 0 armor and magic resist, level 1; it never acts and stops at 1 health.</span>
+        </div>
+        <div v-else-if="champion" class="flex flex-col gap-2">
           <span class="stepper">Level
             <button class="btn" :disabled="build.level <= 1" @click="setLevel(build.level - 1)">−</button>
             <b>{{ build.level }}</b>
             <button class="btn" :disabled="build.level >= 18" @click="setLevel(build.level + 1)">+</button>
           </span>
-          <div v-if="champion" class="ranks">
+          <div class="ranks">
             <div v-for="slot in SLOTS" :key="slot" class="rank">
               <img :src="imageUrl(champion[slot].image)" class="icon" :alt="slot" :title="champion[slot].name">
               <button class="arrow" :disabled="!canStep(slot, 1)" @click="step(slot, 1)">▲</button>
@@ -19,19 +38,21 @@
               <span class="pips"><i v-for="n in champion[slot].maxrank" :key="n" :class="{ on: n <= build.abilityPoints[slot] }" /></span>
             </div>
           </div>
-          <span v-if="champion" class="note">{{ spentPoints }} / {{ build.level }} points</span>
+          <span class="note">{{ spentPoints }} / {{ build.level }} points</span>
         </div>
       </div>
+      <ChampionPicker v-if="picking" class="mt-3" :champions="data.champions" :selected="build.championId" :dummy="!!build.dummy"
+                      @pick="pickChampion" @dummy="pickDummy" />
     </div>
     <div>
       <h4>Items</h4>
       <ItemSelector :items="items" @update="setItems" />
     </div>
-    <div>
+    <div v-if="!build.dummy">
       <h4>Summoner spells</h4>
       <SummonerspellSelector :spells="summonerspells" @update="setSummonerspells" />
     </div>
-    <div>
+    <div v-if="!build.dummy">
       <h4>Runes</h4>
       <RuneSelector :runes="runes" @update="setRunes" />
     </div>
@@ -47,15 +68,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, provide } from 'vue'
+import { computed, provide, ref } from 'vue'
 import { type Slot, SLOTS, canChange, defaultPoints } from '@/utils/abilityPoints'
 import type { ScenarioInput, Side } from './api'
-import { type ChampionEntry, type ItemEntry, type PatchData, type SummonerEntry, imageUrl } from './catalog'
+import { type ChampionEntry, type ItemEntry, type PatchData, type SummonerEntry, imageUrl, unitOf } from './catalog'
 import { scenarioInputs, setValue, valueOf } from './inputs'
 import { type LegacyRunes, fromLegacyRunes, toLegacyRunes } from './runes'
-import type { Build } from './variant'
+import type { Build, DummySettings } from './variant'
+import ChampionPicker from './ChampionPicker.vue'
 import InputField from './InputField.vue'
-import ChampionSelector from './legacy/ChampionSelector.vue'
 import ItemSelector from './legacy/ItemSelector.vue'
 import RuneSelector from './legacy/RuneSelector.vue'
 import SummonerspellSelector from './legacy/SummonerspellSelector.vue'
@@ -73,12 +94,33 @@ provide('summonerspells', computed(() => props.data.summonerspells))
 provide('patchContext', computed(() => ({ patch: props.patch })))
 
 const champion = computed(() => props.data.champions.find(c => c.champion_id === props.build.championId) ?? null)
+const unit = computed(() => unitOf(props.build, props.data))
+const picking = ref(!unit.value)
+// The side's tint over the champion's splash art, so it's clear whose setup is open; the text side stays plain.
+const background = computed(() => unit.value?.splash
+  ? { backgroundImage: `linear-gradient(90deg, var(--tint) 40%, color-mix(in srgb, var(--tint) 70%, transparent)), url(${unit.value.splash})` }
+  : {})
 
-function pickChampion(picked: ChampionEntry | null) {
-  if (!picked) return  // closing the picker
+function pickChampion(picked: ChampionEntry) {
   props.build.championId = picked.champion_id
+  props.build.dummy = null
   props.build.abilityPoints = defaultPoints(picked, props.build.level)
   if (props.build.summonerspells.every(s => s === null)) props.build.summonerspells = ['SummonerFlash', 'SummonerDot']
+  picking.value = false
+}
+
+function pickDummy() {
+  props.build.dummy ??= { bonusHealth: 0, bonusResistances: 0 }
+  props.build.championId = null
+  picking.value = false
+}
+
+const HEALTH_STEP = 100
+const RESIST_STEP = 10
+const stepDummy = (stat: keyof DummySettings, by: number) => { props.build.dummy![stat] = Math.max(0, props.build.dummy![stat] + by) }
+function setDummy(stat: keyof DummySettings, event: Event) {
+  const value = Number((event.target as HTMLInputElement).value)
+  props.build.dummy![stat] = Number.isFinite(value) ? Math.max(0, value) : 0
 }
 
 // A level change starts from the usual skill order again; ▲▼ adjust it.
@@ -110,8 +152,13 @@ function setRunes(legacy: LegacyRunes) {
 <style scoped>
 .setup { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; padding: 12px;
   border-radius: 10px; border: 2px solid var(--accent); }
-.setup.blue { background: color-mix(in srgb, var(--blue) 6%, var(--panel)); }
-.setup.red { background: color-mix(in srgb, var(--red) 6%, var(--panel)); }
+.setup { --tint: color-mix(in srgb, var(--side) 6%, var(--panel)); background-color: var(--tint);
+  background-size: cover; background-position: center 20%; }
+.setup.blue { --side: var(--blue); }
+.setup.red { --side: var(--red); }
+.unit { display: flex; flex-direction: column; align-items: center; gap: 4px; font-weight: 700; font-size: 14px; }
+.unit .portrait { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; background: var(--panel2);
+  border: 2px solid var(--side); }
 .wide { grid-column: 1 / -1; }
 .inputs { display: flex; flex-direction: column; gap: 6px; }
 h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }

@@ -43,8 +43,14 @@ export interface RequestAction {
   params: Record<string, number>
 }
 
+export interface DummySetup {
+  bonus_health: number
+  bonus_resistances: number
+}
+
 export interface Setup {
-  champion_id: string
+  champion_id?: string
+  dummy?: DummySetup  // instead of a champion: level 1, no ability points, items only
   level: number
   ability_points: { q: number; w: number; e: number; r: number }
   items: (string | null)[]

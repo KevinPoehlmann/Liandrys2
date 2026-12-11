@@ -318,6 +318,7 @@ async def fetch_short_champions_by_patch(patch: str) -> list[ShortChampion]:
             "champion_id": 1,
             "validated": 1,
             "image": 1,
+            "splash": 1,
             "q.name": 1,
             "q.maxrank": 1,
             "q.rank_levels": 1,

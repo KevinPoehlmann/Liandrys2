@@ -1,10 +1,11 @@
 <template>
   <button class="side" :class="[side, { open }]" type="button" @click="emit('toggle')">
-    <img v-if="champion" :src="imageUrl(champion.image)" class="portrait" alt="">
+    <img v-if="unit" :src="unit.icon" class="portrait" alt="">
     <div v-else class="portrait" />
     <div class="summary">
-      <div class="name">{{ champion?.name ?? `Pick the ${side} champion` }}
-        <span v-if="champion" class="level">lvl {{ build.level }}</span>
+      <div class="name">{{ unit?.name ?? `Pick the ${side} champion` }}
+        <span v-if="unit && !build.dummy" class="level">lvl {{ build.level }}</span>
+        <span v-if="dummyNote" class="level">{{ dummyNote }}</span>
       </div>
       <div class="mini">
         <img v-for="(icon, i) in summonerIcons" :key="'s' + i" :src="icon" class="small" alt="">
@@ -19,13 +20,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Side } from './api'
-import { type PatchData, imageUrl } from './catalog'
+import { DUMMY_HEALTH, type PatchData, imageUrl, unitOf } from './catalog'
 import type { Build } from './variant'
 
 const props = defineProps<{ side: Side; build: Build; data: PatchData | null; open: boolean }>()
 const emit = defineEmits<{ toggle: [] }>()
 
-const champion = computed(() => props.data?.champions.find(c => c.champion_id === props.build.championId) ?? null)
+const unit = computed(() => unitOf(props.build, props.data))
+const dummyNote = computed(() => {
+  const dummy = props.build.dummy
+  if (!dummy) return null
+  return `${DUMMY_HEALTH + dummy.bonusHealth} HP · ${dummy.bonusResistances} armor/MR`
+})
 
 const icons = <T extends { image: { full: string; group: string } }>(entries: (T | undefined)[]) =>
   entries.filter((e): e is T => !!e).map(e => imageUrl(e.image))
