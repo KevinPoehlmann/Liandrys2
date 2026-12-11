@@ -42,6 +42,8 @@
                     @click="emit('crit', value)">{{ text }}</button>
           </span>
         </span>
+        <InputField v-for="input in inputs" :key="input.name" :input="input" :value="valueOf(action.params, input)"
+                    @set="value => emit('param', input, value as number)" />
         <span class="grow" />
         <button class="btn" title="earlier in the lane" @click="emit('move', -1)">←</button>
         <button class="btn" title="later in the lane" @click="emit('move', 1)">→</button>
@@ -53,11 +55,13 @@
 
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
-import { TICK_SECONDS, toSeconds } from './api'
+import { type ScenarioInput, TICK_SECONDS, toSeconds } from './api'
 import { AXIS } from './axis'
 import type { SlotInfo } from './catalog'
 import { type Block, type Gap, type GapKind, type LaneEvent, delayFor } from './layout'
+import { valueOf } from './inputs'
 import type { ComboAction } from './variant'
+import InputField from './InputField.vue'
 
 const props = defineProps<{
   action: ComboAction | null
@@ -67,11 +71,13 @@ const props = defineProps<{
   champion: string
   otherEvents: LaneEvent[]
   error: string | null
+  inputs: ScenarioInput[]  // the per-cast inputs of the action's slot
 }>()
 
 const emit = defineEmits<{
   delay: [seconds: number]
   crit: [value: boolean | null]
+  param: [input: ScenarioInput, value: number]
   move: [by: -1 | 1]
   remove: []
 }>()

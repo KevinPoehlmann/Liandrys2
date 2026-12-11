@@ -22,7 +22,7 @@
       </div>
       <StatsRow v-if="result" :response="result.response" :tick="axis.hoverTick.value" :class="{ stale }" />
       <SetupArea v-if="setupOpen && data && variant.patch" :key="setupOpen" :side="setupOpen" :build="variant.builds[setupOpen]"
-                 :data="data" :patch="variant.patch" />
+                 :data="data" :patch="variant.patch" :inputs="setupInfo?.[setupOpen].inputs ?? null" />
     </section>
 
     <section class="card">
@@ -47,6 +47,7 @@
                     :champion="selected ? champions[selected.side].name : ''"
                     :other-events="selected ? events[otherSide(selected.side)] : []"
                     :error="failure && sameRef(failure.ref, selected) ? failure.shown.detail : null"
+                    :inputs="selectedInputs" @param="(input, value) => setValue(selectedAction!.params, input, value)"
                     @delay="s => (selectedAction!.delay = s)" @crit="c => (selectedAction!.crit = c)"
                     @move="by => moveAction(selectedLane!, selectedAction!.id, by)" @remove="removeSelected" />
     </section>
@@ -61,10 +62,11 @@
 import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import { ApiError, type ShownError, describeError } from '@/utils/errors'
 import { getJson, keepLatest, postJson } from '@/utils/fetch'
-import { type ActionType, type Side, type SimulationResponse, SIDES, teamOf } from './api'
+import { type ActionType, type SetupResponse, type Side, type SimulationResponse, SIDES, teamOf } from './api'
 import { AXIS, createAxis } from './axis'
 import { type PatchData, imageUrl, loadPatch, paletteSlots, slotInfo } from './catalog'
 import { HOTKEYS, isTyping } from './hotkeys'
+import { castInputs, fitValues, scenarioInputs, setValue } from './inputs'
 import { type LaneLayout, laneEvents, layoutLane } from './layout'
 import { type ComboAction, type ComboRef, moveAction, newAction, newVariant, otherSide, removeAction, toRequest } from './variant'
 import ActionDetail from './ActionDetail.vue'
@@ -153,6 +155,46 @@ watch(requestKey, async key => {
   }
 })
 
+// The setup answer: which inputs the builds declare and their bounds. Asked again when a build changes, and the
+// values in the state are fitted to it, since the simulation refuses values the build no longer allows.
+const setupInfo = shallowRef<SetupResponse | null>(null)
+const setupKey = computed(() => {
+  const request = built.value?.request
+  return request ? JSON.stringify({ blue: request.blue, red: request.red, allow_drafts: request.allow_drafts }) : null
+})
+const fetchSetup = keepLatest((body: string) => postJson<SetupResponse>('/simulation/setup', JSON.parse(body), 'load the setup'))
+
+watch(setupKey, async key => {
+  if (!key) {
+    setupInfo.value = null
+    return
+  }
+  try {
+    const response = await fetchSetup(key)
+    if (response === null) return
+    setupInfo.value = response
+    fitInputs(response)
+  } catch {
+    setupInfo.value = null  // the simulation fails with the same cause and shows it
+  }
+})
+
+function replaceIfChanged<T>(current: T, fitted: T, assign: (value: T) => void) {
+  if (JSON.stringify(current) !== JSON.stringify(fitted)) assign(fitted)
+}
+
+function fitInputs(setup: SetupResponse) {
+  for (const side of SIDES) {
+    const { inputs } = setup[side]
+    const build = variant.value.builds[side]
+    replaceIfChanged(build.scenario, fitValues(build.scenario, scenarioInputs(inputs)), v => { build.scenario = v })
+    for (const action of variant.value.lanes[side]) {
+      const fitted = fitValues(action.params, castInputs(inputs, action.slot)) as Record<string, number>
+      replaceIfChanged(action.params, fitted, v => { action.params = v })
+    }
+  }
+}
+
 const stale = computed(() => !!result.value && (result.value.key !== requestKey.value || !!failure.value))
 
 const layouts = computed(() => {
@@ -186,6 +228,11 @@ const selectedBlock = computed(() =>
 const selectedGaps = computed(() =>
   layouts.value && selected.value
     ? layouts.value[selected.value.side].gaps.filter(g => g.actionId === selected.value!.actionId)
+    : [])
+
+const selectedInputs = computed(() =>
+  setupInfo.value && selected.value && selectedAction.value
+    ? castInputs(setupInfo.value[selected.value.side].inputs, selectedAction.value.slot)
     : [])
 
 function select(side: Side, actionId: number) {

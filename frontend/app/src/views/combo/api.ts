@@ -54,10 +54,13 @@ export interface Setup {
   scenario: Record<string, number | number[]>
 }
 
-export interface SimulationRequest {
+export interface SetupRequest {
   blue: Setup
   red: Setup
   allow_drafts: boolean
+}
+
+export interface SimulationRequest extends SetupRequest {
   distance: number
   combo: RequestAction[]
 }
@@ -173,3 +176,24 @@ export interface SimulationResponse {
   buffs: BuffInterval[]
   stats: StatSnapshot[]  // per champion in tick order
 }
+
+/** A declared input with its bounds evaluated for the build (null = open). */
+export interface ScenarioInput {
+  name: string
+  slot: ActionType  // a per-cast input's value goes into the `params` of this slot's actions
+  origin: Origin
+  description: string
+  default: number | number[]
+  min: number | null
+  max: number | null
+  per_cast: boolean
+  many: boolean  // a list of values
+  choices: string[]  // names of the values 0, 1, 2, ...
+}
+
+export interface SideSetup {
+  stats: MainStats  // once the fight's start rules ran
+  inputs: ScenarioInput[]
+}
+
+export type SetupResponse = Record<Side, SideSetup>

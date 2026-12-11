@@ -114,6 +114,7 @@ class StatSnapshot(BaseModel):
 class ScenarioInput(BaseModel):
     """A declared scenario input with its bounds evaluated for this build, for the UI's controls."""
     name: str
+    slot: ActionType  # where a per-cast input's value goes: the combo action of this slot, in `params`
     origin: Origin
     description: str = ""
     default: float | list[float]

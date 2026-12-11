@@ -196,7 +196,7 @@ class TestSetupInfo:
 
         [terrain] = Simulation(character(load_champion("annie")), character(model)).setup_info().red.inputs
 
-        assert (terrain.name, terrain.origin.name, terrain.min, terrain.max) == ("terrain", "E", 0, RANK.e + 1)
+        assert (terrain.name, terrain.slot, terrain.origin.name, terrain.min, terrain.max) == ("terrain", ActionType.E, "E", 0, RANK.e + 1)
 
     def test_an_open_bound_is_none(self, load_champion):
         [stacks] = Simulation(character(load_champion("veigar")), character(load_champion("vayne"))).setup_info().blue.inputs

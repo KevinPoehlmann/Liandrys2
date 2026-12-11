@@ -393,7 +393,7 @@ class Character():
         return dict(action.params)
 
     def scenario_inputs(self) -> list[ScenarioInput]:
-        return [ScenarioInput(name=declared.name, origin=self.origin(slot), description=declared.description,
+        return [ScenarioInput(name=declared.name, slot=slot, origin=self.origin(slot), description=declared.description,
                               default=declared.default, min=self._shown_bound(declared.min, slot),
                               max=self._shown_bound(declared.max, slot), per_cast=declared.per_cast, many=declared.many,
                               choices=declared.choices)

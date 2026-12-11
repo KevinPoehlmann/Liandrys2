@@ -35,22 +35,35 @@
       <h4>Runes</h4>
       <RuneSelector :runes="runes" @update="setRunes" />
     </div>
+    <div class="wide">
+      <h4>Scenario inputs</h4>
+      <div v-if="shownInputs.length" class="inputs">
+        <InputField v-for="input in shownInputs" :key="input.name" :input="input" :value="valueOf(build.scenario, input)" show-origin
+                    @set="value => setValue(build.scenario, input, value)" />
+      </div>
+      <span v-else class="note">{{ inputs ? 'Nothing in this build asks for a scenario input.' : 'Loading…' }}</span>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, provide } from 'vue'
 import { type Slot, SLOTS, canChange, defaultPoints } from '@/utils/abilityPoints'
-import type { Side } from './api'
+import type { ScenarioInput, Side } from './api'
 import { type ChampionEntry, type ItemEntry, type PatchData, type SummonerEntry, imageUrl } from './catalog'
+import { scenarioInputs, setValue, valueOf } from './inputs'
 import { type LegacyRunes, fromLegacyRunes, toLegacyRunes } from './runes'
 import type { Build } from './variant'
+import InputField from './InputField.vue'
 import ChampionSelector from './legacy/ChampionSelector.vue'
 import ItemSelector from './legacy/ItemSelector.vue'
 import RuneSelector from './legacy/RuneSelector.vue'
 import SummonerspellSelector from './legacy/SummonerspellSelector.vue'
 
-const props = defineProps<{ side: Side; build: Build; data: PatchData; patch: string }>()
+// `inputs`: the side's inputs from the last setup answer, null before the first one.
+const props = defineProps<{ side: Side; build: Build; data: PatchData; patch: string; inputs: ScenarioInput[] | null }>()
+
+const shownInputs = computed(() => scenarioInputs(props.inputs ?? []))
 
 // What the legacy pickers inject.
 provide('champions', computed(() => props.data.champions))
@@ -99,6 +112,8 @@ function setRunes(legacy: LegacyRunes) {
   border-radius: 10px; border: 2px solid var(--accent); }
 .setup.blue { background: color-mix(in srgb, var(--blue) 6%, var(--panel)); }
 .setup.red { background: color-mix(in srgb, var(--red) 6%, var(--panel)); }
+.wide { grid-column: 1 / -1; }
+.inputs { display: flex; flex-direction: column; gap: 6px; }
 h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .stepper { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .ranks { display: flex; gap: 10px; }
