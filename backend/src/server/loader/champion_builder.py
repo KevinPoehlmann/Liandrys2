@@ -14,7 +14,8 @@ from src.server.loader.patchexceptions import PatcherError
 from src.server.loader.wiki_text import blocked_by_spell_shields, template_params
 from src.server.models.ability import Ability, ChampionAbility, DashHint, ExtraAbility
 from src.server.models.champion import NewChampion, RawChampion, WikiTemplate
-from src.server.models.enums import CASTING_RESOURCES, DEFAULT_GAMEPLAY_RADIUS, AdaptiveType, CostResource, RangeType, ResourceType
+from src.server.models.enums import (CASTING_RESOURCES, DEFAULT_GAMEPLAY_RADIUS, AdaptiveType, ChampionClass, CostResource,
+                                    RangeType, ResourceType, Role)
 from src.server.models.image import Image
 from src.server.models.json_validation import ChampionJson
 from src.server.models.passive import ChampionPassive, Passive
@@ -37,6 +38,8 @@ WIKI_CAST_TIME = re.compile(r"^(?:\{\{(?:dv|tt)\|)*(?:\{\{fd\|)?(?:(\d*\.?\d+)|n
 SKIN_VARIANT = re.compile(r"_skin\d+\.\w+$")  # apheliosp_skin01.dds, not Wukong's monkeykingstoneskin.dds
 INSTANT_CAST = 0x4  # bit of the spell's `flags` (Riot's SpellDataFlags)
 DEFAULT_SPELL_CAST_TIME = 0.5  # `spellCastTime`'s default, which the bin files leave out
+WIKI_POSITIONS = {"Top": Role.TOP, "Jungle": Role.JUNGLE, "Middle": Role.MID, "Bottom": Role.BOT, "Support": Role.SUPPORT}
+CDRAGON_CLASSES = {champion_class.value.lower(): champion_class for champion_class in ChampionClass}
 
 
 def build_champion(raw: RawChampion, entry: ChampionJson) -> NewChampion:
@@ -50,8 +53,8 @@ def build_champion(raw: RawChampion, entry: ChampionJson) -> NewChampion:
                  for slot, ddragon_spell in zip(SLOTS, entry.spells)}
     champion = NewChampion(
         key=entry.key, name=entry.name, champion_id=raw.champion_id, patch=raw.patch,
-        last_changed=last_changed_patch(raw.champion_data),
-        resource_type=resource_type, image=entry.image,
+        last_changed=last_changed_patch(raw.champion_data), positions=positions(raw.champion_data),
+        classes=champion_classes(raw.cdragon), resource_type=resource_type, image=entry.image,
         passive=ChampionPassive(name=spells["passive"].name or entry.passive.name, image=entry.passive.image,
                                 blocked_by_spell_shield=_blocked_by_spell_shields(spells["passive"])),
         **abilities, **champion_stats(raw.cdragon), missiles=missiles(raw.cdragon),
@@ -66,6 +69,17 @@ def last_changed_patch(champion_data: dict) -> str | None:
         return wiki_to_riot_patch(champion_data["changes"])
     except (KeyError, PatcherError):
         return None
+
+
+def positions(champion_data: dict) -> list[Role]:
+    # `client_positions` is what the client filters by; `external_positions` are the stats sites' (more per champion).
+    return [WIKI_POSITIONS[name] for name in champion_data.get("client_positions", []) if name in WIKI_POSITIONS]
+
+
+def champion_classes(cdragon: dict) -> list[ChampionClass]:
+    tools = _character_record(cdragon).get("characterToolData", {})
+    tags = [tools.get("searchTags", ""), tools.get("searchTagsSecondary", "")]
+    return [CDRAGON_CLASSES[tag] for tag in tags if tag in CDRAGON_CLASSES]
 
 
 # Module:ChampionData's stat names and the factor into our units (regeneration per 5 s, attack speed growth in %).

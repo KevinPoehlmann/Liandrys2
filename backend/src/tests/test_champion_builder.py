@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from src.server.loader.champion_builder import (SLOTS, add_missing_values, apply_loader_part, build_champion,
+from src.server.loader.champion_builder import (SLOTS, add_missing_values, apply_loader_part, build_champion, champion_classes,
                                                 champion_stats, default_cast_time, default_cost_resource, extra_spells,
                                                 initial_structure, loaded_spells, missiles, missing_cooldowns, pet_characters,
                                                 pet_records, rank_levels, spell_choices, spell_icons, spell_sources,
@@ -12,7 +12,7 @@ from src.server.loader.champion_builder import (SLOTS, add_missing_values, apply
 from src.server.loader.champion_source import champion_strings, parse_champion_data, parse_wiki_templates
 from src.server.models.ability import ExtraAbility
 from src.server.models.champion import RawChampion, WikiTemplate
-from src.server.models.enums import AdaptiveType, CostResource, RangeType, ResourceType
+from src.server.models.enums import AdaptiveType, ChampionClass, CostResource, RangeType, ResourceType, Role
 from src.server.models.json_validation import ChampionJson
 from src.server.models.pet import Pet
 
@@ -367,6 +367,16 @@ class TestBuildChampion():
         assert veigar.passive.name == "Phenomenal Evil Power"
 
 
+class TestClasses():
+
+    def test_main_class_first(self):
+        assert champion_classes(raw_champion("Vayne").cdragon) == [ChampionClass.MARKSMAN, ChampionClass.ASSASSIN]
+
+
+    def test_a_champion_may_have_only_one(self):
+        assert champion_classes(raw_champion("Veigar").cdragon) == [ChampionClass.MAGE]
+
+
 def champion_data(champion_id: str) -> dict:
     return parse_champion_data((CDRAGON / "champion_data.lua").read_text(encoding="utf-8"))[champion_id]
 
@@ -381,6 +391,14 @@ class TestWikiCrossCheck():
 
     def test_last_changed_is_our_patch_format(self):
         assert veigar_with_champion_data().last_changed == "16.7.1"  # wiki: V26.07
+
+
+    def test_positions_are_the_clients(self):
+        assert veigar_with_champion_data().positions == [Role.MID]  # wiki: client_positions {"Middle"}
+
+
+    def test_no_champion_data_no_positions(self):
+        assert build_champion(raw_champion("Veigar"), ChampionJson(**fixture("veigar.ddragon.json"))).positions == []
 
 
     def test_no_champion_data_no_last_change(self):

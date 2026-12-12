@@ -11,9 +11,9 @@ from pydantic import BaseModel
 
 from src.server.loader.cdragon import (NAMED_BREAKPOINT, NAMED_BREAKPOINTS, NAMED_INTERPOLATION, NAMED_LINEAR,
                                        SpellValues, field_hash, name_hash, riot_name, value_name)
-from src.server.loader.champion_builder import (NAME_PARTS, SLOTS, LoadedSpell, apply_loader_part, champion_stats,
-                                                last_changed_patch, loaded_spells, missiles, own_name, pet_records,
-                                                rank_levels, slot_containers)
+from src.server.loader.champion_builder import (NAME_PARTS, SLOTS, LoadedSpell, apply_loader_part, champion_classes,
+                                                champion_stats, last_changed_patch, loaded_spells, missiles, own_name,
+                                                pet_records, positions, rank_levels, slot_containers)
 from src.server.models.ability import Ability, ExtraAbility
 from src.server.models.change import Change, with_hotfix_lines
 from src.server.models.champion import NewChampion, RawChampion
@@ -78,6 +78,8 @@ def patch_champion(old: NewChampion, old_spells: dict[str, LoadedSpell], raw: Ra
     hotfixed = dict(slot_containers(old)) if old.patch == raw.patch else {}
     champion.patch = raw.patch
     champion.last_changed = last_changed_patch(raw.champion_data) or old.last_changed
+    champion.positions = positions(raw.champion_data) or old.positions  # empty: Module:ChampionData didn't load
+    champion.classes = champion_classes(raw.cdragon)
     max_ranks = {slot: spell.maxrank for slot, spell in zip(SLOTS, entry.spells)}
     new_spells = loaded_spells(raw, max_ranks, champion.extra_abilities)
     levels = rank_levels(raw.cdragon, max_ranks)

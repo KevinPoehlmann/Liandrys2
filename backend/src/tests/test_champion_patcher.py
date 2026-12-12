@@ -9,7 +9,7 @@ from src.server.loader.champion_patcher import (_calculation_names, _note_lines,
                                                 patch_champion, recorded_changes, spells_from_document, used_names)
 from src.server.models.ability import ExtraAbility
 from src.server.models.change import Change, patch_note
-from src.server.models.enums import ChangeSource, ResourceType
+from src.server.models.enums import ChampionClass, ChangeSource, ResourceType, Role
 from src.server.models.json_validation import ChampionJson
 from src.server.models.pet import PetRecord
 from src.server.models.rule import Buff
@@ -571,6 +571,24 @@ def test_data_dragons_name_and_resource_reach_the_champion(veigar, old_raw, new_
 
     assert (champion.name, champion.resource_type) == ("Veigar the Tiny", ResourceType.ENERGY)
     assert {"name: Veigar ⇒ Veigar the Tiny", "resource_type: Mana ⇒ Energy"} <= set(texts(champion))
+
+
+class TestFilterFields():
+
+    def test_come_from_the_new_patch_without_a_line(self, veigar, old_raw, new_raw):
+        veigar.positions, veigar.classes = [Role.TOP], [ChampionClass.TANK]
+        new_raw.champion_data = {"client_positions": ["Middle", "Support"]}
+
+        champion = patch(veigar, old_raw, new_raw).champion
+
+        assert (champion.positions, champion.classes) == ([Role.MID, Role.SUPPORT], [ChampionClass.MAGE])
+        assert not [text for text in texts(champion) if "positions" in text or "classes" in text]
+
+
+    def test_positions_stay_when_the_wiki_module_didnt_load(self, veigar, old_raw, new_raw):
+        veigar.positions = [Role.MID]
+
+        assert patch(veigar, old_raw, new_raw).champion.positions == [Role.MID]
 
 
 def test_conditional_calculations_reference_both_sides():

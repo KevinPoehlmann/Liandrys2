@@ -5,8 +5,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 import src.server.database as db
-from src.server.loader.champion_builder import (SLOTS, champion_stats, default_cost_resource, loaded_spells, missiles,
-                                                rank_levels)
+from src.server.loader.champion_builder import (SLOTS, champion_classes, champion_stats, default_cost_resource,
+                                                loaded_spells, missiles, positions, rank_levels)
 from src.server.loader.champion_patcher import LOADED_SLOTS
 from src.server.loader.included_texts import tooltip_strings
 from src.server.models.champion import RawChampion
@@ -54,6 +54,11 @@ async def _champion_rank_levels(document: dict) -> dict:
     raw = await _raw_champion(document)
     levels = rank_levels(raw.cdragon, {slot: document[slot]["maxrank"] for slot in SLOTS})
     return {f"{slot}.rank_levels": levels[slot] for slot in SLOTS}
+
+
+async def _champion_positions_and_classes(document: dict) -> dict:
+    raw = await _raw_champion(document)
+    return {"positions": positions(raw.champion_data), "classes": champion_classes(raw.cdragon)}
 
 
 async def _champion_cast_times(document: dict) -> dict:
@@ -192,6 +197,8 @@ MIGRATIONS: dict[str, list[Migration]] = {
                   per_document=_champion_gameplay_radius),
         Migration("`rank_levels` from the raw data (decisions \"Ability points\")", per_document=_champion_rank_levels),
         Migration(TOOLTIP_STRINGS, per_document=_champion_tooltip_strings),
+        Migration("`positions` and `classes` from the raw data (decisions \"Champion filter\")",
+                  per_document=_champion_positions_and_classes),
     ],
     "item": [
         INPUT_BOUNDS,

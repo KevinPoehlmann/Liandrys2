@@ -12,7 +12,7 @@ from src.server.models.image import Image
 
 from .pydanticid import PydanticObjectId
 
-from src.server.models.enums import DEFAULT_GAMEPLAY_RADIUS, AdaptiveType, RangeType, ResourceType
+from src.server.models.enums import DEFAULT_GAMEPLAY_RADIUS, AdaptiveType, ChampionClass, RangeType, ResourceType, Role
 
 
 
@@ -23,6 +23,8 @@ class NewChampion(BaseModel):
     champion_id: str
     patch: str
     last_changed: str | None = None  # the old wiki scraper's "last changed"; Module:ChampionData will fill it
+    positions: list[Role] = []  # the client's position filter, main position first
+    classes: list[ChampionClass] = []  # main class first
 
     range_type: RangeType
     adaptive_type: AdaptiveType | None = None  # None only in documents loaded before the loader read it
@@ -75,7 +77,7 @@ class NewChampion(BaseModel):
     NESTED: ClassVar[frozenset[str]] = frozenset({"passive", "q", "w", "e", "r"})
     NESTED_BY_KEY: ClassVar[dict[str, str]] = {"extra_abilities": "key"}
     LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({
-        "key", "name", "champion_id", "patch", "last_changed", "range_type", "adaptive_type", "resource_type", "hp", "hp_per_lvl", "ad",
+        "key", "name", "champion_id", "patch", "last_changed", "positions", "classes", "range_type", "adaptive_type", "resource_type", "hp", "hp_per_lvl", "ad",
         "ad_per_lvl", "mana", "mana_per_lvl", "movementspeed", "armor", "armor_per_lvl", "mr", "mr_per_lvl",
         "attackrange", "hp_regen", "hp_regen_per_lvl", "mana_regen", "mana_regen_per_lvl", "attackspeed",
         "attackspeed_ratio", "attackspeed_per_lvl", "crit_damage", "attack_windup", "windup_modifier", "missile_speed",
@@ -127,6 +129,8 @@ class ShortChampion(BaseModel):
     key: str
     name: str
     champion_id: str
+    positions: list[Role] = []
+    classes: list[ChampionClass] = []
     passive: ShortChampionPassive | None = None  # its tooltip's icon in the setup panel
     q: ShortChampionAbility
     w: ShortChampionAbility

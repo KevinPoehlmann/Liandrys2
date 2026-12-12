@@ -174,6 +174,16 @@ class RangeType(str, Enum):
     RANGED="Ranged"
 
 
+class ChampionClass(str, Enum):
+    """The client's class filter (CommunityDragon's `searchTags`, Data Dragon's `tags`)."""
+    ASSASSIN="Assassin"
+    FIGHTER="Fighter"
+    MAGE="Mage"
+    MARKSMAN="Marksman"
+    SUPPORT="Support"
+    TANK="Tank"
+
+
 class UnitKind(str, Enum):
     """What a unit is, for rules like "300% against monsters" (wiki: Unit). Medium monsters (Krug) count as small."""
     CHAMPION="champion"

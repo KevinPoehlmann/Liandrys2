@@ -70,6 +70,16 @@ async def test_rank_levels_come_from_the_raw_data(monkeypatch):
     assert changes["q.rank_levels"] == [1, 3, 5, 7, 9] and changes["r.rank_levels"] == [1, 6, 11, 16]
 
 
+async def test_positions_and_classes_come_from_the_raw_data(monkeypatch):
+    raw = raw_champion("Veigar")
+    raw.champion_data = {"client_positions": ["Middle"]}
+    monkeypatch.setattr(db, "fetch_raw_champion", AsyncMock(return_value=raw))
+
+    changes = await MIGRATIONS["champion"][8].per_document({"champion_id": "Veigar", "patch": "16.23.1", "name": "Veigar"})
+
+    assert changes == {"positions": ["mid"], "classes": ["Mage"]}
+
+
 class TestTooltipStrings():
 
     STRINGS = {"Spell_DariusR_Name": "Noxian Guillotine", "spell_khazixq_tooltip_0": "base", "spell_khazixq_tooltip_1": "evolved"}

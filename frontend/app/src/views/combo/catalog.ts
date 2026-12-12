@@ -3,6 +3,7 @@ import dummyIcon from '@/assets/target_dummy.svg'
 import { buildUrl, getJson } from '@/utils/fetch'
 import type { RankRules, Slot } from '@/utils/abilityPoints'
 import type { ActionType } from './api'
+import type { ChampionClass, Position } from './championFilter'
 import type { Build, Catalog } from './variant'
 
 // One patch's lists from the user API (the Short<Type> models), and what the combo shows for a slot.
@@ -22,6 +23,8 @@ export interface ChampionEntry {
   champion_id: string
   key: string
   name: string
+  positions: Position[]  // main position first
+  classes: ChampionClass[]  // main class first
   image: Image
   splash?: Image | null
   passive?: { name: string; image: Image } | null
