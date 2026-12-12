@@ -213,11 +213,17 @@ class Simulation():
 
     def setup_info(self) -> SetupResponse:
         """What the setup panel shows before a combo: the stats once the start rules ran, and the inputs' bounds."""
-        self._start()
-        self._process_queue()
-        sides = {actor: SideSetup(stats=self.actors[actor].main_stats(), inputs=self.actors[actor].scenario_inputs())
+        actors = self.started()
+        sides = {actor: SideSetup(stats=actors[actor].main_stats(), inputs=actors[actor].scenario_inputs())
                  for actor in (Actor.BLUE, Actor.RED)}
         return SetupResponse(blue=sides[Actor.BLUE], red=sides[Actor.RED])
+
+
+    def started(self) -> dict[Actor, Character]:
+        """The characters once the start rules ran (stat shards, start buffs), as the setup panel shows them."""
+        self._start()
+        self._process_queue()
+        return self.actors
 
 
     def _cooldown_ready(self, actor: Actor, slot: ActionType) -> int | None:

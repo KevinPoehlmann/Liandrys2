@@ -7,6 +7,7 @@ from src.server.loader.cdragon import SpellValues, format_number, item_values
 from src.server.loader.champion_builder import LoadedSpell
 from src.server.loader.champion_patcher import (buff_renames, data_changes, rename_hand_made, spell_diff,
                                                 unvalidating_reasons, used_names)
+from src.server.loader.included_texts import tooltip_strings
 from src.server.loader.patch_notes import wikitext_to_text
 from src.server.loader.summonerspell_builder import maps
 from src.server.models.ability import ItemActive
@@ -105,7 +106,8 @@ def build_item(raw: RawItem, entry: ItemJson) -> NewItem:
 
 def loaded_item(raw: RawItem) -> LoadedSpell:
     strings = {key.lower(): text for key, text in raw.strings.items()}
-    return LoadedSpell(script_name=raw.item_id, name="", tooltip=strings.get(TOOLTIP.format(raw.item_id), ""),
+    tooltip = strings.get(TOOLTIP.format(raw.item_id), "")
+    return LoadedSpell(script_name=raw.item_id, name="", tooltip=tooltip, tooltip_strings=tooltip_strings(tooltip, strings),
                        values=item_values(raw.cdragon), wiki=None)
 
 
@@ -136,7 +138,7 @@ def apply_loader_part(item: NewItem, raw: RawItem, entry: ItemJson, loaded: Load
     item.role = ROLE_QUEST_REWARDS.get(raw.item_id)
     # Data Dragon marks a reward as off the Rift because it can't be bought.
     item.maps = [Map.SR] if item.role else maps([map_id for map_id, available in entry.maps.items() if available])
-    item.values, item.tooltip = loaded.values.values, loaded.tooltip
+    item.values, item.tooltip, item.tooltip_strings = loaded.values.values, loaded.tooltip, loaded.tooltip_strings
     item.stats = item_stats(raw.cdragon)
     item.class_ = ItemClass.ROLE_QUEST if item.role else item_class(raw.item_data)
     item.masterwork = masterwork(item.stats) if item.class_ == ItemClass.LEGENDARY else {}
@@ -281,5 +283,5 @@ def _gold_lines(old: int, new: int) -> list[str]:
 
 def item_from_document(item: NewItem) -> LoadedSpell:
     """The fallback when the old patch has no raw data: only the stored values, so structure changes stay unseen."""
-    return LoadedSpell(script_name=item.item_id, name="", tooltip=item.tooltip,
+    return LoadedSpell(script_name=item.item_id, name="", tooltip=item.tooltip, tooltip_strings=item.tooltip_strings,
                        values=SpellValues(values=dict(item.values)), wiki=None, from_document=True)

@@ -22,7 +22,8 @@
       </div>
       <StatsRow v-if="result" :response="result.response" :tick="axis.hoverTick.value" :class="{ stale }" />
       <SetupArea v-if="setupOpen && data && variant.patch" :key="setupOpen" :side="setupOpen" :build="variant.builds[setupOpen]"
-                 :data="data" :inputs="setupInfo?.[setupOpen].inputs ?? null" />
+                 :data="data" :inputs="setupInfo?.[setupOpen].inputs ?? null"
+                 :tooltips="tooltips?.side === setupOpen ? tooltips.response : null" />
     </section>
 
     <section class="card">
@@ -62,7 +63,7 @@
 import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import { ApiError, type ShownError, describeError } from '@/utils/errors'
 import { getJson, keepLatest, postJson } from '@/utils/fetch'
-import { type ActionType, type SetupResponse, type Side, type SimulationResponse, SIDES, teamOf } from './api'
+import { type ActionType, type SetupResponse, type Side, type SimulationResponse, type TooltipResponse, SIDES, teamOf } from './api'
 import { AXIS, createAxis } from './axis'
 import { type PatchData, loadPatch, paletteSlots, slotInfo, unitOf } from './catalog'
 import { HOTKEYS, isTyping } from './hotkeys'
@@ -184,6 +185,23 @@ watch(setupKey, async key => {
     fitInputs(response)
   } catch {
     setupInfo.value = null  // the simulation fails with the same cause and shows it
+  }
+})
+
+// The open side's tooltips with its build's numbers, asked again when a build changes (the opponent is the target).
+const tooltips = shallowRef<{ side: Side; response: TooltipResponse } | null>(null)
+const tooltipKey = computed(() => setupKey.value && setupOpen.value && variant.value.patch
+  ? JSON.stringify({ ...JSON.parse(setupKey.value), actor: setupOpen.value, patch: variant.value.patch })
+  : null)
+const fetchTooltips = keepLatest((body: string) => postJson<TooltipResponse>('/simulation/tooltips', JSON.parse(body), 'load the tooltips'))
+
+watch(tooltipKey, async key => {
+  if (!key) return
+  try {
+    const response = await fetchTooltips(key)
+    if (response !== null) tooltips.value = { side: JSON.parse(key).actor, response }
+  } catch {
+    tooltips.value = null  // like the setup answer: the simulation shows the cause
   }
 })
 

@@ -14,7 +14,7 @@ HIJACKED_KEY = "hijacked_ultimate"
 AP_VARIABLES = {"ap", "bonus_ap", "owner_ap", "owner_bonus_ap"}
 BUFF_ACTIONS = {RuleActionType.APPLY_BUFF, RuleActionType.REMOVE_BUFF, RuleActionType.TOGGLE_BUFF}
 # Loader texts and lists of names, no formulas.
-NOT_FORMULAS = {"name", "tooltip", "assumptions", "changes", "raw_stats", "image", "dash_hint"}
+NOT_FORMULAS = {"name", "tooltip", "tooltip_strings", "assumptions", "changes", "raw_stats", "image", "dash_hint"}
 
 
 class Setup(NamedTuple):

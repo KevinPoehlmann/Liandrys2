@@ -22,6 +22,7 @@ backend/            FastAPI, one codebase, two apps
     migrations.py   ordered migrations per type (`schema_version` per document, stamped by database.py); run from the admin page, the loader waits for it
     errors.py       error responses {detail, code, error_id, action_index?, actor?, origin?} (`internal` hides its text outside the admin app);
                     tracebacks to alerts.log, failed simulations with their request to simulation.log
+    tooltips.py     Riot's tooltips with a build's numbers (POST /simulation/tooltips): includes, placeholders through formula.py, markup as styled segments
     loader/         patchloader.py (orchestration) + <type>_source.py / <type>_builder.py per type + cdragon.py
                     (translator) + champion_patcher.py (diff, validation) + patch_source.py (which patches to load)
     models/         Pydantic v1 models (see below); enums.py is the import-free bottom layer (enums ← models ← simulation ← routes), result.py the response format

@@ -707,3 +707,10 @@ class TestRankLevels():
         champion = build_champion(raw_champion("Veigar", wiki=True), ChampionJson(**fixture("veigar.ddragon.json")))
 
         assert (champion.q.rank_levels, champion.r.rank_levels) == ([1, 3, 5, 7, 9], [6, 11, 16])
+
+
+def test_a_tooltip_keeps_the_texts_it_includes():
+    spells = loaded_spells(raw_champion("Darius"), VEIGAR_RANKS)
+
+    assert "{{Spell_DariusR_Name}}" in spells["passive"].tooltip
+    assert spells["passive"].tooltip_strings == {"spell_dariusr_name": "Noxian Guillotine"}

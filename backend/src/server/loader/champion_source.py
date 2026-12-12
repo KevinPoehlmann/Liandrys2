@@ -3,6 +3,7 @@ from datetime import datetime
 from urllib.parse import urlencode
 
 from src.server.loader.helper import SafeSession
+from src.server.loader.included_texts import with_included
 from src.server.loader.lua import parse_lua_table
 from src.server.loader.patchexceptions import LoadError
 from src.server.models.champion import RawChampion, WikiTemplate
@@ -58,11 +59,12 @@ async def fetch_pet_bins(session: SafeSession, version: str, characters: frozens
 
 def champion_strings(strings: dict[str, str], cdragon: dict) -> dict[str, str]:
     """The entries that belong to one of the champion's spells: named after a spell (spell_veigarbalefulstrike_tooltip)
-    or listed in a spell's tooltip keys (Darius' DariusCleave uses Spell_DariusQ_Tooltip)."""
+    or listed in a spell's tooltip keys (Darius' DariusCleave uses Spell_DariusQ_Tooltip), and what those include."""
     spells = [record for record in cdragon.values() if isinstance(record, dict) and record.get("mScriptName")]
     scripts = {record["mScriptName"].lower() for record in spells}
     keys = {key.lower() for record in spells for key in loc_keys(record).values()}
-    return {key: text for key, text in strings.items() if key.lower() in keys or _belongs_to(key.lower(), scripts)}
+    selected = {key: text for key, text in strings.items() if key.lower() in keys or _belongs_to(key.lower(), scripts)}
+    return with_included(selected, strings)
 
 
 def loc_keys(record: dict) -> dict[str, str]:

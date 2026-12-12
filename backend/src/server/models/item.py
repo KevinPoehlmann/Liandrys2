@@ -34,6 +34,7 @@ class NewItem(BaseModel):
     maps: list[Map] = []
     values: dict[str, str] = {}  # loader-owned named values, shared by the active and the passives (SpellbladeDamage)
     tooltip: str = ""  # loader-owned, Riot's text with @Name@ placeholders for the values
+    tooltip_strings: dict[str, str] = {}  # loader-owned, the texts `tooltip` includes with {{ key }}, by lower-case key
 
     changes: list[Change] = []
 
@@ -46,7 +47,7 @@ class NewItem(BaseModel):
     NESTED: ClassVar[frozenset[str]] = frozenset()
     LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({
         "item_id", "name", "patch", "gold", "into", "from_", "class_", "role", "validated", "stats", "masterwork",
-        "limitations", "requirements", "maps", "values", "tooltip", "changes", "image"})
+        "limitations", "requirements", "maps", "values", "tooltip", "tooltip_strings", "changes", "image"})
 
     @property
     def containers(self) -> list[ItemActive | ItemPassive]:

@@ -4,6 +4,7 @@ from datetime import datetime
 
 from src.server.loader.champion_source import CDRAGON, fetch_wiki_page
 from src.server.loader.helper import SafeSession
+from src.server.loader.included_texts import with_included
 from src.server.loader.lua import parse_lua_table
 from src.server.loader.patchexceptions import LoadError, PatcherError
 from src.server.models.item import RawItem
@@ -79,7 +80,8 @@ def item_spell(record: dict, *bins: dict) -> dict | None:
 def item_strings(strings: dict[str, str], item_id: str) -> dict[str, str]:
     # Item_3057_Tooltip and the client's GeneratedTip_Item_3057_Description (stats, active and passives in one).
     prefixes = (f"item_{item_id}_", f"generatedtip_item_{item_id}_")
-    return {key: text for key, text in strings.items() if key.lower().startswith(prefixes)}
+    selected = {key: text for key, text in strings.items() if key.lower().startswith(prefixes)}
+    return with_included(selected, strings)  # the shared item texts: Item_Cooldown, Item_Keyword_OnHit
 
 
 def load_raw_item(item_id: str, patch: str, build: str, items_bin: dict, shared: dict, strings: dict[str, str],

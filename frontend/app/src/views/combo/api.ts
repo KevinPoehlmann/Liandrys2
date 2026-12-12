@@ -203,3 +203,23 @@ export interface SideSetup {
 }
 
 export type SetupResponse = Record<Side, SideSetup>
+
+export interface TooltipSegment {
+  text: string
+  style: string | null  // Riot's innermost tag: magicDamage, healing, keywordMajor, ...
+  icon: string | null  // Riot's icon name (scaleAP) instead of text
+  unknown: boolean  // a value only the game knows, shown as "?"
+}
+
+/** Lines of segments with the build's numbers; an empty line separates paragraphs. */
+export interface Tooltip {
+  lines: TooltipSegment[][]
+}
+
+/** One side's tooltips: abilities by slot (passive, q, …, extra abilities by key), the rest by the patch's `_id`. */
+export interface TooltipResponse {
+  abilities: Record<string, Tooltip>
+  items: Record<string, Tooltip>
+  runes: Record<string, Tooltip>
+  summonerspells: Record<string, Tooltip>
+}

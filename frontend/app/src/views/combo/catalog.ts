@@ -24,6 +24,7 @@ export interface ChampionEntry {
   name: string
   image: Image
   splash?: Image | null
+  passive?: { name: string; image: Image } | null
   q: AbilityEntry
   w: AbilityEntry
   e: AbilityEntry

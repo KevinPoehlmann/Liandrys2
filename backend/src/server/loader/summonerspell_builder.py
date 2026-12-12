@@ -64,7 +64,7 @@ def maps(modes: list[str]) -> list[Map]:
 
 def apply_loader_part(summonerspell: NewSummonerspell, spell: LoadedSpell) -> None:
     summonerspell.ability.values = spell.values.values
-    summonerspell.ability.tooltip = spell.tooltip
+    summonerspell.ability.tooltip, summonerspell.ability.tooltip_strings = spell.tooltip, spell.tooltip_strings
 
 
 def wiki_mismatches(summonerspell: NewSummonerspell, spell_data: dict) -> list[str]:
@@ -111,5 +111,5 @@ def patch_summonerspell(old: NewSummonerspell, old_spell: LoadedSpell, raw: RawS
 def spell_from_document(summonerspell: NewSummonerspell) -> LoadedSpell:
     """The fallback when the old patch has no raw data: only the stored values, so structure changes stay unseen."""
     ability = summonerspell.ability
-    return LoadedSpell(script_name="", name=ability.name, tooltip=ability.tooltip,
+    return LoadedSpell(script_name="", name=ability.name, tooltip=ability.tooltip, tooltip_strings=ability.tooltip_strings,
                        values=SpellValues(values=dict(ability.values)), wiki=None, from_document=True)

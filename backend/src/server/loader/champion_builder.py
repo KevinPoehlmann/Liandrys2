@@ -2,12 +2,13 @@
 import math
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 
 from src.server.loader.cdragon import SpellValues, bin_field, format_number, spell_values
 from src.server.loader.champion_source import loc_keys
 from src.server.loader.dash_hint import dash_hint
+from src.server.loader.included_texts import tooltip_strings
 from src.server.loader.helper import wiki_to_riot_patch
 from src.server.loader.patchexceptions import PatcherError
 from src.server.loader.wiki_text import blocked_by_spell_shields, template_params
@@ -161,6 +162,7 @@ class LoadedSpell:
     values: SpellValues
     wiki: WikiTemplate | None
     dash_hint: DashHint | None = None
+    tooltip_strings: dict[str, str] = field(default_factory=dict)
     cast_time: str = "0"  # only a new ability's default, hand-owned afterwards
     from_document: bool = False  # rebuilt from a stored document: no untranslated names, no calculations
 
@@ -276,10 +278,12 @@ def asset_name(asset: str) -> str:
 def loaded_spell(record: dict, max_rank: int, strings: dict[str, str], wiki: WikiTemplate | None,
                  spell_slots: Mapping[str, str] = MappingProxyType({})) -> LoadedSpell:
     keys = loc_keys(record)
+    tooltip = _known_text(strings.get(keys.get("keyTooltip", "").lower(), ""))
     return LoadedSpell(
         script_name=record["mScriptName"],
         name=spell_name(record, strings),
-        tooltip=_known_text(strings.get(keys.get("keyTooltip", "").lower(), "")),
+        tooltip=tooltip,
+        tooltip_strings=tooltip_strings(tooltip, strings),
         values=spell_values(record["mSpell"], max_rank, spell_slots),
         wiki=wiki,
         dash_hint=dash_hint(record["mSpell"], wiki),
@@ -483,7 +487,7 @@ def apply_loader_part(champion: NewChampion, spells: dict[str, LoadedSpell]) -> 
         container = containers[slot]
         container.name = spell.name or container.name
         container.values = spell.values.values
-        container.tooltip = spell.tooltip
+        container.tooltip, container.tooltip_strings = spell.tooltip, spell.tooltip_strings
         if isinstance(container, Ability):
             container.dash_hint = spell.dash_hint
 

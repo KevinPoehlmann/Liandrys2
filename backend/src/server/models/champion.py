@@ -117,11 +117,17 @@ class RawChampion(BaseModel):
 
 
 
+class ShortChampionPassive(BaseModel):
+    name: str
+    image: Image
+
+
 class ShortChampion(BaseModel):
     id: PydanticObjectId = Field(..., alias="_id")
     key: str
     name: str
     champion_id: str
+    passive: ShortChampionPassive | None = None  # its tooltip's icon in the setup panel
     q: ShortChampionAbility
     w: ShortChampionAbility
     e: ShortChampionAbility

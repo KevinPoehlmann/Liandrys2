@@ -26,8 +26,8 @@ from src.server.simulation.formula import BUFF_PREFIXES, OWNER_PREFIX, SLOT_PREF
 
 LOADED_SLOTS = ("passive",) + SLOTS
 # Fields that are text, loader-owned or bookkeeping; everything else is hand-made and may hold formulas.
-NOT_HAND_MADE = {"name", "assumptions", "values", "tooltip", "dash_hint", "raw_stats", "changes", "validated",
-                 "image", "maxrank", "key", "rank_from", "icon", "spell"}
+NOT_HAND_MADE = {"name", "assumptions", "values", "tooltip", "tooltip_strings", "dash_hint", "raw_stats", "changes",
+                 "validated", "image", "maxrank", "key", "rank_from", "icon", "spell"}
 NAME = re.compile(r"\b(?:([a-z]\w*)\.)?([A-Za-z_]\w*)\b")
 BUFF_COUNTER = re.compile(rf"\b(?:{'|'.join(BUFF_PREFIXES)})(\w+)")
 # Fields that name another value of the same spell, by hash because some are only known as hashes ({91d404a5}).
@@ -142,6 +142,7 @@ def _note_lines(notes: dict[str, list[Change]], name: str, owned: set[str] = fro
 def spells_from_document(champion: NewChampion) -> dict[str, LoadedSpell]:
     """The fallback when the old patch has no raw data: only the stored values, so structure changes stay unseen."""
     return {slot: LoadedSpell(script_name="", name=container.name, tooltip=container.tooltip,
+                              tooltip_strings=container.tooltip_strings,
                               values=SpellValues(values=dict(container.values)), wiki=None, from_document=True)
             for slot, container in slot_containers(champion)
             if slot in LOADED_SLOTS or getattr(container, "spell", None)}

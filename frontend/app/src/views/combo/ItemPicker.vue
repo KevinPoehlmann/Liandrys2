@@ -38,10 +38,13 @@
               <span class="gold"><img :src="goldIcon" alt="gold">{{ shown.gold }}</span>
             </div>
           </div>
-          <ul class="stats">
-            <li v-for="line in statLines(shown.stats)" :key="line">{{ line }}</li>
-          </ul>
-          <span v-if="shown.active" class="note">Has an active.</span>
+          <TooltipText v-if="tooltips?.[shown._id]?.lines.length" :tooltip="tooltips[shown._id]" />
+          <template v-else>
+            <ul class="stats">
+              <li v-for="line in statLines(shown.stats)" :key="line">{{ line }}</li>
+            </ul>
+            <span v-if="shown.active" class="note">Has an active.</span>
+          </template>
         </template>
         <span v-else class="note">Point at an item to see it here.</span>
       </aside>
@@ -52,16 +55,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import goldIcon from '@/assets/gold.png'
+import type { Tooltip } from './api'
 import { type ItemEntry, imageUrl } from './catalog'
 import { availableFilters, bestMatch, itemGroups, statLines } from './items'
-
-// The game's stat icons (CommunityDragon's texticons/lol/statsicon), one file per filter key.
-const STAT_ICONS: Record<string, string> = Object.fromEntries(
-  Object.entries(import.meta.glob<string>('../../assets/stats/*.png', { eager: true, import: 'default' }))
-    .map(([path, url]) => [path.split('/').pop()!.replace('.png', ''), url]))
+import { STAT_ICONS } from './statIcons'
+import TooltipText from './TooltipText.vue'
 
 // `slot`: the slot being filled (0-based), `selected`: the item in it. Query and filters stay while the slot changes.
-const props = defineProps<{ items: ItemEntry[]; slot: number; selected: string | null }>()
+// `tooltips`: by the items' `_id`, with the build's numbers; null while they load (the stats stand in).
+const props = defineProps<{ items: ItemEntry[]; slot: number; selected: string | null; tooltips: Record<string, Tooltip> | null }>()
 const emit = defineEmits<{ pick: [item: ItemEntry]; clear: []; close: [] }>()
 
 const query = ref('')
@@ -107,8 +109,8 @@ function pickBest() {
 .reset { font-size: 11px; }
 .list { flex: 0 1 620px; min-width: 0; max-height: 440px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 h5 { margin: 0 0 4px; font-size: 11px; color: var(--muted); }
-.detail { flex: 1 1 200px; min-width: 180px; display: flex; flex-direction: column; gap: 8px; padding-left: 12px;
-  border-left: 1px solid var(--line); font-size: 13px; }
+.detail { flex: 1 1 240px; min-width: 200px; max-height: 440px; overflow-y: auto; display: flex; flex-direction: column;
+  gap: 8px; padding-left: 12px; border-left: 1px solid var(--line); font-size: 13px; }
 .detail-icon { width: 48px; height: 48px; border-radius: 6px; }
 .gold { display: flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; }
 .gold img { width: 16px; height: 16px; }

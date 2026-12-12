@@ -9,6 +9,7 @@ from src.server.loader.cdragon import SpellValues, rune_values
 from src.server.loader.champion_builder import LoadedSpell
 from src.server.loader.champion_patcher import (buff_renames, data_changes, rename_hand_made, spell_diff,
                                                 unvalidating_reasons, used_names)
+from src.server.loader.included_texts import tooltip_strings
 from src.server.models.change import Change
 from src.server.models.enums import Stat
 from src.server.models.image import Image
@@ -104,8 +105,9 @@ def build_rune(raw: RawRune, entry: RuneEntry) -> NewRune:
 
 def loaded_rune(raw: RawRune) -> LoadedSpell:
     tooltip_key = raw.cdragon.get("mTooltipNameLocalizationKey", "").lower()
-    return LoadedSpell(script_name=str(raw.rune_id), name="", tooltip=raw.strings.get(tooltip_key, ""),
-                       values=rune_values(raw.cdragon), wiki=None)
+    tooltip = raw.strings.get(tooltip_key, "")
+    return LoadedSpell(script_name=str(raw.rune_id), name="", tooltip=tooltip,
+                       tooltip_strings=tooltip_strings(tooltip, raw.strings), values=rune_values(raw.cdragon), wiki=None)
 
 
 def rune_sources(raw: RawRune) -> dict[str, RawSource]:
@@ -118,6 +120,7 @@ def apply_loader_part(rune: NewRune, raw: RawRune, entry: RuneEntry, loaded: Loa
     rune.name = rune.passive.name = entry.name
     rune.tree, rune.tree_id, rune.row, rune.slot = entry.tree, entry.tree_id, entry.row, entry.slot
     rune.passive.values, rune.passive.tooltip = loaded.values.values, loaded.tooltip
+    rune.passive.tooltip_strings = loaded.tooltip_strings
     if entry.is_shard:
         rune.passive.stats = shard_stats(raw)
 
@@ -186,4 +189,5 @@ def _position_lines(rune: NewRune, entry: RuneEntry) -> list[str]:
 def rune_from_document(rune: NewRune) -> LoadedSpell:
     """The fallback when the old patch has no raw data: only the stored values, so structure changes stay unseen."""
     return LoadedSpell(script_name=str(rune.rune_id), name="", tooltip=rune.passive.tooltip,
+                       tooltip_strings=rune.passive.tooltip_strings,
                        values=SpellValues(values=dict(rune.passive.values)), wiki=None, from_document=True)

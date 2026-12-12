@@ -70,6 +70,45 @@ async def test_rank_levels_come_from_the_raw_data(monkeypatch):
     assert changes["q.rank_levels"] == [1, 3, 5, 7, 9] and changes["r.rank_levels"] == [1, 6, 11, 16]
 
 
+class TestTooltipStrings():
+
+    STRINGS = {"Spell_DariusR_Name": "Noxian Guillotine", "spell_khazixq_tooltip_0": "base", "spell_khazixq_tooltip_1": "evolved"}
+
+    async def test_each_container_gets_what_its_tooltip_includes(self, monkeypatch):
+        monkeypatch.setattr(db, "fetch_raw_champion", AsyncMock(return_value=Mock(strings=self.STRINGS)))
+        document = {"champion_id": "Darius", "patch": "16.23.1", "name": "Darius",
+                    **{slot: {"tooltip": ""} for slot in ("passive", "q", "w", "e", "r")},
+                    "extra_abilities": [{"tooltip": "{{Spell_KhazixQ_Tooltip_@IsEvolved@}}"}]}
+        document["passive"]["tooltip"] = "killed by {{Spell_DariusR_Name}}"
+
+        changes = await MIGRATIONS["champion"][7].per_document(document)
+
+        assert changes["passive.tooltip_strings"] == {"spell_dariusr_name": "Noxian Guillotine"}
+        assert changes["q.tooltip_strings"] == {}
+        assert changes["extra_abilities.0.tooltip_strings"] == {"spell_khazixq_tooltip_0": "base",
+                                                                "spell_khazixq_tooltip_1": "evolved"}
+
+    async def test_items_runes_and_summoner_spells_keep_theirs_where_the_loader_puts_the_tooltip(self, monkeypatch):
+        raw = AsyncMock(return_value=Mock(strings={"item_cooldown": "(@Cooldown@s)"}))
+        for fetch in ("fetch_raw_item", "fetch_raw_rune", "fetch_raw_summonerspell"):
+            monkeypatch.setattr(db, fetch, raw)
+        tooltip = {"tooltip": "{{ Item_Cooldown }}"}
+        found = {"item_cooldown": "(@Cooldown@s)"}
+
+        item = await MIGRATIONS["item"][3].per_document({"item_id": "3157", "patch": "16.23.1", **tooltip})
+        rune = await MIGRATIONS["rune"][2].per_document({"rune_id": 8005, "patch": "16.23.1", "passive": tooltip})
+        spell = await MIGRATIONS["summonerspell"][2].per_document({"key": "SummonerDot", "patch": "16.23.1", "ability": tooltip})
+
+        assert (item, rune, spell) == ({"tooltip_strings": found}, {"passive.tooltip_strings": found},
+                                       {"ability.tooltip_strings": found})
+
+    async def test_a_document_without_raw_data_is_skipped(self, monkeypatch):
+        monkeypatch.setattr(db, "fetch_raw_item", AsyncMock(return_value=None))
+
+        with pytest.raises(SkippedDocument):
+            await MIGRATIONS["item"][3].per_document({"item_id": "3157", "patch": "16.23.1", "name": "Zhonya's"})
+
+
 async def test_input_bounds_become_formulas_wherever_inputs_are():
     document = {
         "_id": ObjectId(), "name": "Jinx",

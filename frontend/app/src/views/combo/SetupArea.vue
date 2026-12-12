@@ -31,12 +31,20 @@
             <b>{{ build.level }}</b>
             <button class="btn" :disabled="build.level >= 18" @click="setLevel(build.level + 1)">+</button>
           </span>
-          <div class="ranks">
+          <div class="ranks" @mouseleave="hoveredAbility = null">
+            <img v-if="champion.passive" :src="imageUrl(champion.passive.image)" class="icon passive" alt="passive"
+                 @mouseenter="hoveredAbility = 'passive'">
             <div v-for="slot in SLOTS" :key="slot" class="rank">
-              <img :src="imageUrl(champion[slot].image)" class="icon" :alt="slot" :title="champion[slot].name">
+              <img :src="imageUrl(champion[slot].image)" class="icon" :alt="slot" @mouseenter="hoveredAbility = slot">
               <button class="arrow" :disabled="!canStep(slot, 1)" @click="step(slot, 1)">▲</button>
               <button class="arrow" :disabled="!canStep(slot, -1)" @click="step(slot, -1)">▼</button>
               <span class="pips"><i v-for="n in champion[slot].maxrank" :key="n" :class="{ on: n <= build.abilityPoints[slot] }" /></span>
+            </div>
+            <div v-if="abilityTip" class="ability-tip">
+              <b>{{ abilityTip.name }}</b>
+              <span class="note">{{ abilityTip.label }}</span>
+              <TooltipText v-if="abilityTip.tooltip" :tooltip="abilityTip.tooltip" class="mt-1" />
+              <span v-else class="note">{{ tooltips ? 'No tooltip.' : 'Loading…' }}</span>
             </div>
           </div>
           <span class="note">{{ spentPoints }} / {{ build.level }} points</span>
@@ -83,10 +91,10 @@
     </div>
     <div v-if="panel" ref="panelArea" class="wide">
       <ItemPicker v-if="panel.kind === 'items'" :items="data.items" :slot="panel.slot" :selected="build.items[panel.slot]"
-                  @pick="pickItem" @clear="build.items[panel.slot] = null" @close="panel = null" />
+                  :tooltips="tooltips?.items ?? null" @pick="pickItem" @clear="build.items[panel.slot] = null" @close="panel = null" />
       <SummonerPicker v-else-if="panel.kind === 'spells'" :spells="data.summonerspells" :slot="panel.slot" :selected="build.summonerspells"
-                      @pick="pickSummoner" @clear="build.summonerspells[panel.slot] = null" @close="panel = null" />
-      <RunePicker v-else :runes="data.runes" :trees="data.runeTrees" :selection="runeSelection"
+                      :tooltips="tooltips?.summonerspells ?? null" @pick="pickSummoner" @clear="build.summonerspells[panel.slot] = null" @close="panel = null" />
+      <RunePicker v-else :runes="data.runes" :trees="data.runeTrees" :selection="runeSelection" :tooltips="tooltips?.runes ?? null"
                   @update="setRunes" @clear="setRunes({ refs: [], trees: { primary: null, secondary: null } })" @close="panel = null" />
     </div>
     <div class="wide">
@@ -104,7 +112,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import goldIcon from '@/assets/gold.png'
 import { type Slot, SLOTS, canChange, defaultPoints } from '@/utils/abilityPoints'
-import type { ScenarioInput, Side } from './api'
+import type { ScenarioInput, Side, TooltipResponse } from './api'
 import { type ChampionEntry, type ItemEntry, type PatchData, imageUrl, unitOf } from './catalog'
 import { nextEmptySlot, totalGold } from './items'
 import { scenarioInputs, setValue, valueOf } from './inputs'
@@ -116,9 +124,11 @@ import InputField from './InputField.vue'
 import ItemPicker from './ItemPicker.vue'
 import RunePicker from './RunePicker.vue'
 import SummonerPicker from './SummonerPicker.vue'
+import TooltipText from './TooltipText.vue'
 
-// `inputs`: the side's inputs from the last setup answer, null before the first one.
-const props = defineProps<{ side: Side; build: Build; data: PatchData; inputs: ScenarioInput[] | null }>()
+// `inputs`: the side's inputs from the last setup answer, null before the first one; `tooltips` likewise.
+const props = defineProps<{ side: Side; build: Build; data: PatchData; inputs: ScenarioInput[] | null;
+  tooltips: TooltipResponse | null }>()
 
 const shownInputs = computed(() => scenarioInputs(props.inputs ?? []))
 
@@ -157,6 +167,16 @@ function setLevel(level: number) {
   props.build.level = Math.min(18, Math.max(1, level))
   if (champion.value) props.build.abilityPoints = defaultPoints(champion.value, props.build.level)
 }
+
+// The tooltip of the ability under the mouse, with this build's numbers (rank 1 for one without points).
+const hoveredAbility = ref<Slot | 'passive' | null>(null)
+const abilityTip = computed(() => {
+  const slot = hoveredAbility.value
+  const ability = slot === 'passive' ? champion.value?.passive : slot ? champion.value?.[slot] : null
+  if (!slot || !ability) return null
+  const label = slot === 'passive' ? 'Passive' : `${slot.toUpperCase()} · rank ${Math.max(1, props.build.abilityPoints[slot])}`
+  return { name: ability.name, label, tooltip: props.tooltips?.abilities[slot] ?? null }
+})
 
 const spentPoints = computed(() => SLOTS.reduce((sum, slot) => sum + props.build.abilityPoints[slot], 0))
 const canStep = (slot: Slot, by: 1 | -1) => !!champion.value && canChange(champion.value, props.build.abilityPoints, slot, by, props.build.level)
@@ -242,7 +262,11 @@ function setRunes({ refs, trees }: RuneSelection) {
 .inputs { display: flex; flex-direction: column; gap: 6px; }
 h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .stepper { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
-.ranks { display: flex; gap: 10px; }
+.ranks { position: relative; display: flex; align-items: flex-start; gap: 10px; }
+.passive { margin-top: 4px; }
+.ability-tip { position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; width: min(380px, 80vw); display: flex;
+  flex-direction: column; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .25); pointer-events: none; }
 .rank { display: grid; grid-template-columns: auto auto; gap: 2px 4px; align-items: center; justify-items: center; }
 .rank .icon { grid-row: span 2; }
 .rank .pips { grid-column: span 2; }

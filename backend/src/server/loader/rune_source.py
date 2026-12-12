@@ -1,11 +1,11 @@
 """Downloads everything we keep about a rune for one patch: its CommunityDragon perk record, its texts, the wiki's
 Template:Rune data <name> (description, cooldown) and the wiki article (notes). Stat shards have no wiki pages."""
-import re
 from datetime import datetime
 from typing import Iterator
 
 from src.server.loader.champion_source import CDRAGON, fetch_wiki_pages
 from src.server.loader.helper import SafeSession
+from src.server.loader.included_texts import included_keys
 from src.server.loader.patchexceptions import LoadError, PatcherError
 from src.server.models.champion import WikiTemplate
 from src.server.models.json_validation import RuneTreeJson
@@ -14,9 +14,6 @@ from src.server.models.rune import RawRune
 
 DDRAGON_RUNES = "https://ddragon.leagueoflegends.com/cdn/{}/data/en_GB/runesReforged.json"
 WIKI_DATA = "Template:Rune data {}"
-# A text that includes another one: {{perk_displayname_DarkHarvest}}, or with a placeholder the client fills in,
-# {{perk_substring_DarkHarvestadaptive_@f2@}} => perk_substring_darkharvestadaptive_0 and _1.
-INCLUDED_TEXT = re.compile(r"\{\{\s*(\w+)")
 
 
 async def fetch_rune_trees(session: SafeSession, patch: str) -> list[RuneTreeJson]:
@@ -60,10 +57,7 @@ def rune_strings(strings: dict[str, str], record: dict) -> dict[str, str]:
     """The texts the record names (tooltip, descriptions, buff texts) and the ones those texts include.
     The string table's keys are lowercase."""
     keys = {text.lower() for text in _texts(record) if text.lower() in strings}
-    for key in list(keys):
-        for name in INCLUDED_TEXT.findall(strings[key]):
-            prefix = name.lower()
-            keys |= {prefix} if prefix in strings else {other for other in strings if other.startswith(prefix)}
+    keys |= included_keys([strings[key] for key in keys], strings)
     return {key: strings[key] for key in sorted(keys)}
 
 

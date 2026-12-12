@@ -22,7 +22,7 @@
         <div v-for="(row, index) in column.rows" :key="index" class="row" :class="column.rowClass(index)">
           <button v-for="rune in row" :key="rune._id" type="button" class="rune" :class="{ on: isPicked(selection.refs, rune) }"
                   :title="rune.name" @click="emit('update', pickRune(selection, rune, runes))"
-                  @mouseenter="hovered = { name: rune.name, image: rune.image, note: noteOf(rune) }" @mouseleave="hovered = null">
+                  @mouseenter="hovered = { name: rune.name, image: rune.image, note: noteOf(rune), id: rune._id }" @mouseleave="hovered = null">
             <img :src="imageUrl(rune.image)" :alt="rune.name">
           </button>
         </div>
@@ -35,7 +35,8 @@
             <span class="note">{{ hovered.note }}</span>
           </div>
         </div>
-        <span v-else class="note">Point at a rune to see it here.</span>
+        <TooltipText v-if="hovered?.id && tooltips?.[hovered.id]" :tooltip="tooltips[hovered.id]" />
+        <span v-if="!hovered" class="note">Point at a rune to see it here.</span>
       </aside>
     </div>
   </div>
@@ -43,13 +44,17 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import type { Tooltip } from './api'
 import { type Image, type RuneEntry, type RuneTreeEntry, imageUrl } from './catalog'
 import { KEYSTONE_ROW, type RuneSelection, SHARD_TREE_ID, type Tree, type TreeRole, isPicked, pickRune, pickTree, sortedTrees, treeRows } from './runes'
+import TooltipText from './TooltipText.vue'
 
-const props = defineProps<{ runes: RuneEntry[]; trees: Record<string, RuneTreeEntry>; selection: RuneSelection }>()
+// `tooltips`: by the runes' `_id`, with the build's numbers; null while they load.
+const props = defineProps<{ runes: RuneEntry[]; trees: Record<string, RuneTreeEntry>; selection: RuneSelection;
+  tooltips: Record<string, Tooltip> | null }>()
 const emit = defineEmits<{ update: [selection: RuneSelection]; clear: []; close: [] }>()
 
-interface Shown { name: string; image: Image; note: string }
+interface Shown { name: string; image: Image; note: string; id?: string }
 const hovered = ref<Shown | null>(null)
 
 const allTrees = computed(() => sortedTrees(props.trees))
@@ -90,7 +95,7 @@ h5 { margin: 0; font-size: 11px; color: var(--muted); }
 .rune img { width: 34px; height: 34px; border-radius: 50%; background: var(--panel2); }
 .keystones .rune img { width: 46px; height: 46px; }
 .shards .rune img { width: 24px; height: 24px; background: #111; }
-.detail { flex: 1 1 200px; min-width: 180px; display: flex; flex-direction: column; gap: 8px; padding-left: 12px;
-  border-left: 1px solid var(--line); font-size: 13px; }
+.detail { flex: 1 1 240px; min-width: 200px; max-height: 420px; overflow-y: auto; display: flex; flex-direction: column;
+  gap: 8px; padding-left: 12px; border-left: 1px solid var(--line); font-size: 13px; }
 .detail-icon { width: 40px; height: 40px; border-radius: 50%; }
 </style>

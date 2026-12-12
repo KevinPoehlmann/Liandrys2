@@ -42,6 +42,7 @@ class Ability(StrictModel):
     assumptions: list[str] = []  # what we assumed where data was missing, shown to the user
     values: dict[str, str] = {}  # loader-owned named values (BaseDamage, TotalDamage, ...), overwritten every patch
     tooltip: str = ""  # loader-owned, Riot's text with @Name@ placeholders for the values
+    tooltip_strings: dict[str, str] = {}  # loader-owned, the texts `tooltip` includes with {{ key }}, by lower-case key
     dash_hint: DashHint | None = None  # loader-owned, for the editor
     raw_stats: dict[str, str] = {}
     changes: list[Change] = []
@@ -54,7 +55,8 @@ class Ability(StrictModel):
         "cooldown_starts_on_cast", "cooldown_from", "recast_window_from", "usable_during_cc", "counts_as_cast", "blocked_by_spell_shield", "stages", "rules",
         "stats", "buffs", "inputs", "pets", "assumptions", "validated"})
     NESTED: ClassVar[frozenset[str]] = frozenset()
-    LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({"name", "values", "tooltip", "dash_hint", "raw_stats", "changes"})
+    LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({
+        "name", "values", "tooltip", "tooltip_strings", "dash_hint", "raw_stats", "changes"})
 
 
 

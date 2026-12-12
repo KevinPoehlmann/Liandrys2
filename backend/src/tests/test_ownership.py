@@ -41,8 +41,8 @@ def test_in_a_container_taken_whole_only_the_dropped_loader_data_is_fixed():
 
     assert "values" in read_only(schema)
     # The editor may add or drop a passive and names it; the numbers live on the item.
-    assert read_only(schema, "ItemActive") == {"values", "tooltip", "dash_hint", "raw_stats", "changes"}
-    assert read_only(schema, "ItemPassive") == {"values", "tooltip", "raw_stats", "changes"}
+    assert read_only(schema, "ItemActive") == {"values", "tooltip", "tooltip_strings", "dash_hint", "raw_stats", "changes"}
+    assert read_only(schema, "ItemPassive") == {"values", "tooltip", "tooltip_strings", "raw_stats", "changes"}
 
 
 def test_a_container_taken_whole_brings_no_loader_data():

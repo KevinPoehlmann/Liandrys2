@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import src.server.database as db
 from src.server.loader.champion_builder import (SLOTS, champion_stats, default_cost_resource, loaded_spells, missiles,
                                                 rank_levels)
+from src.server.loader.champion_patcher import LOADED_SLOTS
+from src.server.loader.included_texts import tooltip_strings
 from src.server.models.champion import RawChampion
 from src.server.models.enums import ResourceType
 from src.server.models.migration import MigrationResult
@@ -56,6 +58,47 @@ async def _champion_rank_levels(document: dict) -> dict:
 
 async def _champion_cast_times(document: dict) -> dict:
     return cast_time_defaults(document, await _raw_champion(document))
+
+
+async def _champion_tooltip_strings(document: dict) -> dict:
+    strings = _lower_keys((await _raw_champion(document)).strings)
+    paths = [*LOADED_SLOTS, *(f"extra_abilities.{index}" for index in range(len(document.get("extra_abilities") or [])))]
+    return {f"{path}.tooltip_strings": tooltip_strings(_at_path(document, path).get("tooltip", ""), strings)
+            for path in paths}
+
+
+async def _item_tooltip_strings(document: dict) -> dict:
+    raw = await db.fetch_raw_item(document["item_id"], document["patch"])
+    return {"tooltip_strings": tooltip_strings(document.get("tooltip", ""), _lower_keys(_required(raw, document).strings))}
+
+
+async def _rune_tooltip_strings(document: dict) -> dict:
+    raw = await db.fetch_raw_rune(document["rune_id"], document["patch"])
+    strings = _lower_keys(_required(raw, document).strings)
+    return {"passive.tooltip_strings": tooltip_strings(document["passive"].get("tooltip", ""), strings)}
+
+
+async def _summonerspell_tooltip_strings(document: dict) -> dict:
+    raw = await db.fetch_raw_summonerspell(document["key"], document["patch"])
+    strings = _lower_keys(_required(raw, document).strings)
+    return {"ability.tooltip_strings": tooltip_strings(document["ability"].get("tooltip", ""), strings)}
+
+
+def _required(raw, document: dict):
+    if raw is None:
+        raise SkippedDocument(f"{document['name']} ({document['patch']}): no raw data")
+    return raw
+
+
+def _lower_keys(strings: dict[str, str]) -> dict[str, str]:
+    return {key.lower(): text for key, text in strings.items()}
+
+
+def _at_path(document: dict, path: str) -> dict:
+    value = document
+    for part in path.split("."):
+        value = value[int(part)] if isinstance(value, list) else value[part]
+    return value
 
 
 def loader_defaults(document: dict, raw: RawChampion) -> dict:
@@ -130,6 +173,9 @@ INPUT_BOUNDS = Migration("`Input.min`/`max` as formulas (decisions \"Buffs, stat
 DAMAGE_BLOCK_AGAINST = Migration("`Buff.against_trigger` for the damage blocks entered before it (decisions \"Review of "
                                  "simulation.py\")", per_document=_damage_blocks_against_trigger)
 
+# The raw documents of older loads lack the shared texts (Item_Cooldown); those come with the next patch.
+TOOLTIP_STRINGS = "`tooltip_strings` from the raw data (decisions \"Setup panel\")"
+
 MIGRATIONS: dict[str, list[Migration]] = {
     "patch": [
         Migration("Drop the unused `cached_documents`", update={"$unset": {"cached_documents": ""}}),
@@ -145,15 +191,18 @@ MIGRATIONS: dict[str, list[Migration]] = {
         Migration("`gameplay_radius` from the raw data (decisions \"Distance and hitboxes\")",
                   per_document=_champion_gameplay_radius),
         Migration("`rank_levels` from the raw data (decisions \"Ability points\")", per_document=_champion_rank_levels),
+        Migration(TOOLTIP_STRINGS, per_document=_champion_tooltip_strings),
     ],
     "item": [
         INPUT_BOUNDS,
         DAMAGE_BLOCK_AGAINST,
         Migration("`role` for the role quest rewards, none before them (decisions \"Role quests\")",
                   update={"$set": {"role": None}}),
+        Migration(TOOLTIP_STRINGS, per_document=_item_tooltip_strings),
     ],
-    "rune": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST],
-    "summonerspell": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST],
+    "rune": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST, Migration(TOOLTIP_STRINGS, per_document=_rune_tooltip_strings)],
+    "summonerspell": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST,
+                      Migration(TOOLTIP_STRINGS, per_document=_summonerspell_tooltip_strings)],
 }
 
 

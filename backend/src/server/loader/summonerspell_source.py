@@ -4,6 +4,7 @@ from datetime import datetime
 
 from src.server.loader.champion_source import CDRAGON, fetch_wiki_page, loc_keys
 from src.server.loader.helper import SafeSession
+from src.server.loader.included_texts import with_included
 from src.server.loader.lua import parse_lua_table
 from src.server.loader.patchexceptions import LoadError, PatcherError
 from src.server.models.json_validation import SummonerspellJson, SummonerspellsJson
@@ -46,7 +47,7 @@ def spell_record(shared: dict, key: str) -> dict:
 
 def spell_strings(strings: dict[str, str], record: dict) -> dict[str, str]:
     keys = {key.lower() for key in loc_keys(record).values()}
-    return {key: text for key, text in strings.items() if key.lower() in keys}
+    return with_included({key: text for key, text in strings.items() if key.lower() in keys}, strings)
 
 
 async def load_raw_summonerspell(session: SafeSession, key: str, wiki_name: str, patch: str, build: str,
