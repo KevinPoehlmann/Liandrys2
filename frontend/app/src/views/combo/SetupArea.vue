@@ -1,94 +1,97 @@
 <template>
-  <!-- The item shop and the summoner spell and rune pickers open below the row of items, summoner spells and runes,
-       so they get the whole width; one at a time. -->
+  <!-- The stats sit right of the build; the item shop and the summoner spell and rune pickers open below the row of
+       items, summoner spells and runes, so they get the whole width; one at a time. -->
   <div class="setup" :class="side" :style="background">
-    <div class="wide">
-      <h4>{{ build.dummy ? 'Target dummy' : 'Champion and level' }}</h4>
-      <div class="flex flex-wrap items-start gap-4">
-        <button type="button" class="unit" :title="picking ? 'close the picker' : 'change'" @click="picking = !picking">
-          <img v-if="unit" :src="unit.icon" class="portrait" alt="">
-          <span v-else class="portrait" />
-          <span>{{ unit?.name ?? 'Pick a champion' }} <span class="note">{{ picking ? '▴' : '▾' }}</span></span>
-        </button>
-        <div v-if="build.dummy" class="flex flex-col gap-2">
-          <span class="stepper">Bonus health
-            <button class="btn" :disabled="!build.dummy.bonusHealth" @click="stepDummy('bonusHealth', -HEALTH_STEP)">−</button>
-            <input type="number" :value="build.dummy.bonusHealth" min="0" :step="HEALTH_STEP" class="w-20"
-                   @change="setDummy('bonusHealth', $event)">
-            <button class="btn" @click="stepDummy('bonusHealth', HEALTH_STEP)">+</button>
-          </span>
-          <span class="stepper">Bonus armor and magic resist
-            <button class="btn" :disabled="!build.dummy.bonusResistances" @click="stepDummy('bonusResistances', -RESIST_STEP)">−</button>
-            <input type="number" :value="build.dummy.bonusResistances" min="0" :step="RESIST_STEP" class="w-16"
-                   @change="setDummy('bonusResistances', $event)">
-            <button class="btn" @click="stepDummy('bonusResistances', RESIST_STEP)">+</button>
-          </span>
-          <span class="note">Like the Practice Tool: 1000 health, 0 armor and magic resist, level 1; it never acts and stops at 1 health.</span>
-        </div>
-        <div v-else-if="champion" class="flex flex-col gap-2">
-          <span class="stepper">Level
-            <button class="btn" :disabled="build.level <= 1" @click="setLevel(build.level - 1)">−</button>
-            <b>{{ build.level }}</b>
-            <button class="btn" :disabled="build.level >= 18" @click="setLevel(build.level + 1)">+</button>
-          </span>
-          <div class="ranks" @mouseleave="hoveredAbility = null">
-            <img v-if="champion.passive" :src="imageUrl(champion.passive.image)" class="icon passive" alt="passive"
-                 @mouseenter="hoveredAbility = 'passive'">
-            <div v-for="slot in SLOTS" :key="slot" class="rank">
-              <img :src="imageUrl(champion[slot].image)" class="icon" :alt="slot" @mouseenter="hoveredAbility = slot">
-              <button class="arrow" :disabled="!canStep(slot, 1)" @click="step(slot, 1)">▲</button>
-              <button class="arrow" :disabled="!canStep(slot, -1)" @click="step(slot, -1)">▼</button>
-              <span class="pips"><i v-for="n in champion[slot].maxrank" :key="n" :class="{ on: n <= build.abilityPoints[slot] }" /></span>
-            </div>
-            <div v-if="abilityTip" class="ability-tip">
-              <b>{{ abilityTip.name }}</b>
-              <span class="note">{{ abilityTip.label }}</span>
-              <TooltipText v-if="abilityTip.tooltip" :tooltip="abilityTip.tooltip" class="mt-1" />
-              <span v-else class="note">{{ tooltips ? 'No tooltip.' : 'Loading…' }}</span>
-            </div>
+    <div class="build">
+      <div class="wide">
+        <h4>{{ build.dummy ? 'Target dummy' : 'Champion and level' }}</h4>
+        <div class="flex flex-wrap items-start gap-4">
+          <button type="button" class="unit" :title="picking ? 'close the picker' : 'change'" @click="picking = !picking">
+            <img v-if="unit" :src="unit.icon" class="portrait" alt="">
+            <span v-else class="portrait" />
+            <span>{{ unit?.name ?? 'Pick a champion' }} <span class="note">{{ picking ? '▴' : '▾' }}</span></span>
+          </button>
+          <div v-if="build.dummy" class="flex flex-col gap-2">
+            <span class="stepper">Bonus health
+              <button class="btn" :disabled="!build.dummy.bonusHealth" @click="stepDummy('bonusHealth', -HEALTH_STEP)">−</button>
+              <input type="number" :value="build.dummy.bonusHealth" min="0" :step="HEALTH_STEP" class="w-20"
+                     @change="setDummy('bonusHealth', $event)">
+              <button class="btn" @click="stepDummy('bonusHealth', HEALTH_STEP)">+</button>
+            </span>
+            <span class="stepper">Bonus armor and magic resist
+              <button class="btn" :disabled="!build.dummy.bonusResistances" @click="stepDummy('bonusResistances', -RESIST_STEP)">−</button>
+              <input type="number" :value="build.dummy.bonusResistances" min="0" :step="RESIST_STEP" class="w-16"
+                     @change="setDummy('bonusResistances', $event)">
+              <button class="btn" @click="stepDummy('bonusResistances', RESIST_STEP)">+</button>
+            </span>
+            <span class="note">Like the Practice Tool: 1000 health, 0 armor and magic resist, level 1; it never acts and stops at 1 health.</span>
           </div>
-          <span class="note">{{ spentPoints }} / {{ build.level }} points</span>
+          <div v-else-if="champion" class="flex flex-col gap-2">
+            <span class="stepper">Level
+              <button class="btn" :disabled="build.level <= 1" @click="setLevel(build.level - 1)">−</button>
+              <b>{{ build.level }}</b>
+              <button class="btn" :disabled="build.level >= 18" @click="setLevel(build.level + 1)">+</button>
+            </span>
+            <div class="ranks" @mouseleave="hoveredAbility = null">
+              <img v-if="champion.passive" :src="imageUrl(champion.passive.image)" class="icon passive" alt="passive"
+                   @mouseenter="hoveredAbility = 'passive'">
+              <div v-for="slot in SLOTS" :key="slot" class="rank">
+                <img :src="imageUrl(champion[slot].image)" class="icon" :alt="slot" @mouseenter="hoveredAbility = slot">
+                <button class="arrow" :disabled="!canStep(slot, 1)" @click="step(slot, 1)">▲</button>
+                <button class="arrow" :disabled="!canStep(slot, -1)" @click="step(slot, -1)">▼</button>
+                <span class="pips"><i v-for="n in champion[slot].maxrank" :key="n" :class="{ on: n <= build.abilityPoints[slot] }" /></span>
+              </div>
+              <div v-if="abilityTip" class="ability-tip">
+                <b>{{ abilityTip.name }}</b>
+                <span class="note">{{ abilityTip.label }}</span>
+                <TooltipText v-if="abilityTip.tooltip" :tooltip="abilityTip.tooltip" class="mt-1" />
+                <span v-else class="note">{{ tooltips ? 'No tooltip.' : 'Loading…' }}</span>
+              </div>
+            </div>
+            <span class="note">{{ spentPoints }} / {{ build.level }} points</span>
+          </div>
+        </div>
+        <ChampionPicker v-if="picking" class="mt-3" :champions="data.champions" :selected="build.championId" :dummy="!!build.dummy"
+                        @pick="pickChampion" @dummy="pickDummy" />
+      </div>
+      <div ref="itemArea" class="equipment" @click="openShop(null)">
+        <h4>Items</h4>
+        <div class="slots">
+          <button v-for="(item, slot) in items" :key="slot" type="button" class="slot" :class="{ on: panelSlot('items') === slot }"
+                  :title="slotTitle(item)" @click.stop="openShop(slot)">
+            <img v-if="item" :src="imageUrl(item.image)" alt="">
+          </button>
+        </div>
+        <span class="gold"><img :src="goldIcon" alt="gold">{{ totalGold(build.items, data.items) }}</span>
+      </div>
+      <div v-if="!build.dummy" ref="spellArea" class="equipment" @click="openSpells(null)">
+        <h4>Summoner spells</h4>
+        <div class="flex gap-1">
+          <button v-for="(spell, slot) in summonerspells" :key="slot" type="button" class="slot" :class="{ on: panelSlot('spells') === slot }"
+                  :title="spell?.name ?? 'empty'" @click.stop="openSpells(slot)">
+            <img v-if="spell" :src="imageUrl(spell.image)" alt="">
+          </button>
         </div>
       </div>
-      <ChampionPicker v-if="picking" class="mt-3" :champions="data.champions" :selected="build.championId" :dummy="!!build.dummy"
-                      @pick="pickChampion" @dummy="pickDummy" />
-    </div>
-    <div ref="itemArea" class="equipment" @click="openShop(null)">
-      <h4>Items</h4>
-      <div class="slots">
-        <button v-for="(item, slot) in items" :key="slot" type="button" class="slot" :class="{ on: panelSlot('items') === slot }"
-                :title="slotTitle(item)" @click.stop="openShop(slot)">
-          <img v-if="item" :src="imageUrl(item.image)" alt="">
-        </button>
-      </div>
-      <span class="gold"><img :src="goldIcon" alt="gold">{{ totalGold(build.items, data.items) }}</span>
-    </div>
-    <div v-if="!build.dummy" ref="spellArea" class="equipment" @click="openSpells(null)">
-      <h4>Summoner spells</h4>
-      <div class="flex gap-1">
-        <button v-for="(spell, slot) in summonerspells" :key="slot" type="button" class="slot" :class="{ on: panelSlot('spells') === slot }"
-                :title="spell?.name ?? 'empty'" @click.stop="openSpells(slot)">
-          <img v-if="spell" :src="imageUrl(spell.image)" alt="">
-        </button>
+      <div v-if="!build.dummy" ref="runeArea" class="equipment" @click="panel = { kind: 'runes' }">
+        <h4>Runes</h4>
+        <div class="page" :class="{ on: panel?.kind === 'runes' }">
+          <span class="flex flex-col gap-1">
+            <img v-for="(rune, row) in page.primary" :key="row" :src="rune ? imageUrl(rune.image) : undefined" class="rune"
+                 :class="{ keystone: row === 0, empty: !rune }" :title="rune?.name" alt="">
+          </span>
+          <span class="flex flex-col gap-1">
+            <img v-for="rune in page.secondary" :key="rune._id" :src="imageUrl(rune.image)" class="rune" :title="rune.name" alt="">
+          </span>
+          <span class="flex flex-col gap-1">
+            <img v-for="(rune, row) in page.shards" :key="row" :src="rune ? imageUrl(rune.image) : undefined" class="rune shard"
+                 :class="{ empty: !rune }" :title="rune?.name" alt="">
+          </span>
+          <span v-if="!build.runes.length && !build.runeTrees.primary" class="note">Pick runes</span>
+        </div>
       </div>
     </div>
-    <div v-if="!build.dummy" ref="runeArea" class="equipment" @click="panel = { kind: 'runes' }">
-      <h4>Runes</h4>
-      <div class="page" :class="{ on: panel?.kind === 'runes' }">
-        <span class="flex flex-col gap-1">
-          <img v-for="(rune, row) in page.primary" :key="row" :src="rune ? imageUrl(rune.image) : undefined" class="rune"
-               :class="{ keystone: row === 0, empty: !rune }" :title="rune?.name" alt="">
-        </span>
-        <span class="flex flex-col gap-1">
-          <img v-for="rune in page.secondary" :key="rune._id" :src="imageUrl(rune.image)" class="rune" :title="rune.name" alt="">
-        </span>
-        <span class="flex flex-col gap-1">
-          <img v-for="(rune, row) in page.shards" :key="row" :src="rune ? imageUrl(rune.image) : undefined" class="rune shard"
-               :class="{ empty: !rune }" :title="rune?.name" alt="">
-        </span>
-        <span v-if="!build.runes.length && !build.runeTrees.primary" class="note">Pick runes</span>
-      </div>
-    </div>
+    <StatsPanel :setup="setup" class="stats" />
     <div v-if="panel" ref="panelArea" class="wide">
       <ItemPicker v-if="panel.kind === 'items'" :items="data.items" :slot="panel.slot" :selected="build.items[panel.slot]"
                   :tooltips="tooltips?.items ?? null" @pick="pickItem" @clear="build.items[panel.slot] = null" @close="panel = null" />
@@ -103,7 +106,7 @@
         <InputField v-for="input in shownInputs" :key="input.name" :input="input" :value="valueOf(build.scenario, input)" show-origin
                     @set="value => setValue(build.scenario, input, value)" />
       </div>
-      <span v-else class="note">{{ inputs ? 'Nothing in this build asks for a scenario input.' : 'Loading…' }}</span>
+      <span v-else class="note">{{ setup ? 'Nothing in this build asks for a scenario input.' : 'Loading…' }}</span>
     </div>
   </div>
 </template>
@@ -112,7 +115,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import goldIcon from '@/assets/gold.png'
 import { type Slot, SLOTS, canChange, defaultPoints } from '@/utils/abilityPoints'
-import type { ScenarioInput, Side, TooltipResponse } from './api'
+import type { Side, SideSetup, TooltipResponse } from './api'
 import { type ChampionEntry, type ItemEntry, type PatchData, imageUrl, unitOf } from './catalog'
 import { nextEmptySlot, totalGold } from './items'
 import { scenarioInputs, setValue, valueOf } from './inputs'
@@ -123,14 +126,15 @@ import ChampionPicker from './ChampionPicker.vue'
 import InputField from './InputField.vue'
 import ItemPicker from './ItemPicker.vue'
 import RunePicker from './RunePicker.vue'
+import StatsPanel from './StatsPanel.vue'
 import SummonerPicker from './SummonerPicker.vue'
 import TooltipText from './TooltipText.vue'
 
-// `inputs`: the side's inputs from the last setup answer, null before the first one; `tooltips` likewise.
-const props = defineProps<{ side: Side; build: Build; data: PatchData; inputs: ScenarioInput[] | null;
+// `setup`: the side's last setup answer (stats and inputs), null before the first one; `tooltips` likewise.
+const props = defineProps<{ side: Side; build: Build; data: PatchData; setup: SideSetup | null;
   tooltips: TooltipResponse | null }>()
 
-const shownInputs = computed(() => scenarioInputs(props.inputs ?? []))
+const shownInputs = computed(() => scenarioInputs(props.setup?.inputs ?? []))
 
 const champion = computed(() => props.data.champions.find(c => c.champion_id === props.build.championId) ?? null)
 const unit = computed(() => unitOf(props.build, props.data))
@@ -249,8 +253,9 @@ function setRunes({ refs, trees }: RuneSelection) {
 </script>
 
 <style scoped>
-.setup { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; padding: 12px;
+.setup { display: grid; grid-template-columns: 1fr 230px; gap: 18px; padding: 12px;
   border-radius: 10px; border: 2px solid var(--accent); }
+.build { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px; align-content: start; }
 .setup { --tint: color-mix(in srgb, var(--side) 6%, var(--panel)); background-color: var(--tint);
   background-size: cover; background-position: center 20%; }
 .setup.blue { --side: var(--blue); }
@@ -285,4 +290,7 @@ h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing
 .rune.empty { visibility: hidden; }
 .gold { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; }
 .gold img { width: 16px; height: 16px; }
+@media (max-width: 700px) {
+  .setup { grid-template-columns: 1fr; }
+}
 </style>

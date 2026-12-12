@@ -214,8 +214,8 @@ class Simulation():
     def setup_info(self) -> SetupResponse:
         """What the setup panel shows before a combo: the stats once the start rules ran, and the inputs' bounds."""
         actors = self.started()
-        sides = {actor: SideSetup(stats=actors[actor].main_stats(), inputs=actors[actor].scenario_inputs())
-                 for actor in (Actor.BLUE, Actor.RED)}
+        sides = {actor: SideSetup(stats=character.main_stats(), base=character.base_stats(), inputs=character.scenario_inputs())
+                 for actor, character in actors.items()}
         return SetupResponse(blue=sides[Actor.BLUE], red=sides[Actor.RED])
 
 

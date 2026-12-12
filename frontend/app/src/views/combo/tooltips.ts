@@ -17,10 +17,10 @@ export const lookOf = (style: string | null): string | null => (style ? LOOKS[st
 
 // Riot's stat icons (%i:scaleAP%) that have a file in assets/stats; the others are left out.
 const ICON_FILES: Record<string, string> = {
-  scaleAD: 'ad', scaleAP: 'ap', scaleHealth: 'hp', scaleHPRegen: 'hp', scaleArmor: 'armor', scaleMR: 'mr',
+  scaleAD: 'ad', scaleAP: 'ap', scaleHealth: 'hp', scaleHPRegen: 'hpregen', scaleArmor: 'armor', scaleMR: 'mr',
   scaleAS: 'as', scaleCrit: 'crit', scaleCritMult: 'crit', scaleCooldown: 'haste', scaleAH: 'haste', scaleMS: 'ms',
-  scaleMana: 'mana', scaleManaRegen: 'mana', scaleAPen: 'armorpen', scaleMPen: 'magicpen',
-  scaleHealShield: 'healshield', scaleLS: 'vamp', scaleSV: 'vamp', scaleTenacity: 'tenacity'
+  scaleMana: 'mana', scaleManaRegen: 'manaregen', scaleAPen: 'armorpen', scaleMPen: 'magicpen',
+  scaleHealShield: 'healshield', scaleLS: 'vamp', scaleSV: 'omnivamp', scaleTenacity: 'tenacity', scaleRange: 'range'
 }
 
 export const iconFile = (icon: string): string | null => ICON_FILES[icon] ?? null

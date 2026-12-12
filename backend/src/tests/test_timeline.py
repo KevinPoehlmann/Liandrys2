@@ -2,7 +2,7 @@
 import json
 
 from src.server.models.champion import Champion
-from src.server.models.enums import ActionType, Actor, CostResource, EffectType, StatusType, to_ticks
+from src.server.models.enums import ActionType, Actor, CostResource, EffectType, StatusType, stat_growth, to_ticks
 from src.server.models.request import Action, Rank
 from src.server.models.summonerspell import Summonerspell
 from src.server.simulation.character import Character
@@ -189,6 +189,18 @@ class TestSetupInfo:
 
         assert stats.attack_speed == vayne._get_attackspeed()
         assert (stats.resource, stats.resource_max) == (CostResource.MANA, vayne._max_resource())
+
+    def test_bonus_is_total_minus_base(self, load_champion, load_item):
+        model = load_champion("vayne")
+        vayne = Character(model, 6, RANK, [load_item("blade_of_the_ruined_king")])
+
+        setup = Simulation(character(load_champion("annie")), vayne).setup_info().red
+
+        assert setup.base.ad == model.ad + model.ad_per_lvl * stat_growth(6)
+        assert setup.stats.ad - setup.base.ad == 40
+        assert (setup.base.attack_speed, setup.base.attack_range) == (model.attackspeed, model.attackrange)
+        assert setup.stats.bonus_attack_speed == 0.25 + model.attackspeed_per_lvl * stat_growth(6)
+        assert (setup.stats.life_steal, setup.stats.omnivamp, setup.stats.tenacity) == (0.1, 0, 0)
 
     def test_input_bounds_are_evaluated_for_the_build(self, load_champion):
         model = load_champion("vayne")

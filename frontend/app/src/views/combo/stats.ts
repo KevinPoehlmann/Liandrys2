@@ -1,4 +1,4 @@
-import type { Side, SimulationResponse, StatSnapshot } from './api'
+import type { BaseStats, MainStats, Side, SimulationResponse, StatSnapshot } from './api'
 
 // The stat timeline: a champion's state at any tick, and the health line the chart draws for the victim.
 
@@ -81,4 +81,53 @@ export function statEntries(snapshot: StatSnapshot): StatEntry[] {
     if (value > 0) entries.push({ label, value: format(value) })
   }
   return entries
+}
+
+export interface PanelStat {
+  key: string  // the icon's file name in assets/stats
+  label: string
+  value: string
+  detail: string | null  // base and bonus, as formulas read them; null for stats without a base
+}
+
+const exact = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 1 })
+// The game's stats panel shows regeneration per 5 seconds; the simulation keeps it per second.
+const perFive = (perSecond: number) => exact(perSecond * 5)
+
+const stat = (key: string, label: string, value: string, detail: string | null = null): PanelStat => ({ key, label, value, detail })
+const split = (total: number, base: number, format = exact) => `${format(base)} base + ${format(total - base)} bonus`
+const withBase = (key: string, label: string, total: number, base: number) => stat(key, label, whole(total), split(total, base))
+
+/** The setup's stats panel, in the game panel's groups: the pools, its first page, its second page. */
+export function panelStats(stats: MainStats, base: BaseStats): PanelStat[][] {
+  const resource = stats.resource === 'mana' ? 'Mana' : stats.resource === 'energy' ? 'Energy' : null
+  const pools = [withBase('hp', 'Health', stats.hp, base.hp)]
+  const regen = [stat('hpregen', 'Health regen per 5 s', perFive(stats.hp_regen), split(stats.hp_regen, base.hp_regen, perFive))]
+  if (resource) {
+    pools.push(withBase('mana', resource, stats.resource_max, base.resource_max))
+    regen.push(stat('manaregen', `${resource} regen per 5 s`, perFive(stats.resource_regen),
+      split(stats.resource_regen, base.resource_regen, perFive)))
+  }
+  const main = [
+    withBase('ad', 'Attack damage', stats.ad, base.ad),
+    stat('ap', 'Ability power', whole(stats.ap)),
+    withBase('armor', 'Armor', stats.armor, base.armor),
+    withBase('mr', 'Magic resist', stats.mr, base.mr),
+    stat('as', 'Attack speed', stats.attack_speed.toFixed(3),
+      `${base.attack_speed.toFixed(3)} base, ${percent(stats.bonus_attack_speed)} bonus attack speed`),
+    stat('haste', 'Ability haste', whole(stats.ability_haste)),
+    stat('crit', 'Critical strike chance', percent(stats.crit_chance)),
+    withBase('ms', 'Move speed', stats.move_speed, base.move_speed)
+  ]
+  const more = [
+    ...regen,
+    stat('armorpen', 'Lethality | armor penetration', `${whole(stats.lethality)} | ${percent(stats.armor_pen_percent)}`),
+    stat('magicpen', 'Magic penetration, flat | percent', `${whole(stats.magic_pen)} | ${percent(stats.magic_pen_percent)}`),
+    stat('vamp', 'Life steal', percent(stats.life_steal)),
+    stat('omnivamp', 'Omnivamp', percent(stats.omnivamp)),
+    withBase('range', 'Attack range', stats.attack_range, base.attack_range),
+    stat('tenacity', 'Tenacity', percent(stats.tenacity)),
+    stat('healshield', 'Heal and shield power', percent(stats.heal_and_shield_power))
+  ]
+  return [pools, main, more]
 }

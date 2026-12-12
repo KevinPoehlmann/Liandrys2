@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, conint, root_validator
 from src.server.models.enums import DEFAULT_DISTANCE, MAX_LEVEL, ActionType, Actor
-from src.server.models.result import (ActionTiming, BuffInterval, MainStats, ScenarioInput, SimulationWarning, StatSnapshot,
+from src.server.models.result import (ActionTiming, BaseStats, BuffInterval, MainStats, ScenarioInput, SimulationWarning, StatSnapshot,
                                       StatusInterval, TickEvent)
 
 
@@ -86,6 +86,7 @@ class V1Response(BaseModel):
 class SideSetup(BaseModel):
     """What the setup panel shows for one side before a combo runs."""
     stats: MainStats  # once the fight's start rules ran
+    base: BaseStats
     inputs: list[ScenarioInput]
 
 

@@ -36,7 +36,7 @@ from src.server.models.passive import Passive
 from src.server.models.rune import Rune
 from src.server.models.pet import Pet
 from src.server.models.request import Rank, Action
-from src.server.models.result import EffectResult, MainStats, Origin, ScenarioInput, StatSnapshot
+from src.server.models.result import BaseStats, EffectResult, MainStats, Origin, ScenarioInput, StatSnapshot
 from src.server.models.rule import (
     AttackDamage, Buff as BuffDefinition, DamageAction, DamageProps, Input, is_choice, PayCostAction, PayCostProps, Rule, Stage, StatModifier
 )
@@ -772,10 +772,24 @@ class Character():
             resource=self.resource, resource_max=self._max_resource(),
             resource_regen=self._regen_per_second(Stat.MANA_REG, Stat.MANA_REG_P) if has_resource else 0,
             ad=self.get_stat(Stat.AD), ap=self.get_stat(Stat.AP), armor=self.get_stat(Stat.ARMOR), mr=self.get_stat(Stat.MR),
-            attack_speed=self.get_stat(Stat.ATTACKSPEED_P), ability_haste=self.get_stat(Stat.ABILITY_HASTE),
+            attack_speed=self.get_stat(Stat.ATTACKSPEED_P), bonus_attack_speed=self.get_stat(Stat.BONUS_ATTACKSPEED_P),
+            ability_haste=self.get_stat(Stat.ABILITY_HASTE),
             crit_chance=self.get_stat(Stat.CRIT_P), move_speed=self.get_stat(Stat.MOVESPEED),
             heal_and_shield_power=self.get_stat(Stat.HEAL_N_SHIELD_P), lethality=lethality, armor_pen_percent=armor_pen,
             magic_pen=magic_pen, magic_pen_percent=magic_pen_percent,
+            life_steal=self.get_stat(Stat.LIFE_STEAL_P), omnivamp=self.get_stat(Stat.OMNIVAMP_P),
+            attack_range=self.get_stat(Stat.ATTACK_RANGE), tenacity=self.get_stat(Stat.TENACITY_P),
+        )
+
+    def base_stats(self) -> BaseStats:
+        has_resource = self.resource != CostResource.NONE
+        return BaseStats(
+            hp=self.get_base_stat(Stat.HP), hp_regen=self.get_base_stat(Stat.HP_REG),
+            resource_max=self.get_base_stat(Stat.MANA) if has_resource else 0,
+            resource_regen=self.get_base_stat(Stat.MANA_REG) if has_resource else 0,
+            ad=self.get_base_stat(Stat.AD), armor=self.get_base_stat(Stat.ARMOR), mr=self.get_base_stat(Stat.MR),
+            attack_speed=self.get_base_stat(Stat.ATTACKSPEED_P), move_speed=self.get_base_stat(Stat.MOVESPEED),
+            attack_range=self.get_base_stat(Stat.ATTACK_RANGE),
         )
 
     @staticmethod

@@ -91,6 +91,7 @@ class MainStats(BaseModel):
     armor: float
     mr: float
     attack_speed: float  # attacks per second
+    bonus_attack_speed: float  # what scales with the champion's ratio, as formulas' bonus_attackspeed
     ability_haste: float
     crit_chance: float
     move_speed: float
@@ -99,6 +100,24 @@ class MainStats(BaseModel):
     armor_pen_percent: float
     magic_pen: float
     magic_pen_percent: float
+    life_steal: float
+    omnivamp: float
+    attack_range: float
+    tenacity: float
+
+
+class BaseStats(BaseModel):
+    """A champion's own values at its level; bonus = total - base, as the formulas' bonus_<stat> read it."""
+    hp: float
+    hp_regen: float
+    resource_max: float
+    resource_regen: float
+    ad: float
+    armor: float
+    mr: float
+    attack_speed: float
+    move_speed: float
+    attack_range: float
 
 
 class StatSnapshot(BaseModel):

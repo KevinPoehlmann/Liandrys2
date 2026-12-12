@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { EffectResult, MainStats, SimulationResponse, StatSnapshot } from './api'
-import { healthLine, snapshotAt, statEntries } from './stats'
+import type { BaseStats, EffectResult, MainStats, SimulationResponse, StatSnapshot } from './api'
+import { healthLine, panelStats, snapshotAt, statEntries } from './stats'
 
 const STATS: MainStats = {
   hp: 1000, hp_regen: 5, resource: 'mana', resource_max: 400, resource_regen: 8, ad: 60, ap: 0, armor: 40, mr: 32,
-  attack_speed: 0.658, ability_haste: 0, crit_chance: 0, move_speed: 335, heal_and_shield_power: 0, lethality: 0,
-  armor_pen_percent: 0, magic_pen: 0, magic_pen_percent: 0
+  attack_speed: 0.658, bonus_attack_speed: 0.1, ability_haste: 0, crit_chance: 0, move_speed: 335, heal_and_shield_power: 0,
+  lethality: 0, armor_pen_percent: 0, magic_pen: 0, magic_pen_percent: 0, life_steal: 0, omnivamp: 0, attack_range: 550, tenacity: 0
 }
 
 const snapshot = (actor: string, tick: number, current_hp: number, shield = 0): StatSnapshot =>
@@ -53,5 +53,33 @@ describe('statEntries', () => {
   it('shows percentages for fractions', () => {
     const entries = statEntries({ ...snapshot('red', 0, 1000), stats: { ...STATS, crit_chance: 0.25, magic_pen_percent: 0.4 } })
     expect(entries.filter(e => e.value.endsWith('%')).map(e => e.value)).toEqual(['25%', '40%'])
+  })
+})
+
+describe('panelStats', () => {
+  const BASE: BaseStats = {
+    hp: 900, hp_regen: 1.2, resource_max: 400, resource_regen: 1.6, ad: 54.6, armor: 40, mr: 32, attack_speed: 0.625,
+    move_speed: 335, attack_range: 550
+  }
+  const find = (stats: MainStats, key: string) => panelStats(stats, BASE).flat().find(s => s.key === key)
+
+  it('splits a stat with a base into base and bonus, as formulas read them', () => {
+    expect(find(STATS, 'ad')).toMatchObject({ value: '60', detail: '54.6 base + 5.4 bonus' })
+    expect(find(STATS, 'hp')?.detail).toBe('900 base + 100 bonus')
+    expect(find(STATS, 'ap')?.detail).toBeNull()
+  })
+
+  it('shows attack speed with its bonus as a percentage', () => {
+    expect(find(STATS, 'as')).toMatchObject({ value: '0.658', detail: '0.625 base, 10% bonus attack speed' })
+  })
+
+  it('shows regeneration per 5 seconds like the game', () => {
+    expect(find(STATS, 'hpregen')).toMatchObject({ value: '25', detail: '6 base + 19 bonus' })
+  })
+
+  it('names the resource and leaves it out without one', () => {
+    expect(find({ ...STATS, resource: 'energy' }, 'mana')?.label).toBe('Energy')
+    expect(find({ ...STATS, resource: 'none' }, 'mana')).toBeUndefined()
+    expect(find({ ...STATS, resource: 'none' }, 'manaregen')).toBeUndefined()
   })
 })

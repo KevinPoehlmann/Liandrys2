@@ -149,6 +149,7 @@ export interface MainStats {
   armor: number
   mr: number
   attack_speed: number  // attacks per second
+  bonus_attack_speed: number  // what scales with the champion's ratio, as a fraction
   ability_haste: number
   crit_chance: number
   move_speed: number
@@ -157,6 +158,24 @@ export interface MainStats {
   armor_pen_percent: number
   magic_pen: number
   magic_pen_percent: number
+  life_steal: number
+  omnivamp: number
+  attack_range: number
+  tenacity: number
+}
+
+/** A champion's own values at its level; bonus = total - base, as the formulas' bonus_<stat> read it. */
+export interface BaseStats {
+  hp: number
+  hp_regen: number
+  resource_max: number
+  resource_regen: number
+  ad: number
+  armor: number
+  mr: number
+  attack_speed: number
+  move_speed: number
+  attack_range: number
 }
 
 /** A champion's state from `tick` until its next snapshot. */
@@ -199,6 +218,7 @@ export interface ScenarioInput {
 
 export interface SideSetup {
   stats: MainStats  // once the fight's start rules ran
+  base: BaseStats
   inputs: ScenarioInput[]
 }
 
