@@ -22,7 +22,7 @@
       </div>
       <StatsRow v-if="result" :response="result.response" :tick="axis.hoverTick.value" :class="{ stale }" />
       <SetupArea v-if="setupOpen && data && variant.patch" :key="setupOpen" :side="setupOpen" :build="variant.builds[setupOpen]"
-                 :data="data" :patch="variant.patch" :inputs="setupInfo?.[setupOpen].inputs ?? null" />
+                 :data="data" :inputs="setupInfo?.[setupOpen].inputs ?? null" />
     </section>
 
     <section class="card">

@@ -1,6 +1,6 @@
 <template>
-  <!-- The legacy pickers translate between the state's stable keys and the patch's objects; the step "Setup panel" replaces them.
-       The item shop sits below the row of items, summoner spells and runes, so it gets the whole width. -->
+  <!-- The item shop and the summoner spell and rune pickers open below the row of items, summoner spells and runes,
+       so they get the whole width; one at a time. -->
   <div class="setup" :class="side" :style="background">
     <div class="wide">
       <h4>{{ build.dummy ? 'Target dummy' : 'Champion and level' }}</h4>
@@ -45,27 +45,49 @@
       <ChampionPicker v-if="picking" class="mt-3" :champions="data.champions" :selected="build.championId" :dummy="!!build.dummy"
                       @pick="pickChampion" @dummy="pickDummy" />
     </div>
-    <div ref="itemArea" class="items" @click="openShop(null)">
+    <div ref="itemArea" class="equipment" @click="openShop(null)">
       <h4>Items</h4>
       <div class="slots">
-        <button v-for="(item, slot) in items" :key="slot" type="button" class="slot" :class="{ on: itemSlot === slot }"
+        <button v-for="(item, slot) in items" :key="slot" type="button" class="slot" :class="{ on: panelSlot('items') === slot }"
                 :title="slotTitle(item)" @click.stop="openShop(slot)">
           <img v-if="item" :src="imageUrl(item.image)" alt="">
         </button>
       </div>
       <span class="gold"><img :src="goldIcon" alt="gold">{{ totalGold(build.items, data.items) }}</span>
     </div>
-    <div v-if="!build.dummy">
+    <div v-if="!build.dummy" ref="spellArea" class="equipment" @click="openSpells(null)">
       <h4>Summoner spells</h4>
-      <SummonerspellSelector :spells="summonerspells" @update="setSummonerspells" />
+      <div class="flex gap-1">
+        <button v-for="(spell, slot) in summonerspells" :key="slot" type="button" class="slot" :class="{ on: panelSlot('spells') === slot }"
+                :title="spell?.name ?? 'empty'" @click.stop="openSpells(slot)">
+          <img v-if="spell" :src="imageUrl(spell.image)" alt="">
+        </button>
+      </div>
     </div>
-    <div v-if="!build.dummy">
+    <div v-if="!build.dummy" ref="runeArea" class="equipment" @click="panel = { kind: 'runes' }">
       <h4>Runes</h4>
-      <RuneSelector :runes="runes" @update="setRunes" />
+      <div class="page" :class="{ on: panel?.kind === 'runes' }">
+        <span class="flex flex-col gap-1">
+          <img v-for="(rune, row) in page.primary" :key="row" :src="rune ? imageUrl(rune.image) : undefined" class="rune"
+               :class="{ keystone: row === 0, empty: !rune }" :title="rune?.name" alt="">
+        </span>
+        <span class="flex flex-col gap-1">
+          <img v-for="rune in page.secondary" :key="rune._id" :src="imageUrl(rune.image)" class="rune" :title="rune.name" alt="">
+        </span>
+        <span class="flex flex-col gap-1">
+          <img v-for="(rune, row) in page.shards" :key="row" :src="rune ? imageUrl(rune.image) : undefined" class="rune shard"
+               :class="{ empty: !rune }" :title="rune?.name" alt="">
+        </span>
+        <span v-if="!build.runes.length && !build.runeTrees.primary" class="note">Pick runes</span>
+      </div>
     </div>
-    <div v-if="itemSlot !== null" ref="shop" class="wide">
-      <ItemPicker :items="data.items" :slot="itemSlot" :selected="build.items[itemSlot]"
-                  @pick="pickItem" @clear="build.items[itemSlot!] = null" @close="itemSlot = null" />
+    <div v-if="panel" ref="panelArea" class="wide">
+      <ItemPicker v-if="panel.kind === 'items'" :items="data.items" :slot="panel.slot" :selected="build.items[panel.slot]"
+                  @pick="pickItem" @clear="build.items[panel.slot] = null" @close="panel = null" />
+      <SummonerPicker v-else-if="panel.kind === 'spells'" :spells="data.summonerspells" :slot="panel.slot" :selected="build.summonerspells"
+                      @pick="pickSummoner" @clear="build.summonerspells[panel.slot] = null" @close="panel = null" />
+      <RunePicker v-else :runes="data.runes" :trees="data.runeTrees" :selection="runeSelection"
+                  @update="setRunes" @clear="setRunes({ refs: [], trees: { primary: null, secondary: null } })" @close="panel = null" />
     </div>
     <div class="wide">
       <h4>Scenario inputs</h4>
@@ -79,31 +101,26 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import goldIcon from '@/assets/gold.png'
 import { type Slot, SLOTS, canChange, defaultPoints } from '@/utils/abilityPoints'
 import type { ScenarioInput, Side } from './api'
-import { type ChampionEntry, type ItemEntry, type PatchData, type SummonerEntry, imageUrl, unitOf } from './catalog'
+import { type ChampionEntry, type ItemEntry, type PatchData, imageUrl, unitOf } from './catalog'
 import { nextEmptySlot, totalGold } from './items'
 import { scenarioInputs, setValue, valueOf } from './inputs'
-import { type LegacyRunes, fromLegacyRunes, toLegacyRunes } from './runes'
+import { type RuneSelection, runePage } from './runes'
+import { pickSpell } from './summoners'
 import type { Build, DummySettings } from './variant'
 import ChampionPicker from './ChampionPicker.vue'
 import InputField from './InputField.vue'
 import ItemPicker from './ItemPicker.vue'
-import RuneSelector from './legacy/RuneSelector.vue'
-import SummonerspellSelector from './legacy/SummonerspellSelector.vue'
+import RunePicker from './RunePicker.vue'
+import SummonerPicker from './SummonerPicker.vue'
 
 // `inputs`: the side's inputs from the last setup answer, null before the first one.
-const props = defineProps<{ side: Side; build: Build; data: PatchData; patch: string; inputs: ScenarioInput[] | null }>()
+const props = defineProps<{ side: Side; build: Build; data: PatchData; inputs: ScenarioInput[] | null }>()
 
 const shownInputs = computed(() => scenarioInputs(props.inputs ?? []))
-
-// What the legacy pickers inject.
-provide('champions', computed(() => props.data.champions))
-provide('runes', computed(() => props.data.runes))
-provide('summonerspells', computed(() => props.data.summonerspells))
-provide('patchContext', computed(() => ({ patch: props.patch })))
 
 const champion = computed(() => props.data.champions.find(c => c.champion_id === props.build.championId) ?? null)
 const unit = computed(() => unitOf(props.build, props.data))
@@ -147,46 +164,65 @@ function step(slot: Slot, by: 1 | -1) {
   if (canStep(slot, by)) props.build.abilityPoints[slot] += by
 }
 
-const items = computed(() => props.build.items.map(id => props.data.items.find(i => i.item_id === id) ?? null))
-const itemSlot = ref<number | null>(null)
+type Panel = { kind: 'items' | 'spells'; slot: number } | { kind: 'runes' }
+const panel = ref<Panel | null>(null)
+const panelSlot = (kind: 'items' | 'spells') => panel.value?.kind === kind ? panel.value.slot : null
 const itemArea = ref<HTMLElement | null>(null)
-const shop = ref<HTMLElement | null>(null)
-
-// A click on the items opens the shop: on that slot, or on the first empty one. While it's open, a click on an item
-// removes it, and a click outside the items and the shop closes it.
-function openShop(slot: number | null) {
-  const open = itemSlot.value !== null
-  if (slot === null) {
-    if (!open) itemSlot.value = nextEmptySlot(props.build.items, props.build.items.length - 1) ?? 0
-    return
-  }
-  if (open) props.build.items[slot] = null
-  itemSlot.value = slot
-}
-
-const slotTitle = (item: ItemEntry | null) =>
-  !item ? 'empty' : `${item.name} · ${item.gold} gold${itemSlot.value !== null ? ' · click to remove' : ''}`
+const spellArea = ref<HTMLElement | null>(null)
+const runeArea = ref<HTMLElement | null>(null)
+const panelArea = ref<HTMLElement | null>(null)
 
 function closeOnOutsideClick(event: PointerEvent) {
   const target = event.target as Node
-  if (itemSlot.value === null || itemArea.value?.contains(target) || shop.value?.contains(target)) return
-  itemSlot.value = null
+  if ([itemArea, spellArea, runeArea, panelArea].some(area => area.value?.contains(target))) return
+  panel.value = null
 }
 onMounted(() => document.addEventListener('pointerdown', closeOnOutsideClick))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnOutsideClick))
 
-// Filling a build goes on with the next empty slot; the shop closes once all are full.
+const items = computed(() => props.build.items.map(id => props.data.items.find(i => i.item_id === id) ?? null))
+
+// A click on the items opens the shop: on that slot, or on the first empty one. While it's open, a click on an item
+// removes it.
+function openShop(slot: number | null) {
+  const open = panelSlot('items') !== null
+  if (slot === null) {
+    if (!open) panel.value = { kind: 'items', slot: nextEmptySlot(props.build.items, props.build.items.length - 1) ?? 0 }
+    return
+  }
+  if (open) props.build.items[slot] = null
+  panel.value = { kind: 'items', slot }
+}
+
+const slotTitle = (item: ItemEntry | null) =>
+  !item ? 'empty' : `${item.name} · ${item.gold} gold${panelSlot('items') !== null ? ' · click to remove' : ''}`
+
+// Filling a build goes on with the next empty slot; the picker closes once all are full.
 function pickItem(item: ItemEntry) {
-  props.build.items[itemSlot.value!] = item.item_id
-  itemSlot.value = nextEmptySlot(props.build.items, itemSlot.value!)
+  const slot = panelSlot('items')!
+  props.build.items[slot] = item.item_id
+  const next = nextEmptySlot(props.build.items, slot)
+  panel.value = next === null ? null : { kind: 'items', slot: next }
 }
 
 const summonerspells = computed(() => props.build.summonerspells.map(key => props.data.summonerspells.find(s => s.key === key) ?? null))
-const setSummonerspells = (picked: (SummonerEntry | null)[]) => { props.build.summonerspells = picked.map(spell => spell?.key ?? null) }
 
-const runes = computed(() => toLegacyRunes(props.build.runes, props.build.runeTrees, props.data.runes))
-function setRunes(legacy: LegacyRunes) {
-  const { refs, trees } = fromLegacyRunes(legacy)
+// Only two slots and the swap: a click on a spell targets its slot and keeps it.
+function openSpells(slot: number | null) {
+  if (slot !== null) panel.value = { kind: 'spells', slot }
+  else if (panelSlot('spells') === null) panel.value = { kind: 'spells', slot: Math.max(0, props.build.summonerspells.indexOf(null)) }
+}
+
+function pickSummoner(key: string) {
+  const slot = panelSlot('spells')!
+  props.build.summonerspells = pickSpell(props.build.summonerspells, slot, key)
+  const next = nextEmptySlot(props.build.summonerspells, slot)
+  panel.value = next === null ? null : { kind: 'spells', slot: next }
+}
+
+const runeSelection = computed<RuneSelection>(() => ({ refs: props.build.runes, trees: props.build.runeTrees }))
+const page = computed(() => runePage(runeSelection.value, props.data.runes))
+function setRunes({ refs, trees }: RuneSelection) {
   props.build.runes = refs
   props.build.runeTrees = trees
 }
@@ -216,7 +252,13 @@ h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing
 .slot { width: 44px; height: 44px; border-radius: 6px; border: 1px dashed var(--line); background: var(--panel2); overflow: hidden; }
 .slot.on { border: 2px solid var(--accent); }
 .slot img { width: 100%; height: 100%; object-fit: cover; }
-.items { cursor: pointer; }
+.equipment { cursor: pointer; }
+.page { display: inline-flex; align-items: flex-start; gap: 8px; padding: 4px; border-radius: 6px; border: 1px dashed var(--line); }
+.page.on { border: 2px solid var(--accent); }
+.rune { width: 22px; height: 22px; border-radius: 50%; background: var(--panel2); }
+.rune.keystone { width: 36px; height: 36px; }
+.rune.shard { width: 16px; height: 16px; background: #111; }
+.rune.empty { visibility: hidden; }
 .gold { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; }
 .gold img { width: 16px; height: 16px; }
 </style>

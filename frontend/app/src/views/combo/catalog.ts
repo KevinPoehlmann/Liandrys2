@@ -53,6 +53,12 @@ export interface RuneEntry {
   rune_id: number
   tree_id: number
   row: number
+  slot: number  // the position in its row
+  name: string
+  image: Image
+}
+
+export interface RuneTreeEntry {
   name: string
   image: Image
 }
@@ -62,6 +68,7 @@ export interface PatchData extends Catalog {
   items: ItemEntry[]
   summonerspells: SummonerEntry[]
   runes: RuneEntry[]
+  runeTrees: Record<string, RuneTreeEntry>  // by tree id
 }
 
 export const imageUrl = (image: Image) => `images/${image.group}/${image.full}`
@@ -85,13 +92,14 @@ export function unitOf(build: Build, data: PatchData | null): Unit | null {
 
 export async function loadPatch(patch: string): Promise<PatchData> {
   const map = 'SR'
-  const [champions, items, runes, summonerspells] = await Promise.all([
+  const [champions, items, runes, runeTrees, summonerspells] = await Promise.all([
     getJson<ChampionEntry[]>(buildUrl('/champion/all', patch), `load the champions for patch ${patch}`),
     getJson<ItemEntry[]>(buildUrl('/item/all', patch, { map }), `load the items for patch ${patch}`),
     getJson<RuneEntry[]>(buildUrl('/rune/all', patch), `load the runes for patch ${patch}`),
+    getJson<Record<string, RuneTreeEntry>>(buildUrl('/rune/trees', patch), `load the rune trees for patch ${patch}`),
     getJson<SummonerEntry[]>(buildUrl('/summonerspell/all', patch, { map }), `load the summoner spells for patch ${patch}`)
   ])
-  return { champions, items, runes, summonerspells }
+  return { champions, items, runes, runeTrees, summonerspells }
 }
 
 export interface SlotInfo {
