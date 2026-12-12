@@ -2,13 +2,10 @@
   <div class="min-h-screen flex flex-col bg-white text-black dark:bg-gray-900 dark:text-gray-100 transition-colors duration-300">
     <TopBar :is-dark="isDark" @toggle-theme="toggleTheme" />
     <main class="flex-grow w-full px-4 py-6 pt-20">
-      <div class="flex max-w-7xl mx-auto">
-        <aside class="flex-none w-16 lg:w-32 xl:w-48"></aside>
-        <div class="flex-1 min-w-0 px-4">
-          <ErrorBar />
-          <router-view />
-        </div>
-        <aside class="flex-none w-16 lg:w-32 xl:w-48"></aside>
+      <!-- As wide as mockup B; the margins left and right stay free on wider screens. -->
+      <div class="max-w-[1100px] mx-auto px-4">
+        <ErrorBar />
+        <router-view />
       </div>
     </main>
   </div>

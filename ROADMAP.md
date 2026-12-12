@@ -73,6 +73,7 @@ Node 26, the user API for the new UI and the role quests done (decisions "Node 2
 - [x] Scenario inputs in the UI: stack configuration (e.g. Veigar Q kills) and checkboxes like "wall behind the target" (Vayne E `terrain`), plus the per-cast inputs in the detail panel (decisions "Scenario inputs in the UI")
 - [ ] **Review the re-drafted pilot objects (owner)** with the UI in hand (test each one in a combo) and set `validated` where they're right; can start once the skeleton and the scenario inputs work, alongside the rest of 5c; some carry a gap in their `assumptions` (`Not entered: …`). Must be done before Phase 6 measures accuracy against this set. Waiting: Exhaust, Bone Plating, Liandry's Torment (lost its `validated` with the Suffering re-draft), Press the Attack, Zhonya's Hourglass, Banshee's Veil (decisions "Damage modifiers"); Aphelios' Infernum, Dark Harvest (decisions "Triggers"); Sylas' passive with Petricite Burst's `attack_damage` (decisions "Attacks"); Lux E, Ahri R, Aphelios' Gravitum Q and W, Sylas E (decisions "Casts, stages and locks"); Ignite, Liandry's Torment (decisions "Buffs, stats and formulas"); Lux W, Riven W (decisions "Effects before the end of the cast time"); Ahri Q, Lux E (decisions "Distance and hitboxes")
 - [ ] Setup panel, in parts (decisions "Setup panel"): ✅ 1. target dummy, champion picker, side marking; ✅ 2. item search with stat filter; 3. summoner spell and rune pickers (end of `legacy/`); 4. tooltips; 5. stats panel. The whole step: champion picker (search like items and runes, not a plain dropdown), skill points (pips, ▲▼ on hover), item search per slot with a stat filter, tooltips for items, runes, summoner spells and abilities, the stats panel. Mark which side the open setup belongs to (owner: with red open, Annie top left above Aatrox's abilities confuses): try a tint in the side's color or the champion's splash art as background
+- [ ] Champion filter by position and class, right after the setup panel (owner: in V1, positions like in game): icons, no words. Positions from the wiki's `Module:ChampionData` `client_positions` (what the client filters by; `external_positions` are the stats sites'), classes from Data Dragon's `tags` (Assassin, Fighter, Mage, Marksman, Support, Tank). Icons from CommunityDragon: `rcp-fe-lol-clash/…/position-selector/positions/` and `rcp-fe-lol-champ-select/…/class-icon-*.png`. Two loader-owned fields on the champion (a migration), in `ShortChampion`, two icon rows above the picker's grid (ask about the format first)
 - [ ] Item and summoner spell picking, right after the setup panel (same area; all are "which equipment is allowed"):
   - Item groups from `limitations` ("Limited to 1 Spellblade item"): reject two items of one group when picking items
   - Items that need a role quest (decisions "Role quests"): tier 3 boots only with the mid reward, Bounty of Worlds and its upgrades only with the support reward (today only the wiki's sentence in `requirements`). The setup shows the role quest slot (reward per role, jungle pet, Teleport variant) and the 7th slot for boots with the bot reward
@@ -86,6 +87,10 @@ Node 26, the user API for the new UI and the role quests done (decisions "Node 2
 
 ### 5d: Close
 
+- [ ] **UI polish to the owner's taste:** the look (colors, spacing, sizes, order) once all parts of 5c are in, so nothing gets polished twice; handling and behavior get fixed right away in the step that built them. Collect here what comes up while using it:
+  - Champion picker: the owner's notes (written in that step's chat)
+  - Scrollbars in the page's style (they stand out today): thin, in the theme's colors (`scrollbar-width`/`scrollbar-color`, `::-webkit-scrollbar` for older browsers), for light and dark
+  - Item shop: the order of the stat filters like the in-game shop (a screenshot from the game), an icon for "Has an active"; what the detail column on the right shows and how (today name, gold, stats; the description comes with the tooltips)
 - [ ] Raspberry Pi: deploy the V1 user side (pull and rebuild in one step, check that Pillow installs on ARM), and deploy without swapping lines (env vars / override file; from the backlog)
 
 ## Phase 6: AI drafts, improved and scaled
@@ -118,7 +123,6 @@ The clock starts here. Enter champions, items and runes, working from the "only 
 
 Ideas collected for later; mostly frontend.
 
-- Champion selection: class filter with the Data Dragon `tags` (Fighter, Mage, …; not positions, the champion model doesn't store them yet)
 - Item shop like in game: tag filters (Data Dragon item `tags`) and a build tree from `from`/`into`. Plus a short pick list per slot with the most built items (needs Riot API match data: API key, collecting matches)
 - Damage summary: total physical / magic / true taken, and a breakdown per source
 - Quick rune pages: first by hand in the admin editor or "recently used" in the browser; later aggregated from the Riot Match-V5 API, which would also give positions for a position filter (needs a production API key, rate limits, a collector job). Riot offers no recommended pages through the API

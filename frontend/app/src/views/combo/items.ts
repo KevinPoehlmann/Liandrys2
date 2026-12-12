@@ -8,15 +8,15 @@ export interface ItemGroup {
   items: ItemEntry[]
 }
 
-// Picker sections in shop order. Classes missing here are hidden: tower and minion items aren't bought, trinkets
-// sit in their own slot, role quest rewards get the role quest slot, and the class "None" holds the champion-bound
-// Gangplank upgrades (the step "Item and summoner spell picking" shows them to their champion).
+// Picker sections from top to bottom (owner). Classes missing here are hidden: tower and minion items aren't bought,
+// trinkets sit in their own slot, role quest rewards get the role quest slot, and the class "None" holds the
+// champion-bound Gangplank upgrades (the step "Item and summoner spell picking" shows them to their champion).
 const GROUPS: { label: string; classes: string[] }[] = [
-  { label: 'Legendary', classes: ['legendary item', 'masterwork item'] },
-  { label: 'Boots', classes: ['boots item'] },
-  { label: 'Epic', classes: ['epic item'] },
-  { label: 'Basic', classes: ['Basic'] },
   { label: 'Starter', classes: ['starter item'] },
+  { label: 'Boots', classes: ['boots item'] },
+  { label: 'Basic', classes: ['Basic'] },
+  { label: 'Epic', classes: ['epic item'] },
+  { label: 'Legendary', classes: ['legendary item', 'masterwork item'] },
   { label: 'Consumable', classes: ['consumable item', 'advanced consumable item'] },
   { label: 'Other', classes: ['distributed item'] }
 ]
@@ -59,7 +59,7 @@ export function availableFilters(items: ItemEntry[]): StatFilter[] {
   return STAT_FILTERS.filter(filter => shown.some(item => matches(item, filter)))
 }
 
-/** The pickable items in shop sections, cheapest first; an item must match the query and every chosen filter. */
+/** The pickable items in sections, cheapest first; an item must match the query and every chosen filter. */
 export function itemGroups(items: ItemEntry[], query: string, filterKeys: string[]): ItemGroup[] {
   const filters = STAT_FILTERS.filter(filter => filterKeys.includes(filter.key))
   const wanted = items.filter(item => pickable(item) && filters.every(filter => matches(item, filter)))
@@ -91,4 +91,30 @@ export function nextEmptySlot(slots: (string | null)[], slot: number): number | 
 
 export function totalGold(slots: (string | null)[], items: ItemEntry[]): number {
   return slots.reduce((sum, id) => sum + (items.find(item => item.item_id === id)?.gold ?? 0), 0)
+}
+
+const STAT_NAMES: Record<string, string> = {
+  ad: 'Attack damage', ap: 'Ability power', hp: 'Health', 'health percent': 'Health', mana: 'Mana',
+  armor: 'Armor', mr: 'Magic resist', 'ability haste': 'Ability haste', attackspeed: 'Attack speed',
+  'bonus attackspeed': 'Attack speed', 'critical strike chance percent': 'Critical strike chance',
+  crit_damage: 'Critical strike damage', lethality: 'Lethality', 'armor penetration percent': 'Armor penetration',
+  'magic penetration': 'Magic penetration', 'magic penetration percent': 'Magic penetration',
+  hp_regen: 'Health regen per second', 'base health regen percent': 'Base health regen',
+  mana_regen: 'Mana regen per second', 'base mana regen percent': 'Base mana regen',
+  movementspeed: 'Move speed', 'move speed percent': 'Move speed', 'life steal percent': 'Life steal',
+  'omnivamp percent': 'Omnivamp', 'heal and shield power percent': 'Heal and shield power',
+  'tenacity percent': 'Tenacity', 'slow resist percent': 'Slow resist'
+}
+
+// Stored as fractions (0.25 = 25 %); the rest are flat.
+const isPercent = (stat: string) => stat.endsWith('percent') || ['attackspeed', 'bonus attackspeed', 'crit_damage'].includes(stat)
+
+/** An item's stats as the shop writes them: "+25% Attack speed", "+65 Attack damage". */
+export function statLines(stats: Record<string, number>): string[] {
+  return Object.entries(stats)
+    .filter(([, value]) => value !== 0)
+    .map(([stat, value]) => {
+      const amount = isPercent(stat) ? `${Number((value * 100).toFixed(1))}%` : `${Number(value.toFixed(2))}`
+      return `+${amount} ${STAT_NAMES[stat] ?? stat}`
+    })
 }

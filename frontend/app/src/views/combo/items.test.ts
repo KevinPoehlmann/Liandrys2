@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ItemEntry } from './catalog'
-import { availableFilters, bestMatch, itemGroups, nextEmptySlot, totalGold } from './items'
+import { availableFilters, bestMatch, itemGroups, nextEmptySlot, statLines, totalGold } from './items'
 
 const item = (item_id: string, name: string, class_: string, gold: number, stats: Record<string, number> = {}, active = false): ItemEntry =>
   ({ _id: `_${item_id}`, item_id, name, class_, gold, stats, active, image: { full: '', group: 'item' } })
@@ -10,6 +10,7 @@ const items = [
   item('3157', "Zhonya's Hourglass", 'legendary item', 3250, { ap: 105, armor: 50 }, true),
   item('3142', "Youmuu's Ghostblade", 'legendary item', 2800, { ad: 55, lethality: 18 }, true),
   item('1036', 'Long Sword', 'Basic', 350, { ad: 10 }),
+  item('3067', 'Kindlegem', 'epic item', 800, { hp: 200 }),
   item('3006', "Berserker's Greaves", 'boots item', 1100, { attackspeed: 0.25, movementspeed: 45 }),
   item('1509', 'Gusto', 'tower and minion item', 0, { ad: 100 }),
   item('3901', '<rarityLegendary>Fire at Will</rarityLegendary>', 'None', 0)
@@ -18,16 +19,17 @@ const names = (query: string, filters: string[] = []) =>
   itemGroups(items, query, filters).map(group => `${group.label}: ${group.items.map(i => i.name).join(', ')}`)
 
 describe('itemGroups', () => {
-  it('groups in shop order, cheapest first, and hides what isn\'t bought', () => {
+  it('groups in section order, cheapest first, and hides what isn\'t bought', () => {
     expect(names('')).toEqual([
-      "Legendary: Youmuu's Ghostblade, Zhonya's Hourglass, Infinity Edge",
       "Boots: Berserker's Greaves",
-      'Basic: Long Sword'
+      'Basic: Long Sword',
+      'Epic: Kindlegem',
+      "Legendary: Youmuu's Ghostblade, Zhonya's Hourglass, Infinity Edge"
     ])
   })
 
   it('needs every chosen filter', () => {
-    expect(names('', ['ad'])).toEqual(["Legendary: Youmuu's Ghostblade, Infinity Edge", 'Basic: Long Sword'])
+    expect(names('', ['ad'])).toEqual(['Basic: Long Sword', "Legendary: Youmuu's Ghostblade, Infinity Edge"])
     expect(names('', ['ad', 'active'])).toEqual(["Legendary: Youmuu's Ghostblade"])
   })
 
@@ -43,14 +45,14 @@ describe('itemGroups', () => {
 describe('availableFilters', () => {
   it('offers only filters a pickable item matches', () => {
     const keys = availableFilters(items).map(filter => filter.key)
-    expect(keys).toEqual(['ad', 'as', 'crit', 'armorpen', 'ap', 'armor', 'ms', 'active'])
+    expect(keys).toEqual(['ad', 'as', 'crit', 'armorpen', 'ap', 'hp', 'armor', 'ms', 'active'])
   })
 })
 
 describe('bestMatch', () => {
   it('prefers a name starting with the query over the section order', () => {
     expect(bestMatch(items, 'long', [])?.name).toBe('Long Sword')
-    expect(bestMatch(items, 'b', [])?.name).toBe("Berserker's Greaves")  // over the legendary Ghostblade, which only contains it
+    expect(bestMatch(items, 'in', [])?.name).toBe('Infinity Edge')  // over the epic Kindlegem, which only contains it
     expect(bestMatch(items, 'nothing', [])).toBeNull()
   })
 })
@@ -66,5 +68,12 @@ describe('nextEmptySlot', () => {
 describe('totalGold', () => {
   it('adds the costs of the filled slots', () => {
     expect(totalGold(['3031', null, '1036'], items)).toBe(3800)
+  })
+})
+
+describe('statLines', () => {
+  it('writes percent stats as percent and flat ones as they are', () => {
+    expect(statLines({ ad: 65, 'critical strike chance percent': 0.25, attackspeed: 0.15, hp_regen: 0.8, mana: 0 }))
+      .toEqual(['+65 Attack damage', '+25% Critical strike chance', '+15% Attack speed', '+0.8 Health regen per second'])
   })
 })

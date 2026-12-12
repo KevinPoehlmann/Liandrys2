@@ -1,6 +1,6 @@
 <template>
   <!-- The legacy pickers translate between the state's stable keys and the patch's objects; the step "Setup panel" replaces them.
-       The item picker sits below the row of items, summoner spells and runes, so it gets the whole width. -->
+       The item shop sits below the row of items, summoner spells and runes, so it gets the whole width. -->
   <div class="setup" :class="side" :style="background">
     <div class="wide">
       <h4>{{ build.dummy ? 'Target dummy' : 'Champion and level' }}</h4>
@@ -45,15 +45,15 @@
       <ChampionPicker v-if="picking" class="mt-3" :champions="data.champions" :selected="build.championId" :dummy="!!build.dummy"
                       @pick="pickChampion" @dummy="pickDummy" />
     </div>
-    <div>
+    <div ref="itemArea" class="items" @click="openShop(null)">
       <h4>Items</h4>
       <div class="slots">
         <button v-for="(item, slot) in items" :key="slot" type="button" class="slot" :class="{ on: itemSlot === slot }"
-                :title="item ? `${item.name} · ${item.gold} gold` : 'empty'" @click="itemSlot = itemSlot === slot ? null : slot">
+                :title="slotTitle(item)" @click.stop="openShop(slot)">
           <img v-if="item" :src="imageUrl(item.image)" alt="">
         </button>
       </div>
-      <span class="note">{{ totalGold(build.items, data.items) }} gold</span>
+      <span class="gold"><img :src="goldIcon" alt="gold">{{ totalGold(build.items, data.items) }}</span>
     </div>
     <div v-if="!build.dummy">
       <h4>Summoner spells</h4>
@@ -63,8 +63,10 @@
       <h4>Runes</h4>
       <RuneSelector :runes="runes" @update="setRunes" />
     </div>
-    <ItemPicker v-if="itemSlot !== null" class="wide" :items="data.items" :slot="itemSlot" :selected="build.items[itemSlot]"
-                @pick="pickItem" @clear="build.items[itemSlot!] = null" @close="itemSlot = null" />
+    <div v-if="itemSlot !== null" ref="shop" class="wide">
+      <ItemPicker :items="data.items" :slot="itemSlot" :selected="build.items[itemSlot]"
+                  @pick="pickItem" @clear="build.items[itemSlot!] = null" @close="itemSlot = null" />
+    </div>
     <div class="wide">
       <h4>Scenario inputs</h4>
       <div v-if="shownInputs.length" class="inputs">
@@ -77,7 +79,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, provide, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
+import goldIcon from '@/assets/gold.png'
 import { type Slot, SLOTS, canChange, defaultPoints } from '@/utils/abilityPoints'
 import type { ScenarioInput, Side } from './api'
 import { type ChampionEntry, type ItemEntry, type PatchData, type SummonerEntry, imageUrl, unitOf } from './catalog'
@@ -146,7 +149,33 @@ function step(slot: Slot, by: 1 | -1) {
 
 const items = computed(() => props.build.items.map(id => props.data.items.find(i => i.item_id === id) ?? null))
 const itemSlot = ref<number | null>(null)
-// Filling a build goes on with the next empty slot; the picker closes once all are full.
+const itemArea = ref<HTMLElement | null>(null)
+const shop = ref<HTMLElement | null>(null)
+
+// A click on the items opens the shop: on that slot, or on the first empty one. While it's open, a click on an item
+// removes it, and a click outside the items and the shop closes it.
+function openShop(slot: number | null) {
+  const open = itemSlot.value !== null
+  if (slot === null) {
+    if (!open) itemSlot.value = nextEmptySlot(props.build.items, props.build.items.length - 1) ?? 0
+    return
+  }
+  if (open) props.build.items[slot] = null
+  itemSlot.value = slot
+}
+
+const slotTitle = (item: ItemEntry | null) =>
+  !item ? 'empty' : `${item.name} · ${item.gold} gold${itemSlot.value !== null ? ' · click to remove' : ''}`
+
+function closeOnOutsideClick(event: PointerEvent) {
+  const target = event.target as Node
+  if (itemSlot.value === null || itemArea.value?.contains(target) || shop.value?.contains(target)) return
+  itemSlot.value = null
+}
+onMounted(() => document.addEventListener('pointerdown', closeOnOutsideClick))
+onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnOutsideClick))
+
+// Filling a build goes on with the next empty slot; the shop closes once all are full.
 function pickItem(item: ItemEntry) {
   props.build.items[itemSlot.value!] = item.item_id
   itemSlot.value = nextEmptySlot(props.build.items, itemSlot.value!)
@@ -187,4 +216,7 @@ h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing
 .slot { width: 44px; height: 44px; border-radius: 6px; border: 1px dashed var(--line); background: var(--panel2); overflow: hidden; }
 .slot.on { border: 2px solid var(--accent); }
 .slot img { width: 100%; height: 100%; object-fit: cover; }
+.items { cursor: pointer; }
+.gold { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; }
+.gold img { width: 16px; height: 16px; }
 </style>

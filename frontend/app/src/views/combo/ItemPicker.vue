@@ -1,36 +1,64 @@
 <template>
   <div class="picker">
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="flex items-center gap-2">
       <input ref="field" v-model="query" class="query" type="search" :placeholder="`Search an item for slot ${slot + 1}…`"
              @keydown.enter="pickBest" @keydown.esc="emit('close')">
       <button type="button" class="btn" :disabled="!selected" @click="emit('clear')">Clear slot</button>
-      <button type="button" class="btn" @click="emit('close')">Close</button>
+      <button type="button" class="btn ml-auto" @click="emit('close')">Close</button>
     </div>
-    <div class="filters">
-      <button v-for="filter in filters" :key="filter.key" type="button" class="pill" :class="{ on: chosen.includes(filter.key) }"
-              @click="toggle(filter.key)">{{ filter.label }}</button>
-      <button v-if="chosen.length" type="button" class="reset note" @click="chosen = []">reset</button>
-    </div>
-    <div class="list">
-      <section v-for="group in groups" :key="group.label">
-        <h5>{{ group.label }}</h5>
-        <div class="pick-grid">
-          <button v-for="item in group.items" :key="item.item_id" type="button" class="pick"
-                  :class="{ on: item.item_id === selected }" :title="`${item.name} · ${item.gold} gold`" @click="pick(item)">
-            <img :src="imageUrl(item.image)" alt="" loading="lazy">
-            <span>{{ item.name }}</span>
-          </button>
-        </div>
-      </section>
-      <span v-if="!groups.length" class="note">No item matches.</span>
+    <div class="body">
+      <div class="filters">
+        <button v-for="filter in filters" :key="filter.key" type="button" class="filter" :class="{ on: chosen.includes(filter.key) }"
+                :title="filter.label" @click="toggle(filter.key)">
+          <img v-if="STAT_ICONS[filter.key]" :src="STAT_ICONS[filter.key]" :alt="filter.label">
+          <span v-else>Active</span>
+        </button>
+        <button v-if="chosen.length" type="button" class="reset note" title="Reset the filters" @click="chosen = []">✕</button>
+      </div>
+      <div class="list">
+        <section v-for="group in groups" :key="group.label">
+          <h5>{{ group.label }}</h5>
+          <div class="pick-grid">
+            <button v-for="item in group.items" :key="item.item_id" type="button" class="pick"
+                    :class="{ on: item.item_id === selected }" @click="pick(item)"
+                    @mouseenter="hovered = item" @mouseleave="hovered = null">
+              <img :src="imageUrl(item.image)" alt="" loading="lazy">
+              <span>{{ item.name }}</span>
+            </button>
+          </div>
+        </section>
+        <span v-if="!groups.length" class="note">No item matches.</span>
+      </div>
+      <aside class="detail">
+        <template v-if="shown">
+          <div class="flex items-center gap-2">
+            <img :src="imageUrl(shown.image)" class="detail-icon" alt="">
+            <div>
+              <b>{{ shown.name }}</b>
+              <span class="gold"><img :src="goldIcon" alt="gold">{{ shown.gold }}</span>
+            </div>
+          </div>
+          <ul class="stats">
+            <li v-for="line in statLines(shown.stats)" :key="line">{{ line }}</li>
+          </ul>
+          <span v-if="shown.active" class="note">Has an active.</span>
+        </template>
+        <span v-else class="note">Point at an item to see it here.</span>
+      </aside>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import goldIcon from '@/assets/gold.png'
 import { type ItemEntry, imageUrl } from './catalog'
-import { availableFilters, bestMatch, itemGroups } from './items'
+import { availableFilters, bestMatch, itemGroups, statLines } from './items'
+
+// The game's stat icons (CommunityDragon's texticons/lol/statsicon), one file per filter key.
+const STAT_ICONS: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('../../assets/stats/*.png', { eager: true, import: 'default' }))
+    .map(([path, url]) => [path.split('/').pop()!.replace('.png', ''), url]))
 
 // `slot`: the slot being filled (0-based), `selected`: the item in it. Query and filters stay while the slot changes.
 const props = defineProps<{ items: ItemEntry[]; slot: number; selected: string | null }>()
@@ -42,6 +70,9 @@ const field = ref<HTMLInputElement | null>(null)
 onMounted(() => field.value?.focus())
 
 const filters = computed(() => availableFilters(props.items))
+// The detail column shows the item under the mouse, else the one in the slot.
+const hovered = ref<ItemEntry | null>(null)
+const shown = computed(() => hovered.value ?? props.items.find(item => item.item_id === props.selected) ?? null)
 const groups = computed(() => itemGroups(props.items, query.value, chosen.value))
 
 function toggle(key: string) {
@@ -51,6 +82,7 @@ function toggle(key: string) {
 // The query is for one item; the filters usually hold for the whole build.
 function pick(item: ItemEntry) {
   emit('pick', item)
+  hovered.value = null
   query.value = ''
   field.value?.focus()
 }
@@ -64,8 +96,21 @@ function pickBest() {
 <style scoped>
 .picker { display: flex; flex-direction: column; gap: 8px; }
 .query { width: 100%; max-width: 280px; }
-.filters { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.reset { text-decoration: underline; }
-.list { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+/* Filters | items | detail like the in-game shop; capping the items keeps the grid easy to scan. */
+.body { display: flex; gap: 12px; }
+.filters { display: flex; flex-direction: column; gap: 3px; flex: none; }
+.filter { width: 34px; height: 28px; display: grid; place-items: center; border-radius: 6px; border: 1px solid transparent;
+  font-size: 9px; color: var(--muted); }
+.filter:hover { border-color: var(--line); background: var(--panel2); }
+.filter.on { border-color: var(--accent); background: var(--panel2); color: var(--text); }
+.filter img { width: 20px; height: 20px; }
+.reset { font-size: 11px; }
+.list { flex: 0 1 620px; min-width: 0; max-height: 440px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 h5 { margin: 0 0 4px; font-size: 11px; color: var(--muted); }
+.detail { flex: 1 1 200px; min-width: 180px; display: flex; flex-direction: column; gap: 8px; padding-left: 12px;
+  border-left: 1px solid var(--line); font-size: 13px; }
+.detail-icon { width: 48px; height: 48px; border-radius: 6px; }
+.gold { display: flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; }
+.gold img { width: 16px; height: 16px; }
+.stats { display: flex; flex-direction: column; gap: 2px; }
 </style>
