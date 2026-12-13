@@ -32,6 +32,14 @@
               <b>{{ build.level }}</b>
               <button class="btn" :disabled="build.level >= levelCap(roleQuest)" @click="setLevel(build.level + 1)">+</button>
             </span>
+            <span class="stepper">Role quest
+              <span class="flex gap-0.5">
+                <button v-for="role in POSITIONS" :key="role" type="button" class="role" :class="{ on: roleQuest?.role === role }"
+                        :title="roleTitle(role)" @click="pickRole(role)">
+                  <img :src="POSITION_ICONS[role]" :alt="POSITION_LABELS[role]">
+                </button>
+              </span>
+            </span>
             <div class="ranks" @mouseleave="hoveredAbility = null">
               <img v-if="champion.passive" :src="imageUrl(champion.passive.image)" class="icon passive" alt="passive"
                    @mouseenter="hoveredAbility = 'passive'">
@@ -59,17 +67,11 @@
         <div class="slots">
           <button v-for="(item, slot) in items" :key="slot" type="button" class="slot"
                   :class="{ on: panelSlot('items') === slot, bad: problems[slot], boots: slot === BOOTS_SLOT }"
-                  :title="slotTitle(item, slot)" @click.stop="openShop(slot)">
+                  :style="slotPlace(slot)" :title="slotTitle(item, slot)" @click.stop="openShop(slot)">
             <img v-if="item" :src="imageUrl(item.image)" alt="">
           </button>
         </div>
         <span class="gold"><img :src="goldIcon" alt="gold">{{ totalGold(build.items, data.items) }}</span>
-      </div>
-      <div v-if="!build.dummy" ref="questArea" class="equipment" @click="panel = { kind: 'quest' }">
-        <h4>Role quest</h4>
-        <button type="button" class="slot" :class="{ on: panel?.kind === 'quest' }" :title="roleQuest?.name ?? 'no completed quest'">
-          <img v-if="roleQuest" :src="imageUrl(roleQuest.image)" alt="">
-        </button>
       </div>
       <div v-if="!build.dummy" ref="spellArea" class="equipment" @click="openSpells(null)">
         <h4>Summoner spells</h4>
@@ -103,9 +105,8 @@
       <ItemPicker v-if="panel.kind === 'items'" :items="shopItems" :slot="panel.slot" :selected="build.items[panel.slot]"
                   :tooltips="tooltips?.items ?? null" :blocker="blockerFor(panel.slot)" @pick="pickItem"
                   @clear="build.items[panel.slot] = null" @close="panel = null" />
-      <RoleQuestPicker v-else-if="panel.kind === 'quest'" :items="data.items" :selected="build.roleQuest"
-                       :tooltips="tooltips?.items ?? null" @pick="pickQuest" @clear="pickQuest(null)" @close="panel = null" />
-      <SummonerPicker v-else-if="panel.kind === 'spells'" :spells="data.summonerspells" :slot="panel.slot" :selected="build.summonerspells"
+      <SummonerPicker v-else-if="panel.kind === 'spells'" :options="spellChoices" :slot="panel.slot" :selected="build.summonerspells"
+                      :quest="build.roleQuest" :blocker="spellBlocker(panel.slot)"
                       :tooltips="tooltips?.summonerspells ?? null" @pick="pickSummoner" @clear="build.summonerspells[panel.slot] = null" @close="panel = null" />
       <RunePicker v-else :runes="data.runes" :trees="data.runeTrees" :selection="runeSelection" :tooltips="tooltips?.runes ?? null"
                   @update="setRunes" @clear="setRunes({ refs: [], trees: { primary: null, secondary: null } })" @close="panel = null" />
@@ -127,16 +128,17 @@ import goldIcon from '@/assets/gold.png'
 import { type Slot, SLOTS, canChange, defaultPoints } from '@/utils/abilityPoints'
 import type { Side, SideSetup, TooltipResponse } from './api'
 import { type ChampionEntry, type ItemEntry, type PatchData, imageUrl, unitOf } from './catalog'
-import { BOOTS_SLOT, type Wearer, inShop, levelCap, pickBlocker, shownSlots, slotForPick, slotProblems, slotsForQuest } from './equipment'
+import { POSITIONS, POSITION_ICONS, POSITION_LABELS, type Position, toggled } from './championFilter'
+import { BOOTS_SLOT, type Wearer, inShop, levelCap, pickBlocker, questReward, shownSlots, slotForPick, slotProblems,
+  slotsForQuest } from './equipment'
 import { nextEmptySlot, totalGold } from './items'
 import { scenarioInputs, setValue, valueOf } from './inputs'
 import { type RuneSelection, runePage } from './runes'
-import { pickSpell } from './summoners'
+import { SMITE, type SpellOption, pickSpell, spellOptions, withSmite } from './summoners'
 import type { Build, DummySettings } from './variant'
 import ChampionPicker from './ChampionPicker.vue'
 import InputField from './InputField.vue'
 import ItemPicker from './ItemPicker.vue'
-import RoleQuestPicker from './RoleQuestPicker.vue'
 import RunePicker from './RunePicker.vue'
 import StatsPanel from './StatsPanel.vue'
 import SummonerPicker from './SummonerPicker.vue'
@@ -200,18 +202,17 @@ function step(slot: Slot, by: 1 | -1) {
   if (canStep(slot, by)) props.build.abilityPoints[slot] += by
 }
 
-type Panel = { kind: 'items' | 'spells'; slot: number } | { kind: 'runes' | 'quest' }
+type Panel = { kind: 'items' | 'spells'; slot: number } | { kind: 'runes' }
 const panel = ref<Panel | null>(null)
 const panelSlot = (kind: 'items' | 'spells') => panel.value?.kind === kind ? panel.value.slot : null
 const itemArea = ref<HTMLElement | null>(null)
 const spellArea = ref<HTMLElement | null>(null)
 const runeArea = ref<HTMLElement | null>(null)
-const questArea = ref<HTMLElement | null>(null)
 const panelArea = ref<HTMLElement | null>(null)
 
 function closeOnOutsideClick(event: PointerEvent) {
   const target = event.target as Node
-  if ([itemArea, spellArea, runeArea, questArea, panelArea].some(area => area.value?.contains(target))) return
+  if ([itemArea, spellArea, runeArea, panelArea].some(area => area.value?.contains(target))) return
   panel.value = null
 }
 onMounted(() => document.addEventListener('pointerdown', closeOnOutsideClick))
@@ -230,6 +231,11 @@ const problems = computed(() => slotProblems(heldItems.value, wearer.value))
 const shopItems = computed(() => props.data.items.filter(item => inShop(item, wearer.value)))
 const blockerFor = (slot: number) => (item: ItemEntry) =>
   pickBlocker(item, slotForPick(item, slot, props.build.items, wearer.value.roleQuest), heldItems.value, wearer.value)
+
+// Two rows of three like the game's inventory, the bot lane's boots slot to their right.
+const slotPlace = (slot: number) => slot === BOOTS_SLOT
+  ? { gridColumn: 4, gridRow: '1 / span 2' }
+  : { gridColumn: slot % 3 + 1, gridRow: Math.floor(slot / 3) + 1 }
 
 // The 7th slot is the bot lane quest's: filling a build walks only the six usual ones.
 const usualSlots = () => props.build.items.slice(0, BOOTS_SLOT)
@@ -261,12 +267,21 @@ function pickItem(item: ItemEntry) {
   panel.value = next === null ? null : { kind: 'items', slot: next }
 }
 
-// Like in the game, the quest moves the boots; levels 19 and 20 go with the top lane's reward.
-function pickQuest(reward: ItemEntry | null) {
+// The role stands for its quest's reward. Like in the game, the bot lane's moves the boots; levels 19 and 20 go with
+// the top lane's.
+const UNLOCKS: Record<Position, string> = {
+  top: 'levels 19 and 20', jungle: 'Smite once per pet in the summoner spells', mid: 'tier 3 boots',
+  bot: 'the 7th item slot for boots', support: "Bounty of Worlds' upgrades"
+}
+const roleTitle = (role: Position) => `${POSITION_LABELS[role]} quest completed: ${UNLOCKS[role]}`
+
+function pickRole(clicked: Position) {
+  const role = toggled(roleQuest.value?.role ?? null, clicked)
+  const reward = questReward(props.data.items, role)
   props.build.roleQuest = reward?.item_id ?? null
   props.build.items = slotsForQuest(props.build.items, props.data.items, reward?.role ?? null)
+  if (role === 'jungle') props.build.summonerspells = withSmite(props.build.summonerspells)
   if (props.build.level > levelCap(reward)) setLevel(levelCap(reward))
-  panel.value = null
 }
 
 const summonerspells = computed(() => props.build.summonerspells.map(key => props.data.summonerspells.find(s => s.key === key) ?? null))
@@ -277,9 +292,18 @@ function openSpells(slot: number | null) {
   else if (panelSlot('spells') === null) panel.value = { kind: 'spells', slot: Math.max(0, props.build.summonerspells.indexOf(null)) }
 }
 
-function pickSummoner(key: string) {
+const jungler = computed(() => roleQuest.value?.role === 'jungle')
+const spellChoices = computed(() => spellOptions(props.data.summonerspells, props.data.items, jungler.value))
+
+// A jungler keeps Smite in one slot; picking it in the other slot swaps them.
+const spellBlocker = (slot: number) => (option: SpellOption | null) =>
+  jungler.value && props.build.summonerspells[slot] === SMITE && option?.spell.key !== SMITE ? 'A jungler needs Smite' : null
+
+// A jungler's Smite variant is the jungle quest's reward.
+function pickSummoner({ spell, reward }: SpellOption) {
   const slot = panelSlot('spells')!
-  props.build.summonerspells = pickSpell(props.build.summonerspells, slot, key)
+  props.build.summonerspells = pickSpell(props.build.summonerspells, slot, spell.key)
+  if (reward) props.build.roleQuest = reward.item_id
   const next = nextEmptySlot(props.build.summonerspells, slot)
   panel.value = next === null ? null : { kind: 'spells', slot: next }
 }
@@ -319,8 +343,14 @@ h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing
 .arrow:disabled { opacity: .25; }
 .slots { display: grid; grid-template-columns: repeat(3, 44px); gap: 4px; margin-bottom: 4px; }
 .slot { width: 44px; height: 44px; border-radius: 6px; border: 1px dashed var(--line); background: var(--panel2); overflow: hidden; }
+.role { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; border: 1px solid transparent; }
+.role:hover { border-color: var(--line); background: var(--panel2); }
+.role.on { border-color: var(--accent); background: var(--panel2); }
+.role img { width: 18px; height: 18px; filter: grayscale(1); opacity: .55; }
+.role:hover img, .role.on img { filter: none; opacity: 1; }
 .slot.on { border: 2px solid var(--accent); }
 .slot.bad { border: 2px solid var(--red); }
+.slot.boots { align-self: center; margin-left: 6px; }
 .slot.boots:not(.on, .bad) { border-style: dotted; }
 .slot img { width: 100%; height: 100%; object-fit: cover; }
 .equipment { cursor: pointer; }

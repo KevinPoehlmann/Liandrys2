@@ -3,7 +3,7 @@ import type { ItemEntry } from './catalog'
 import { availableFilters, bestMatch, itemGroups, nextEmptySlot, statLines, totalGold } from './items'
 
 const item = (item_id: string, name: string, class_: string, gold: number, stats: Record<string, number> = {}, active = false): ItemEntry =>
-  ({ _id: `_${item_id}`, item_id, name, class_, gold, stats, active, role: null, limit_groups: {}, image: { full: '', group: 'item' },
+  ({ _id: `_${item_id}`, item_id, name, class_, gold, stats, active, role: null, pet: null, limit_groups: {}, image: { full: '', group: 'item' },
     requirements: { champion: null, role_quest: null, summoner_spell: null, level: 1, ranged: false, text: '' } })
 
 const items = [

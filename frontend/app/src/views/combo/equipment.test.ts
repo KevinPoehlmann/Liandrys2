@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { ItemEntry, ItemRequirements } from './catalog'
-import { type Wearer, inShop, levelCap, pickBlocker, questGroups, shownSlots, slotForPick, slotProblems, slotsForQuest } from './equipment'
+import { type Wearer, inShop, levelCap, pickBlocker, questReward, shownSlots, slotForPick, slotProblems, slotsForQuest } from './equipment'
 
 const item = (item_id: string, name: string, class_: string, extra: Partial<ItemEntry> = {},
   requirements: Partial<ItemRequirements> = {}): ItemEntry => ({
-  _id: `_${item_id}`, item_id, name, class_, gold: 0, role: null, active: false, stats: {}, limit_groups: {},
+  _id: `_${item_id}`, item_id, name, class_, gold: 0, role: null, pet: null, active: false, stats: {}, limit_groups: {},
   requirements: { champion: null, role_quest: null, summoner_spell: null, level: 1, ranged: false, text: '', ...requirements },
   image: { full: '', group: 'item' }, ...extra
 })
@@ -21,6 +21,7 @@ const runaans = item('3085', "Runaan's Hurricane", 'legendary item', {}, { range
 const fireAtWill = item('3901', 'Fire at Will', 'None', {}, { champion: 'Gangplank' })
 const midReward = item('1206', 'Noxian Boots', 'role quest item', { role: 'mid' })
 const botReward = item('1207', 'Seventh Slot', 'role quest item', { role: 'bot' })
+const jungleReward = item('1211', 'Jungle Quest Reward', 'role quest item', { role: 'jungle', pet: '1101' })
 const topReward = item('1220', 'Unleashed Teleport', 'role quest item', { role: 'top' })
 
 const wearer = (extra: Partial<Wearer> = {}): Wearer => ({
@@ -41,6 +42,8 @@ describe('pickBlocker', () => {
     expect(pickBlocker(tier3, 0, slots(), wearer({ roleQuest: midReward }))).toBeNull()
     expect(pickBlocker(pet, 0, slots(), wearer())).toBe('Scorchclaw Pup needs the summoner spell Smite')
     expect(pickBlocker(pet, 0, slots(), wearer({ summonerspells: [null, 'SummonerSmite'] }))).toBeNull()
+    expect(pickBlocker(pet, 0, slots(), wearer({ summonerspells: ['SummonerSmite'], roleQuest: jungleReward })))
+      .toBe("The jungle quest's reward replaced Scorchclaw Pup")
     expect(pickBlocker(elixir, 0, slots(), wearer({ level: 8 }))).toBe('Elixir of Iron needs level 9')
     expect(pickBlocker(runaans, 0, slots(), wearer())).toBe("Runaan's Hurricane is only for ranged champions")
     expect(pickBlocker(fireAtWill, 0, slots(), wearer({ champion: { champion_id: 'gangplank', range_type: 'Melee' } }))).toBeNull()
@@ -86,9 +89,12 @@ describe('the shop and the role quest', () => {
     expect(shownSlots([null, null, null, null, null, null, '3006'], null)).toBe(7)  // boots left without the reward
   })
 
-  it('groups the rewards by role in lane order', () => {
-    const groups = questGroups([botReward, longSword, item('1221', 'Teleport', 'role quest item', { role: 'top' }), topReward])
-    expect(groups.map(group => `${group.role}: ${group.rewards.map(r => r.item_id).join(', ')}`)).toEqual(['top: 1220, 1221', 'bot: 1207'])
+  it('takes the first reward of a role by id', () => {
+    const items = [botReward, longSword, item('1221', 'Teleport', 'role quest item', { role: 'top' }), topReward]
+    expect(questReward(items, 'top')?.item_id).toBe('1220')
+    expect(questReward(items, 'bot')?.item_id).toBe('1207')
+    expect(questReward(items, 'jungle')).toBeNull()
+    expect(questReward(items, null)).toBeNull()
   })
 
   it('moves the boots into the 7th slot and back like the game', () => {
@@ -99,6 +105,8 @@ describe('the shop and the role quest', () => {
     expect(slotsForQuest(moved, items, 'mid')).toEqual(['1036', '3006', null, null, null, null, null])
     const full = ['1036', '1036', '1036', '1036', '1036', '1036', '3006']
     expect(slotsForQuest(full, items, null)).toEqual(full)  // no free slot: they stay, marked
+    expect(slotsForQuest(['1101', '1036', null, null, null, null, null], [pet, longSword], 'jungle'))
+      .toEqual([null, '1036', null, null, null, null, null])  // the pet grew into the upgraded Smite
   })
 
   it('puts boots bought with the bot lane reward into the empty 7th slot', () => {

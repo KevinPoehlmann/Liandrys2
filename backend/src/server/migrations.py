@@ -9,7 +9,7 @@ from src.server.loader.champion_builder import (SLOTS, champion_classes, champio
                                                 loaded_spells, missiles, positions, rank_levels)
 from src.server.loader.champion_patcher import LOADED_SLOTS
 from src.server.loader.included_texts import tooltip_strings
-from src.server.loader.item_builder import item_name, limit_groups, requirements
+from src.server.loader.item_builder import item_name, limit_groups, requirements, reward_pet
 from src.server.models.champion import RawChampion
 from src.server.models.enums import ResourceType
 from src.server.models.migration import MigrationResult
@@ -85,6 +85,11 @@ async def _item_requirements_and_groups(document: dict) -> dict:
     # The raw documents hold the groups only from this version on; until the next patch load they limit nothing.
     return {"requirements": requirements(raw.cdragon, raw.item_data).dict(), "limit_groups": limit_groups(raw.groups),
             "name": item_name(document["name"])}
+
+
+async def _item_pet(document: dict) -> dict:
+    raw = await db.fetch_raw_item(document["item_id"], document["patch"]) if document.get("role") == "jungle" else None
+    return {"pet": reward_pet(raw.cdragon) if raw else None}
 
 
 async def _rune_tooltip_strings(document: dict) -> dict:
@@ -218,6 +223,7 @@ MIGRATIONS: dict[str, list[Migration]] = {
         Migration(TOOLTIP_STRINGS, per_document=_item_tooltip_strings),
         Migration("`requirements` as a structure, `limit_groups`, names without markup (decisions \"Item and summoner "
                   "spell picking\")", per_document=_item_requirements_and_groups),
+        Migration("`pet` for the jungle rewards (decisions \"Item and summoner spell picking\")", per_document=_item_pet),
     ],
     "rune": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST, Migration(TOOLTIP_STRINGS, per_document=_rune_tooltip_strings)],
     "summonerspell": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST,

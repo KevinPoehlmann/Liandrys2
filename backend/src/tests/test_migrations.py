@@ -104,6 +104,23 @@ class TestItemRequirementsAndGroups():
         assert changes == {"requirements": {"text": "Old text"}, "limit_groups": {}}
 
 
+class TestItemPet():
+
+    async def test_a_jungle_reward_gets_its_pet_from_the_raw_record(self, monkeypatch):
+        record = {"mItemDataClient": {"inventoryIcon": "assets/items/icons2d/1101_buff.dds"}}
+        monkeypatch.setattr(db, "fetch_raw_item", AsyncMock(return_value=Mock(cdragon=record)))
+
+        changes = await MIGRATIONS["item"][5].per_document({"item_id": "1211", "patch": "16.24.1", "role": "jungle"})
+
+        assert changes == {"pet": "1101"}
+
+    async def test_other_items_and_missing_raw_data_get_none(self, monkeypatch):
+        monkeypatch.setattr(db, "fetch_raw_item", AsyncMock(return_value=None))
+
+        assert await MIGRATIONS["item"][5].per_document({"item_id": "1211", "patch": "16.24.1", "role": "jungle"}) == {"pet": None}
+        assert await MIGRATIONS["item"][5].per_document({"item_id": "3157", "patch": "16.24.1", "role": None}) == {"pet": None}
+
+
 class TestTooltipStrings():
 
     STRINGS = {"Spell_DariusR_Name": "Noxian Guillotine", "spell_khazixq_tooltip_0": "base", "spell_khazixq_tooltip_1": "evolved"}

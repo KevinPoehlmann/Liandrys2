@@ -73,6 +73,7 @@ ROLE_QUEST_REWARDS = {
 # build: Gangplank's Silver Serpents (his items are bound to him anyway), the broken Stopwatch, the support item's.
 ROLE_QUEST_CURRENCIES = {"Feats_NoxianBootPurchaseBuff": Role.MID, "S11Support_Quest_Completion_Buff": Role.SUPPORT}
 MARKUP = re.compile(r"<[^>]+>")
+PET_ICON = re.compile(r"icons2d/(\d+)_buff\.dds$", re.IGNORECASE)
 
 
 @dataclass
@@ -142,6 +143,7 @@ def apply_loader_part(item: NewItem, raw: RawItem, entry: ItemJson, loaded: Load
     """Overwrites what the loader owns; the active's and passives' hand-made parts stay."""
     item.name, item.gold, item.into, item.from_ = item_name(entry.name), entry.gold.total, entry.into, entry.from_
     item.role = ROLE_QUEST_REWARDS.get(raw.item_id)
+    item.pet = reward_pet(raw.cdragon) if item.role == Role.JUNGLE else None
     # Data Dragon marks a reward as off the Rift because it can't be bought.
     item.maps = [Map.SR] if item.role else maps([map_id for map_id, available in entry.maps.items() if available])
     item.values, item.tooltip, item.tooltip_strings = loaded.values.values, loaded.tooltip, loaded.tooltip_strings
@@ -203,6 +205,12 @@ def limit_groups(groups: dict[str, dict]) -> dict[str, int]:
     own. Without a maximum, or with 0 (other modes' elixirs), a group limits nothing."""
     return {group.get("mItemGroupID", link): group["mMaxGroupOwnable"] for link, group in groups.items()
             if group.get("mMaxGroupOwnable")}
+
+
+def reward_pet(record: dict) -> str | None:
+    """CDragon ties a jungle reward to its pet only through the icon: 1209's is the Mosstomper's (`1103_buff.dds`)."""
+    match = PET_ICON.search((record.get("mItemDataClient") or {}).get("inventoryIcon", ""))
+    return match.group(1) if match else None
 
 
 def requirements(record: dict, item_data: dict) -> ItemRequirements:

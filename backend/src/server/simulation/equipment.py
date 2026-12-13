@@ -6,6 +6,7 @@ from src.server.models.enums import Actor, RangeType, Role
 from src.server.models.item import Item
 from src.server.models.summonerspell import Summonerspell
 from src.server.simulation.exceptions import ComboError
+from src.server.simulation.role_quest import SMITE
 from src.server.simulation.target_dummy import DUMMY_CHAMPION_ID
 
 
@@ -45,6 +46,8 @@ def _requirement_error(item: Item, champion: NewChampion, level: int, role_quest
         return f"{item.name} is only for {needs.champion}"
     if needs.role_quest and not (role_quest and role_quest.role == needs.role_quest):
         return f"{item.name} needs the {_quest(needs.role_quest)} quest's reward"
+    if needs.summoner_spell == SMITE and role_quest and role_quest.role == Role.JUNGLE:
+        return f"The jungle quest's reward replaced {item.name}"  # the pet grew into the upgraded Smite and left
     if needs.summoner_spell and needs.summoner_spell not in {spell.key for spell in summonerspells if spell}:
         return f"{item.name} needs the summoner spell {needs.summoner_spell.removeprefix('Summoner')}"
     if level < needs.level:

@@ -36,6 +36,7 @@ class NewItem(BaseModel):
     from_: list[str]
     class_: ItemClass = ItemClass.NONE
     role: Role | None = None  # a role quest reward's role
+    pet: str | None = None  # a jungle reward's pet (its item id): the reward is that pet's upgraded Smite
     validated: bool = True  # computed from the active and passives, stored for the lists
     stats: dict[Stat, float] = {}
     masterwork: dict[Stat, float] = {}
@@ -60,7 +61,7 @@ class NewItem(BaseModel):
     HAND_MADE: ClassVar[frozenset[str]] = frozenset({"active", "passives"})
     NESTED: ClassVar[frozenset[str]] = frozenset()
     LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({
-        "item_id", "name", "patch", "gold", "into", "from_", "class_", "role", "validated", "stats", "masterwork",
+        "item_id", "name", "patch", "gold", "into", "from_", "class_", "role", "pet", "validated", "stats", "masterwork",
         "limitations", "limit_groups", "requirements", "maps", "values", "tooltip", "tooltip_strings", "changes", "image"})
 
     @property
@@ -85,6 +86,7 @@ class ShortItem(BaseModel):
     gold: int
     class_: ItemClass
     role: Role | None = None
+    pet: str | None = None
     active: bool
     validated: bool
     maps: list[Map]

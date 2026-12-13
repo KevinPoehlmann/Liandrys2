@@ -42,6 +42,7 @@ export interface ItemEntry {
   gold: number  // the total cost
   class_: string
   role: Position | null  // the role quest a reward belongs to
+  pet: string | null  // a jungle reward's pet (item id): the reward is that pet's upgraded Smite
   active: boolean
   stats: Record<string, number>  // percent stats as fractions (0.25 = 25 %)
   limit_groups: Record<string, number>  // group id: how many of the group a build may hold

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from src.server.loader.item_builder import (build_item, item_from_document, item_name, loaded_item, masterwork,
-                                            missing_role_quest_rewards, patch_item, rift_items, unknown_stat_fields,
+                                            missing_role_quest_rewards, patch_item, reward_pet, rift_items, unknown_stat_fields,
                                             wiki_mismatches)
 from src.server.loader.item_source import item_groups, item_record, item_spell, item_strings, resolved
 from src.server.loader.lua import parse_lua_table
@@ -214,6 +214,14 @@ class TestRoleQuestRewards():
 
         assert [passive.name for passive in item.passives] == ["Mid Lane Quest Reward"]
         assert not item.validated
+
+    def test_a_jungle_reward_names_its_pet_through_the_icon(self):
+        record = {"mItemDataClient": {"inventoryIcon": "assets/items/icons2d/1103_buff.dds"}}
+
+        assert reward_pet(record) == "1103"  # 1209 is the Mosstomper's Smite
+        assert reward_pet({"mItemDataClient": {"inventoryIcon": "assets/items/icons2d/1206.dds"}}) is None
+        assert reward_pet({}) is None
+        assert build_item(raw(MID_REWARD), entry(MID_REWARD)).pet is None
 
     def test_other_items_have_no_role(self):
         item = build_item(raw(SHEEN), entry(SHEEN))

@@ -88,6 +88,13 @@ class TestRequirements():
         with pytest.raises(ComboError, match="Locked needs the summoner spell Smite"):
             check_equipment(load_champion("vayne"), 1, [pet], None, [spell("SummonerFlash", "Flash")], Actor.BLUE)
 
+    def test_the_jungle_reward_replaced_the_pet(self, load_champion, load_item):
+        pet = needing(load_item, summoner_spell="SummonerSmite")
+        smite = [spell("SummonerSmite", "Smite")]
+
+        with pytest.raises(ComboError, match="The jungle quest's reward replaced Locked"):
+            check_equipment(load_champion("vayne"), 10, [pet], reward(load_item, Role.JUNGLE), smite, Actor.BLUE)
+
     def test_elixirs_need_level_9(self, load_champion, load_item):
         check_equipment(load_champion("vayne"), 9, [needing(load_item, level=9)], None, [], Actor.BLUE)
         with pytest.raises(ComboError, match="Locked needs level 9"):

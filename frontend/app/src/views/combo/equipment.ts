@@ -1,5 +1,5 @@
 import type { ChampionEntry, ItemEntry } from './catalog'
-import { POSITIONS, type Position } from './championFilter'
+import type { Position } from './championFilter'
 
 // The backend's rules (simulation/equipment.py and role_quest.py) with its sentences, so the shop can grey out what
 // the build can't take before the simulation refuses it. The backend stays the one that decides.
@@ -11,6 +11,10 @@ const QUEST_LEVEL_CAP = 20  // with the top lane quest's reward
 
 const BOOTS = 'boots item'
 const ROLE_QUEST = 'role quest item'
+const SMITE = 'SummonerSmite'
+
+// The jungle pets need Smite; once the jungle quest is done, a pet has grown into the upgraded Smite and left.
+const isPet = (item: ItemEntry | undefined) => item?.requirements.summoner_spell === SMITE
 
 export interface Wearer {
   champion: Pick<ChampionEntry, 'champion_id' | 'range_type'> | null  // null: the target dummy
@@ -70,6 +74,7 @@ function requirementError(item: ItemEntry, wearer: Wearer): string | null {
   if (needs.role_quest && wearer.roleQuest?.role !== needs.role_quest) {
     return `${item.name} needs the ${questName(needs.role_quest)} quest's reward`
   }
+  if (isPet(item) && wearer.roleQuest?.role === 'jungle') return `The jungle quest's reward replaced ${item.name}`
   if (needs.summoner_spell && !wearer.summonerspells.includes(needs.summoner_spell)) {
     return `${item.name} needs the summoner spell ${needs.summoner_spell.replace(/^Summoner/, '')}`
   }
@@ -80,24 +85,19 @@ function requirementError(item: ItemEntry, wearer: Wearer): string | null {
 
 const questName = (role: Position) => ['top', 'mid', 'bot'].includes(role) ? `${role} lane` : role
 
-export interface QuestGroup {
-  role: Position
-  rewards: ItemEntry[]
-}
-
-/** The role quest rewards by role, in lane order. */
-export function questGroups(items: ItemEntry[]): QuestGroup[] {
-  const rewards = items.filter(item => item.class_ === ROLE_QUEST && item.role)
-  return POSITIONS
-    .map(role => ({ role, rewards: rewards.filter(item => item.role === role).sort((a, b) => a.item_id.localeCompare(b.item_id)) }))
-    .filter(group => group.rewards.length)
+/** The reward a role's quest gives; the role picker hides the variants (top's Teleport upgrade, the jungle's three
+ *  rewards, whose pets the data doesn't tell apart) and takes the first by id. */
+export function questReward(items: ItemEntry[], role: Position | null): ItemEntry | null {
+  const rewards = items.filter(item => item.class_ === ROLE_QUEST && item.role === role)
+  return rewards.sort((a, b) => a.item_id.localeCompare(b.item_id))[0] ?? null
 }
 
 /** The item slots after the role quest changed, like in the game: the bot lane's reward moves the boots into the 7th
- *  slot, losing it moves them back into a free slot (they stay, marked, when none is free). */
+ *  slot, losing it moves them back into a free slot (they stay, marked, when none is free); the jungle's takes the pet. */
 export function slotsForQuest(slots: (string | null)[], items: ItemEntry[], role: Position | null): (string | null)[] {
-  const moved = [...slots]
-  const isBoots = (id: string | null) => items.find(item => item.item_id === id)?.class_ === BOOTS
+  const itemOf = (id: string | null) => items.find(item => item.item_id === id)
+  const moved = role === 'jungle' ? slots.map(id => isPet(itemOf(id)) ? null : id) : [...slots]
+  const isBoots = (id: string | null) => itemOf(id)?.class_ === BOOTS
   if (role === 'bot' && !moved[BOOTS_SLOT]) {
     const boots = moved.findIndex((id, slot) => slot < BOOTS_SLOT && isBoots(id))
     if (boots !== -1) [moved[boots], moved[BOOTS_SLOT]] = [null, moved[boots]]

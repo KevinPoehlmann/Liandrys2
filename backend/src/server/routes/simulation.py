@@ -66,7 +66,7 @@ async def tooltips(tooltip_request: TooltipRequest) -> TooltipResponse:
 
 def _characters(request: SetupRequest, blue: dict, red: dict, strict_scenario: bool = True) -> list[Character]:
     for actor, build in ((Actor.BLUE, blue), (Actor.RED, red)):
-        check_role_quest(build["lvl"], build["items"], build["role_quest"], actor)
+        check_role_quest(build["lvl"], build["items"], build["role_quest"], build["summonerspells"], actor)
         check_equipment(build["champion"], build["lvl"], build["items"], build["role_quest"], build["summonerspells"],
                         actor)
         check_ability_points(build["champion"], build["lvl"], build["rank"], actor)
