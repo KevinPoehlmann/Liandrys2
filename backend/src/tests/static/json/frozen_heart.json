@@ -26,7 +26,7 @@
       }
     ],
     "limitations": "Limited to 1 Frozen Heart.",
-    "requirements": "",
+    "requirements": {"text": ""},
     "maps": [
       "SR",
       "HA",

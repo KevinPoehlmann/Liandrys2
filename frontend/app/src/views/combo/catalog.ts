@@ -25,6 +25,7 @@ export interface ChampionEntry {
   name: string
   positions: Position[]  // main position first
   classes: ChampionClass[]  // main class first
+  range_type: 'Melee' | 'Ranged'
   image: Image
   splash?: Image | null
   passive?: { name: string; image: Image } | null
@@ -40,9 +41,22 @@ export interface ItemEntry {
   name: string
   gold: number  // the total cost
   class_: string
+  role: Position | null  // the role quest a reward belongs to
   active: boolean
   stats: Record<string, number>  // percent stats as fractions (0.25 = 25 %)
+  limit_groups: Record<string, number>  // group id: how many of the group a build may hold
+  requirements: ItemRequirements
   image: Image
+}
+
+/** What the shop asks before it sells an item (CommunityDragon's fields); `text` is the wiki's sentence. */
+export interface ItemRequirements {
+  champion: string | null  // CDragon's spelling ("FiddleSticks"), compared without case to `champion_id`
+  role_quest: Position | null
+  summoner_spell: string | null  // a summoner spell's key: the jungle pets need SummonerSmite
+  level: number
+  ranged: boolean
+  text: string
 }
 
 export interface SummonerEntry {
@@ -128,8 +142,9 @@ export function slotInfo(slot: ActionType, build: Build, data: PatchData): SlotI
     const spell = data.summonerspells.find(s => s.key === build.summonerspells[Number(slot[1]) - 1])
     return plain(spell?.name ?? slot.toUpperCase(), spell ? imageUrl(spell.image) : null)
   }
-  if (/^i\d$/.test(slot)) {
-    const item = data.items.find(i => i.item_id === build.items[Number(slot[1]) - 1])
+  if (/^i\d$/.test(slot) || slot === 'rq') {
+    const id = slot === 'rq' ? build.roleQuest : build.items[Number(slot[1]) - 1]
+    const item = data.items.find(i => i.item_id === id)
     return plain(item?.name ?? slot.toUpperCase(), item ? imageUrl(item.image) : null)
   }
   return plain(slot.toUpperCase(), null)
@@ -143,5 +158,6 @@ export function paletteSlots(build: Build, data: PatchData): SlotInfo[] {
   build.items.forEach((key, i) => {
     if (data.items.find(item => item.item_id === key)?.active) slots.push(`i${i + 1}` as ActionType)
   })
+  if (data.items.find(item => item.item_id === build.roleQuest)?.active) slots.push('rq')
   return slots.map(slot => slotInfo(slot, build, data))
 }

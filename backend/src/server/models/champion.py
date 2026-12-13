@@ -131,6 +131,7 @@ class ShortChampion(BaseModel):
     champion_id: str
     positions: list[Role] = []
     classes: list[ChampionClass] = []
+    range_type: RangeType  # the shop's ranged-only items (Runaan's)
     passive: ShortChampionPassive | None = None  # its tooltip's icon in the setup panel
     q: ShortChampionAbility
     w: ShortChampionAbility

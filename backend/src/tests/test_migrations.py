@@ -80,6 +80,30 @@ async def test_positions_and_classes_come_from_the_raw_data(monkeypatch):
     assert changes == {"positions": ["mid"], "classes": ["Mage"]}
 
 
+class TestItemRequirementsAndGroups():
+
+    async def test_they_come_from_the_raw_data(self, monkeypatch):
+        raw = Mock(cdragon={"mRequiredSpellName": "SummonerSmite"}, item_data={"req": "Needs Smite."},
+                   groups={"Items/ItemGroups/Boots": {"mItemGroupID": "Boots", "mMaxGroupOwnable": 1}})
+        monkeypatch.setattr(db, "fetch_raw_item", AsyncMock(return_value=raw))
+        document = {"item_id": "3901", "patch": "16.23.1", "name": "<rarityLegendary>Fire at Will</rarityLegendary>",
+                    "requirements": "Needs Smite."}
+
+        changes = await MIGRATIONS["item"][4].per_document(document)
+
+        assert changes["requirements"]["summoner_spell"] == "SummonerSmite"
+        assert changes["requirements"]["text"] == "Needs Smite."
+        assert (changes["limit_groups"], changes["name"]) == ({"Boots": 1}, "Fire at Will")
+
+    async def test_without_raw_data_the_text_still_moves_into_the_structure(self, monkeypatch):
+        monkeypatch.setattr(db, "fetch_raw_item", AsyncMock(return_value=None))
+        document = {"item_id": "3157", "patch": "16.23.1", "name": "Zhonya's", "requirements": "Old text"}
+
+        changes = await MIGRATIONS["item"][4].per_document(document)
+
+        assert changes == {"requirements": {"text": "Old text"}, "limit_groups": {}}
+
+
 class TestTooltipStrings():
 
     STRINGS = {"Spell_DariusR_Name": "Noxian Guillotine", "spell_khazixq_tooltip_0": "base", "spell_khazixq_tooltip_1": "evolved"}

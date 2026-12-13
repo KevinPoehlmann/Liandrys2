@@ -40,7 +40,7 @@
     }
   ],
   "limitations": "Limited to 1 Fatality item.",
-  "requirements": "",
+  "requirements": {"text": ""},
   "maps": [
     "SR",
     "HA",

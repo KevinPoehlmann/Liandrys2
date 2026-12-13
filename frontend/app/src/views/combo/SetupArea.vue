@@ -30,7 +30,7 @@
             <span class="stepper">Level
               <button class="btn" :disabled="build.level <= 1" @click="setLevel(build.level - 1)">−</button>
               <b>{{ build.level }}</b>
-              <button class="btn" :disabled="build.level >= 18" @click="setLevel(build.level + 1)">+</button>
+              <button class="btn" :disabled="build.level >= levelCap(roleQuest)" @click="setLevel(build.level + 1)">+</button>
             </span>
             <div class="ranks" @mouseleave="hoveredAbility = null">
               <img v-if="champion.passive" :src="imageUrl(champion.passive.image)" class="icon passive" alt="passive"
@@ -57,12 +57,19 @@
       <div ref="itemArea" class="equipment" @click="openShop(null)">
         <h4>Items</h4>
         <div class="slots">
-          <button v-for="(item, slot) in items" :key="slot" type="button" class="slot" :class="{ on: panelSlot('items') === slot }"
-                  :title="slotTitle(item)" @click.stop="openShop(slot)">
+          <button v-for="(item, slot) in items" :key="slot" type="button" class="slot"
+                  :class="{ on: panelSlot('items') === slot, bad: problems[slot], boots: slot === BOOTS_SLOT }"
+                  :title="slotTitle(item, slot)" @click.stop="openShop(slot)">
             <img v-if="item" :src="imageUrl(item.image)" alt="">
           </button>
         </div>
         <span class="gold"><img :src="goldIcon" alt="gold">{{ totalGold(build.items, data.items) }}</span>
+      </div>
+      <div v-if="!build.dummy" ref="questArea" class="equipment" @click="panel = { kind: 'quest' }">
+        <h4>Role quest</h4>
+        <button type="button" class="slot" :class="{ on: panel?.kind === 'quest' }" :title="roleQuest?.name ?? 'no completed quest'">
+          <img v-if="roleQuest" :src="imageUrl(roleQuest.image)" alt="">
+        </button>
       </div>
       <div v-if="!build.dummy" ref="spellArea" class="equipment" @click="openSpells(null)">
         <h4>Summoner spells</h4>
@@ -93,8 +100,11 @@
     </div>
     <StatsPanel :setup="setup" class="stats" />
     <div v-if="panel" ref="panelArea" class="wide">
-      <ItemPicker v-if="panel.kind === 'items'" :items="data.items" :slot="panel.slot" :selected="build.items[panel.slot]"
-                  :tooltips="tooltips?.items ?? null" @pick="pickItem" @clear="build.items[panel.slot] = null" @close="panel = null" />
+      <ItemPicker v-if="panel.kind === 'items'" :items="shopItems" :slot="panel.slot" :selected="build.items[panel.slot]"
+                  :tooltips="tooltips?.items ?? null" :blocker="blockerFor(panel.slot)" @pick="pickItem"
+                  @clear="build.items[panel.slot] = null" @close="panel = null" />
+      <RoleQuestPicker v-else-if="panel.kind === 'quest'" :items="data.items" :selected="build.roleQuest"
+                       :tooltips="tooltips?.items ?? null" @pick="pickQuest" @clear="pickQuest(null)" @close="panel = null" />
       <SummonerPicker v-else-if="panel.kind === 'spells'" :spells="data.summonerspells" :slot="panel.slot" :selected="build.summonerspells"
                       :tooltips="tooltips?.summonerspells ?? null" @pick="pickSummoner" @clear="build.summonerspells[panel.slot] = null" @close="panel = null" />
       <RunePicker v-else :runes="data.runes" :trees="data.runeTrees" :selection="runeSelection" :tooltips="tooltips?.runes ?? null"
@@ -117,6 +127,7 @@ import goldIcon from '@/assets/gold.png'
 import { type Slot, SLOTS, canChange, defaultPoints } from '@/utils/abilityPoints'
 import type { Side, SideSetup, TooltipResponse } from './api'
 import { type ChampionEntry, type ItemEntry, type PatchData, imageUrl, unitOf } from './catalog'
+import { BOOTS_SLOT, type Wearer, inShop, levelCap, pickBlocker, shownSlots, slotForPick, slotProblems, slotsForQuest } from './equipment'
 import { nextEmptySlot, totalGold } from './items'
 import { scenarioInputs, setValue, valueOf } from './inputs'
 import { type RuneSelection, runePage } from './runes'
@@ -125,6 +136,7 @@ import type { Build, DummySettings } from './variant'
 import ChampionPicker from './ChampionPicker.vue'
 import InputField from './InputField.vue'
 import ItemPicker from './ItemPicker.vue'
+import RoleQuestPicker from './RoleQuestPicker.vue'
 import RunePicker from './RunePicker.vue'
 import StatsPanel from './StatsPanel.vue'
 import SummonerPicker from './SummonerPicker.vue'
@@ -168,7 +180,7 @@ function setDummy(stat: keyof DummySettings, event: Event) {
 
 // A level change starts from the usual skill order again; ▲▼ adjust it.
 function setLevel(level: number) {
-  props.build.level = Math.min(18, Math.max(1, level))
+  props.build.level = Math.min(levelCap(roleQuest.value), Math.max(1, level))
   if (champion.value) props.build.abilityPoints = defaultPoints(champion.value, props.build.level)
 }
 
@@ -188,45 +200,73 @@ function step(slot: Slot, by: 1 | -1) {
   if (canStep(slot, by)) props.build.abilityPoints[slot] += by
 }
 
-type Panel = { kind: 'items' | 'spells'; slot: number } | { kind: 'runes' }
+type Panel = { kind: 'items' | 'spells'; slot: number } | { kind: 'runes' | 'quest' }
 const panel = ref<Panel | null>(null)
 const panelSlot = (kind: 'items' | 'spells') => panel.value?.kind === kind ? panel.value.slot : null
 const itemArea = ref<HTMLElement | null>(null)
 const spellArea = ref<HTMLElement | null>(null)
 const runeArea = ref<HTMLElement | null>(null)
+const questArea = ref<HTMLElement | null>(null)
 const panelArea = ref<HTMLElement | null>(null)
 
 function closeOnOutsideClick(event: PointerEvent) {
   const target = event.target as Node
-  if ([itemArea, spellArea, runeArea, panelArea].some(area => area.value?.contains(target))) return
+  if ([itemArea, spellArea, runeArea, questArea, panelArea].some(area => area.value?.contains(target))) return
   panel.value = null
 }
 onMounted(() => document.addEventListener('pointerdown', closeOnOutsideClick))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', closeOnOutsideClick))
 
-const items = computed(() => props.build.items.map(id => props.data.items.find(i => i.item_id === id) ?? null))
+const itemOf = (id: string | null) => props.data.items.find(i => i.item_id === id) ?? null
+const roleQuest = computed(() => itemOf(props.build.roleQuest))
+const heldItems = computed(() => props.build.items.map(itemOf))
+const items = computed(() => heldItems.value.slice(0, shownSlots(props.build.items, roleQuest.value)))
+
+// The target dummy has no champion, quest or summoner spells of its own: only the group limits hold for it.
+const wearer = computed<Wearer>(() => props.build.dummy
+  ? { champion: null, level: 1, roleQuest: null, summonerspells: [] }
+  : { champion: champion.value, level: props.build.level, roleQuest: roleQuest.value, summonerspells: props.build.summonerspells })
+const problems = computed(() => slotProblems(heldItems.value, wearer.value))
+const shopItems = computed(() => props.data.items.filter(item => inShop(item, wearer.value)))
+const blockerFor = (slot: number) => (item: ItemEntry) =>
+  pickBlocker(item, slotForPick(item, slot, props.build.items, wearer.value.roleQuest), heldItems.value, wearer.value)
+
+// The 7th slot is the bot lane quest's: filling a build walks only the six usual ones.
+const usualSlots = () => props.build.items.slice(0, BOOTS_SLOT)
 
 // A click on the items opens the shop: on that slot, or on the first empty one. While it's open, a click on an item
 // removes it.
 function openShop(slot: number | null) {
   const open = panelSlot('items') !== null
   if (slot === null) {
-    if (!open) panel.value = { kind: 'items', slot: nextEmptySlot(props.build.items, props.build.items.length - 1) ?? 0 }
+    if (!open) panel.value = { kind: 'items', slot: nextEmptySlot(usualSlots(), BOOTS_SLOT - 1) ?? 0 }
     return
   }
   if (open) props.build.items[slot] = null
   panel.value = { kind: 'items', slot }
 }
 
-const slotTitle = (item: ItemEntry | null) =>
-  !item ? 'empty' : `${item.name} · ${item.gold} gold${panelSlot('items') !== null ? ' · click to remove' : ''}`
+function slotTitle(item: ItemEntry | null, slot: number) {
+  if (!item) return slot === BOOTS_SLOT ? "empty · boots only (bot lane quest's reward)" : 'empty'
+  const problem = problems.value[slot] ? ` · ${problems.value[slot]}` : ''
+  return `${item.name} · ${item.gold} gold${problem}${panelSlot('items') !== null ? ' · click to remove' : ''}`
+}
 
-// Filling a build goes on with the next empty slot; the picker closes once all are full.
+// Filling a build goes on with the next empty slot (or stays, when boots went into the 7th slot instead); the picker
+// closes once all are full.
 function pickItem(item: ItemEntry) {
   const slot = panelSlot('items')!
-  props.build.items[slot] = item.item_id
-  const next = nextEmptySlot(props.build.items, slot)
+  props.build.items[slotForPick(item, slot, props.build.items, wearer.value.roleQuest)] = item.item_id
+  const next = props.build.items[slot] === null ? slot : nextEmptySlot(usualSlots(), Math.min(slot, BOOTS_SLOT - 1))
   panel.value = next === null ? null : { kind: 'items', slot: next }
+}
+
+// Like in the game, the quest moves the boots; levels 19 and 20 go with the top lane's reward.
+function pickQuest(reward: ItemEntry | null) {
+  props.build.roleQuest = reward?.item_id ?? null
+  props.build.items = slotsForQuest(props.build.items, props.data.items, reward?.role ?? null)
+  if (props.build.level > levelCap(reward)) setLevel(levelCap(reward))
+  panel.value = null
 }
 
 const summonerspells = computed(() => props.build.summonerspells.map(key => props.data.summonerspells.find(s => s.key === key) ?? null))
@@ -280,6 +320,8 @@ h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing
 .slots { display: grid; grid-template-columns: repeat(3, 44px); gap: 4px; margin-bottom: 4px; }
 .slot { width: 44px; height: 44px; border-radius: 6px; border: 1px dashed var(--line); background: var(--panel2); overflow: hidden; }
 .slot.on { border: 2px solid var(--accent); }
+.slot.bad { border: 2px solid var(--red); }
+.slot.boots:not(.on, .bad) { border-style: dotted; }
 .slot img { width: 100%; height: 100%; object-fit: cover; }
 .equipment { cursor: pointer; }
 .page { display: inline-flex; align-items: flex-start; gap: 8px; padding: 4px; border-radius: 6px; border: 1px dashed var(--line); }

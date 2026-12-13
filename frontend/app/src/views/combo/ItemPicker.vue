@@ -20,7 +20,7 @@
           <h5>{{ group.label }}</h5>
           <div class="pick-grid">
             <button v-for="item in group.items" :key="item.item_id" type="button" class="pick"
-                    :class="{ on: item.item_id === selected }" @click="pick(item)"
+                    :class="{ on: item.item_id === selected, blocked: blocker(item) }" :aria-disabled="!!blocker(item)" @click="pick(item)"
                     @mouseenter="hovered = item" @mouseleave="hovered = null">
               <img :src="imageUrl(item.image)" alt="" loading="lazy">
               <span>{{ item.name }}</span>
@@ -38,6 +38,7 @@
               <span class="gold"><img :src="goldIcon" alt="gold">{{ shown.gold }}</span>
             </div>
           </div>
+          <span v-if="blocker(shown)" class="blocker">{{ blocker(shown) }}</span>
           <TooltipText v-if="tooltips?.[shown._id]?.lines.length" :tooltip="tooltips[shown._id]" />
           <template v-else>
             <ul class="stats">
@@ -63,7 +64,9 @@ import TooltipText from './TooltipText.vue'
 
 // `slot`: the slot being filled (0-based), `selected`: the item in it. Query and filters stay while the slot changes.
 // `tooltips`: by the items' `_id`, with the build's numbers; null while they load (the stats stand in).
-const props = defineProps<{ items: ItemEntry[]; slot: number; selected: string | null; tooltips: Record<string, Tooltip> | null }>()
+// `blocker`: why the build can't take an item, or null; such an item stays visible, greyed out, with the reason.
+const props = defineProps<{ items: ItemEntry[]; slot: number; selected: string | null; tooltips: Record<string, Tooltip> | null;
+  blocker: (item: ItemEntry) => string | null }>()
 const emit = defineEmits<{ pick: [item: ItemEntry]; clear: []; close: [] }>()
 
 const query = ref('')
@@ -83,6 +86,7 @@ function toggle(key: string) {
 
 // The query is for one item; the filters usually hold for the whole build.
 function pick(item: ItemEntry) {
+  if (props.blocker(item)) return
   emit('pick', item)
   hovered.value = null
   query.value = ''
@@ -90,7 +94,7 @@ function pick(item: ItemEntry) {
 }
 
 function pickBest() {
-  const best = bestMatch(props.items, query.value, chosen.value)
+  const best = bestMatch(props.items.filter(item => !props.blocker(item)), query.value, chosen.value)
   if (best) pick(best)
 }
 </script>
@@ -115,4 +119,9 @@ h5 { margin: 0 0 4px; font-size: 11px; color: var(--muted); }
 .gold { display: flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; }
 .gold img { width: 16px; height: 16px; }
 .stats { display: flex; flex-direction: column; gap: 2px; }
+/* aria-disabled instead of disabled: a disabled button gets no mouseenter, and the detail column needs it for the reason. */
+.pick.blocked { cursor: not-allowed; }
+.pick.blocked img { filter: grayscale(1); opacity: .4; }
+.pick.blocked span { color: var(--muted); }
+.blocker { color: var(--red); font-size: 12px; }
 </style>

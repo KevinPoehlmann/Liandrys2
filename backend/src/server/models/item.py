@@ -12,6 +12,19 @@ from src.server.models.pydanticid import PydanticObjectId
 from src.server.models.enums import ItemClass, Map, Role, Stat
 
 
+class ItemRequirements(BaseModel):
+    """What a build needs before the shop sells the item (CommunityDragon's fields); `text` is the wiki's sentence."""
+    champion: str | None = None  # CDragon's spelling ("FiddleSticks"), compared without case to `champion_id`
+    role_quest: Role | None = None  # the quest whose reward unlocks it: tier 3 boots (mid), Bounty of Worlds (support)
+    summoner_spell: str | None = None  # a `Summonerspell.key`: the jungle items need SummonerSmite
+    level: int = 1
+    ranged: bool = False  # Runaan's Hurricane
+    text: str = ""
+
+    class Config:
+        extra = "forbid"
+
+
 
 
 class NewItem(BaseModel):
@@ -29,8 +42,9 @@ class NewItem(BaseModel):
 
     active: ItemActive | None = None
     passives: list[ItemPassive] = []
-    limitations: str = ""
-    requirements: str = ""
+    limitations: str = ""  # the wiki's sentence; `limit_groups` is the rule
+    limit_groups: dict[str, int] = {}  # CDragon's item groups with how many of their items a build may hold
+    requirements: ItemRequirements = ItemRequirements()
     maps: list[Map] = []
     values: dict[str, str] = {}  # loader-owned named values, shared by the active and the passives (SpellbladeDamage)
     tooltip: str = ""  # loader-owned, Riot's text with @Name@ placeholders for the values
@@ -47,7 +61,7 @@ class NewItem(BaseModel):
     NESTED: ClassVar[frozenset[str]] = frozenset()
     LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({
         "item_id", "name", "patch", "gold", "into", "from_", "class_", "role", "validated", "stats", "masterwork",
-        "limitations", "requirements", "maps", "values", "tooltip", "tooltip_strings", "changes", "image"})
+        "limitations", "limit_groups", "requirements", "maps", "values", "tooltip", "tooltip_strings", "changes", "image"})
 
     @property
     def containers(self) -> list[ItemActive | ItemPassive]:
@@ -75,6 +89,8 @@ class ShortItem(BaseModel):
     validated: bool
     maps: list[Map]
     stats: dict[Stat, float] = {}
+    limit_groups: dict[str, int] = {}
+    requirements: ItemRequirements = ItemRequirements()
     image: Image
 
     @root_validator(pre=True)
@@ -93,3 +109,4 @@ class RawItem(BaseModel):
     active: dict | None = None  # the record of the spell it names (spellName), often a dummy; cast time and range
     strings: dict[str, str] = {}  # its entries from lol.stringtable.json (name, tooltips)
     item_data: dict = {}  # its entry in the wiki's Module:ItemData/data, references resolved (class, effects)
+    groups: dict[str, dict] = {}  # the ItemGroup records its `mItemGroups` name, by link (older raw documents lack them)

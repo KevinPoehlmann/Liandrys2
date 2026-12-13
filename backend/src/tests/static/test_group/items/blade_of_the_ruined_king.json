@@ -203,7 +203,7 @@
     }
   ],
   "limitations": "",
-  "requirements": "",
+  "requirements": {"text": ""},
   "maps": [
     "SR",
     "HA"

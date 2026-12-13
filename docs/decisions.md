@@ -912,3 +912,28 @@ Split into parts, one chat each (owner): 1. target dummy, champion picker, side 
 - ✅ **Icons as fixed assets** (`assets/positions/<role>.svg` from `rcp-fe-lol-champ-select/global/default/svg/position-*.svg`, `assets/classes/<class>.png` from `…/champ-select/global/default/class-icon-*.png`): a fixed set, so not through the loader, like the stat icons. Gold like the client, grey and dimmed until hovered or picked
 - The admin editor shows both fields in the champion's Stats tab
 - The real DB gets them with the migration (admin page)
+
+### Item and summoner spell picking
+
+Split in two chats: the backend (format, loader, migration, checks) first, then the UI (shop, role quest slot, 7th slot).
+
+- ✅ **The rules come from CommunityDragon, the wiki's sentences stay as text** (owner, over parsing the wiki): CDragon has them structured, the way the game checks them; the wiki's `itemlimit`/`req`/`champion` are free text and miss groups (GoldItems for the support and jungle items, Boots, the group every legendary has of its own)
+- ✅ **`Item.limit_groups`** (loader-owned, `dict[str, int]`): the item's `mItemGroups` whose `ItemGroup` record has a `mMaxGroupOwnable`, by the group's `mItemGroupID`. Many ids are hashes (`{a8cc7371}` is Spellblade), so a message names the items ("Only 1 of Sheen, Trinity Force per build"), not the group. 0 or no maximum limits nothing. Every legendary and every pair of boots is in a group of maximum 1 (checked 2026-12), so a build can't hold two of them. The raw document keeps the group records (`RawItem.groups`); `limitations` stays the wiki's sentence
+- ✅ **`Item.requirements` became `ItemRequirements`** (loader-owned; was the wiki's sentence, now its `text`): `champion` (`mRequiredChampion`, CDragon's spelling like "FiddleSticks", compared without case to `champion_id`), `role_quest` (`mRequiredBuffCurrencyName` through `ROLE_QUEST_CURRENCIES`: `Feats_NoxianBootPurchaseBuff` mid, `S11Support_Quest_Completion_Buff` support; other currencies gate nothing), `summoner_spell` (`mRequiredSpellName`, a `Summonerspell.key`: the jungle pets need SummonerSmite), `level` (`mRequiredLevel`, the elixirs 9), `ranged` (`mRequiredPurchaseIdentities`, Runaan's). Both fields are in `ShortItem` for the shop
+- ✅ **Checks** (`simulation/equipment.py`, a `ComboError` before the fight next to the role quest's): the group limits, the requirements, the same summoner spell in both slots. The target dummy keeps only the group limits (it has no champion, quest or summoner spells of its own)
+- ✅ **Duplicate equipment: one buff definition per item** (owner, over refusing duplicates): two copies of one item (two Recurve Bows) share their buffs, each copy's non-unique rules still run (two Stings proc twice, like in the game). Two different documents defining one buff stay a `DataError`
+- ✅ **Item names without Data Dragon's markup** (`item_name`): Gangplank's upgrades are named `<rarityLegendary>Fire at Will</rarityLegendary><br><subtitleLeft>…`; the name is the part before `<br>` without tags
+- Left out: Sylas' Black Spear (3600, `mRequiredChampion` Sylas) isn't on the Rift in Data Dragon; it changes nothing in a fight
+- Migration `item` v5 fills `requirements` and the names from the raw data (a document without raw data keeps its sentence as `text`). Older raw documents lack the group records, so `limit_groups` stays empty until the next patch load. The real DB needs the migration before the user API can read items whose sentence isn't empty
+
+UI (the second chat):
+
+- ✅ **The shop's rules mirrored in TS** (`views/combo/equipment.ts`, with the backend's sentences), like `abilityPoints.ts`: the shop reacts at once instead of asking per item. The backend's check stays the one that decides; a rule change needs both
+- ✅ **What the build can't take stays visible, greyed out** and can't be picked; the detail column names the reason (owner). `aria-disabled` instead of `disabled`, because a disabled button gets no `mouseenter`. The item in the slot being filled doesn't count, so one pair of boots replaces another. Enter skips blocked items
+- ✅ **Items that become invalid stay** (owner, over removing them): a champion, level, quest or summoner spell change marks their slot red with the reason in its tooltip, so nothing picked vanishes unnoticed; the simulation's error says it too
+- ✅ **Champion-bound items are hidden** for other champions and for the target dummy (it is no champion)
+- ✅ **Role quest slot: one slot, the picker groups the rewards by role** (owner, over role buttons with a second choice for jungle and top) with the position icons. The matchup card shows the reward after the items; a reward with an active gets the palette slot `rq`
+- ✅ **The bot lane's reward moves the boots** (owner, like the game): into the 7th slot when it's picked, back into a free slot when it goes (they stay in the 7th slot, marked, when none is free). Boots bought while the 7th slot is empty go there. `Build.items` always has 7 entries; the 7th slot shows with the reward or while it holds boots; filling a build walks only the six usual slots
+- ✅ **Levels 19 and 20 with the top lane's reward**; losing it lowers the level to 18 (the level is no pick that could stay marked)
+- `ShortChampion.range_type` for Runaan's (an API field, no stored format change)
+- The real DB (16.23.1) has neither rewards nor `limit_groups` until the next patch load, so the quest picker is empty and the group limits don't grey out yet

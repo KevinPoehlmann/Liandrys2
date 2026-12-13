@@ -28,7 +28,7 @@
       }
     ],
     "limitations": "Limited to 1 Spellblade item.",
-    "requirements": "",
+    "requirements": {"text": ""},
     "maps": [
       "SR",
       "HA",

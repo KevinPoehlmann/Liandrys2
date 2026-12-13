@@ -1,6 +1,6 @@
 """What a completed role quest allows in a build. Its reward is an item in the role quest slot: the top lane's raises
 the level cap to 20, the bot lane's moves the boots into a slot of their own (i7). The items that need a quest (tier 3
-boots, Bounty of Worlds) are checked with the other item rules."""
+boots, Bounty of Worlds) are checked with the other item rules (equipment.py)."""
 from src.server.models.enums import LEVEL_CAP, Actor, ItemClass, Role
 from src.server.models.item import Item
 from src.server.simulation.exceptions import ComboError

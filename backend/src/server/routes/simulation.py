@@ -4,6 +4,7 @@ import src.server.database as db
 
 from src.server.models.enums import Actor
 from src.server.simulation.ability_points import check_ability_points
+from src.server.simulation.equipment import check_equipment
 from src.server.simulation.role_quest import check_role_quest
 from src.server.simulation.simulation import Simulation
 from src.server.simulation.target_dummy import DummyCharacter, check_dummy_actions, target_dummy
@@ -66,6 +67,8 @@ async def tooltips(tooltip_request: TooltipRequest) -> TooltipResponse:
 def _characters(request: SetupRequest, blue: dict, red: dict, strict_scenario: bool = True) -> list[Character]:
     for actor, build in ((Actor.BLUE, blue), (Actor.RED, red)):
         check_role_quest(build["lvl"], build["items"], build["role_quest"], actor)
+        check_equipment(build["champion"], build["lvl"], build["items"], build["role_quest"], build["summonerspells"],
+                        actor)
         check_ability_points(build["champion"], build["lvl"], build["rank"], actor)
     # Setup hooks see the other champion (Hijack copies its R).
     return [(DummyCharacter if setup.dummy else Character)(

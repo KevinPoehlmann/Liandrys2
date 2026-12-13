@@ -2249,5 +2249,117 @@
    "__type": "ItemDataClient"
   },
   "__type": "ItemData"
+ },
+ "Items/ItemGroups/CleaveItems": {
+  "mItemGroupID": "{c6428663}",
+  "mMaxGroupOwnable": 1,
+  "{1e6bbb83}": {
+   "__type": "{138c2ac6}"
+  },
+  "__type": "ItemGroup"
+ },
+ "Items/ItemGroups/Consumable": {
+  "mItemGroupID": "Consumable",
+  "__type": "ItemGroup"
+ },
+ "Items/ItemGroups/Default": {
+  "mItemGroupID": "Default",
+  "__type": "ItemGroup"
+ },
+ "Items/ItemGroups/ManaFlowItems": {
+  "mItemGroupID": "{1fd09102}",
+  "{1e6bbb83}": {
+   "__type": "{f94a1dbb}"
+  },
+  "__type": "ItemGroup"
+ },
+ "Items/ItemGroups/Potion": {
+  "mItemGroupID": "Potion",
+  "mMaxGroupOwnable": 1,
+  "__type": "ItemGroup"
+ },
+ "Items/ItemGroups/RoleQuestGroup": {
+  "mItemGroupID": "{53eb3a68}",
+  "mInventorySlotMin": 8,
+  "mInventorySlotMax": 8,
+  "__type": "ItemGroup"
+ },
+ "Items/ItemGroups/TearItems": {
+  "mItemGroupID": "TearItems",
+  "mMaxGroupOwnable": 1,
+  "__type": "ItemGroup"
+ },
+ "{20adb0c6}": {
+  "mItemGroupID": "3075",
+  "mMaxGroupOwnable": 1,
+  "__type": "ItemGroup"
+ },
+ "{29affd88}": {
+  "mItemGroupID": "{a4ceabbc}",
+  "mMaxGroupOwnable": 1,
+  "__type": "ItemGroup"
+ },
+ "{33df72dd}": {
+  "mItemGroupID": "{7be37a10}",
+  "{1e6bbb83}": {
+   "__type": "{138c2ac6}"
+  },
+  "__type": "ItemGroup"
+ },
+ "{3541a6d4}": {
+  "mItemGroupID": "{8c259571}",
+  "mMaxGroupOwnable": 3,
+  "{1e6bbb83}": {
+   "__type": "{138c2ac6}"
+  },
+  "__type": "ItemGroup"
+ },
+ "{87f1e822}": {
+  "mItemGroupID": "{d52cd27b}",
+  "mMaxGroupOwnable": 1,
+  "{1e6bbb83}": {
+   "__type": "{138c2ac6}"
+  },
+  "__type": "ItemGroup"
+ },
+ "{8875daa8}": {
+  "mItemGroupID": "{c8a69ca7}",
+  "{1e6bbb83}": {
+   "__type": "{138c2ac6}"
+  },
+  "__type": "ItemGroup"
+ },
+ "{88900bbf}": {
+  "mItemGroupID": "{6bd2873b}",
+  "mMaxGroupOwnable": 1,
+  "__type": "ItemGroup"
+ },
+ "{8b55a7b3}": {
+  "mItemGroupID": "{57352a0f}",
+  "mMaxGroupOwnable": 1,
+  "{1e6bbb83}": {
+   "{f2e79214}": "Shared/Spells/SheenDelay",
+   "__type": "{b16c4c30}"
+  },
+  "__type": "ItemGroup"
+ },
+ "{973182a1}": {
+  "mItemGroupID": "3153",
+  "mMaxGroupOwnable": 1,
+  "__type": "ItemGroup"
+ },
+ "{9c33c917}": {
+  "mItemGroupID": "3146",
+  "mMaxGroupOwnable": 1,
+  "__type": "ItemGroup"
+ },
+ "{ad65321c}": {
+  "mItemGroupID": "6676",
+  "mMaxGroupOwnable": 1,
+  "__type": "ItemGroup"
+ },
+ "{ceef1d33}": {
+  "mItemGroupID": "{c8a26ada}",
+  "__type": "ItemGroup"
  }
 }

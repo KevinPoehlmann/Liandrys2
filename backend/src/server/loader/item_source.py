@@ -65,6 +65,11 @@ def item_record(items_bin: dict, item_id: str) -> dict:
     return record
 
 
+def item_groups(record: dict, items_bin: dict) -> dict[str, dict]:
+    """The group records the item names; how many of a group's items a build may hold is on the group."""
+    return {link: items_bin[link] for link in record.get("mItemGroups") or [] if isinstance(items_bin.get(link), dict)}
+
+
 def item_spell(record: dict, *bins: dict) -> dict | None:
     """The spell the item names: an active's cast time and range, but often a dummy (BloodthirsterDummySpell)."""
     if not (name := record.get("spellName")):
@@ -89,4 +94,4 @@ def load_raw_item(item_id: str, patch: str, build: str, items_bin: dict, shared:
     record = item_record(items_bin, item_id)
     return RawItem(item_id=item_id, patch=patch, build=build, fetched_at=datetime.now(), cdragon=record,
                    active=item_spell(record, items_bin, shared), strings=item_strings(strings, item_id),
-                   item_data=item_data.get(item_id, {}))
+                   item_data=item_data.get(item_id, {}), groups=item_groups(record, items_bin))

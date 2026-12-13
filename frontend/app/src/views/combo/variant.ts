@@ -1,4 +1,5 @@
 import type { ActionType, RequestAction, Setup, Side, SimulationRequest } from './api'
+import { ITEM_SLOTS } from './equipment'
 import { SIDES } from './api'
 
 // The UI state. Builds name champions, items, runes and summoner spells by their keys, which stay the same across
@@ -25,8 +26,8 @@ export interface Build {
   dummy: DummySettings | null  // instead of a champion
   level: number
   abilityPoints: { q: number; w: number; e: number; r: number }
-  items: (string | null)[]  // item ids, the position is the slot (i1 .. i7)
-  roleQuest: string | null
+  items: (string | null)[]  // item ids, the position is the slot (i1 .. i7, i7 for the bot lane quest's boots)
+  roleQuest: string | null  // the completed quest's reward item
   summonerspells: (string | null)[]  // keys like "SummonerFlash", the position is the slot (s1, s2)
   runes: RuneRef[]
   runeTrees: RuneTrees  // only for the picker; the request needs just the runes
@@ -75,7 +76,7 @@ export function emptyBuild(): Build {
     dummy: null,
     level: 1,
     abilityPoints: { q: 0, w: 0, e: 0, r: 0 },
-    items: Array(6).fill(null),
+    items: Array(ITEM_SLOTS).fill(null),
     roleQuest: null,
     summonerspells: [null, null],
     runes: [],

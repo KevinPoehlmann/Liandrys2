@@ -17,7 +17,7 @@ defineProps<{ document: JsonObject, keys: string[], inline?: boolean }>()
 function format(value: Json | undefined): string {
   if (Array.isArray(value)) return value.length ? value.join(', ') : '—'
   if (isObject(value)) {
-    const entries = Object.entries(value)
+    const entries = Object.entries(value).filter(([, entry]) => entry !== null && entry !== false && entry !== '')
     return entries.length ? entries.map(([key, entry]) => `${key}: ${entry}`).join(', ') : '—'
   }
   return value === null || value === undefined || value === '' ? '—' : String(value)

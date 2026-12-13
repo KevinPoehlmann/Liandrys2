@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from src.server.loader.item_builder import (build_item, item_from_document, loaded_item, masterwork,
+from src.server.loader.item_builder import (build_item, item_from_document, item_name, loaded_item, masterwork,
                                             missing_role_quest_rewards, patch_item, rift_items, unknown_stat_fields,
                                             wiki_mismatches)
-from src.server.loader.item_source import item_record, item_spell, item_strings, resolved
+from src.server.loader.item_source import item_groups, item_record, item_spell, item_strings, resolved
 from src.server.loader.lua import parse_lua_table
 from src.server.models.change import patch_note
 from src.server.models.enums import ActiveType, ChangeSource, ItemClass, Map, Role, Stat
@@ -37,7 +37,8 @@ def raw(item_id: str, record: dict | None = None, item_data: dict | None = None,
     record = record or item_record(ITEMS, item_id)
     return RawItem(item_id=item_id, patch=patch, build=BUILD, fetched_at=datetime(2026, 11, 27), cdragon=record,
                    active=item_spell(record, ITEMS, SHARED), strings=item_strings(STRINGS, item_id),
-                   item_data=ITEM_DATA.get(item_id, {}) if item_data is None else item_data)
+                   item_data=ITEM_DATA.get(item_id, {}) if item_data is None else item_data,
+                   groups=item_groups(record, ITEMS))
 
 
 def stored(name: str) -> NewItem:
@@ -104,7 +105,34 @@ class TestBuild():
         assert [(passive.name, passive.unique) for passive in item.passives] == [("Spellblade", True)]
         assert item.values["SpellbladeDamage"] == "base_ad"
         assert item.limitations == "Limited to 1 Spellblade item."
+        assert item.limit_groups == {"{57352a0f}": 1}  # the group's id is a hash: Spellblade
         assert item.masterwork == {}  # only legendary items
+
+    def test_groups_without_a_maximum_limit_nothing(self):
+        # Potion 1, Consumable and Default without one; potions stack in one slot (maxStack 5).
+        assert build_item(raw(POTION), entry(POTION)).limit_groups == {"Potion": 1}
+
+    def test_requirements_come_from_cdragon_and_the_text_from_the_wiki(self):
+        record = item_record(ITEMS, SHEEN) | {
+            "mRequiredChampion": "FiddleSticks", "mRequiredBuffCurrencyName": "Feats_NoxianBootPurchaseBuff",
+            "mRequiredSpellName": "SummonerSmite", "mRequiredLevel": 9, "mRequiredPurchaseIdentities": ["Ranged"]}
+        item_data = ITEM_DATA[SHEEN] | {"req": "[[Experience (champion)|Level 9]] required to purchase."}
+
+        needs = build_item(raw(SHEEN, record, item_data), entry(SHEEN)).requirements
+
+        assert (needs.champion, needs.role_quest, needs.summoner_spell, needs.level, needs.ranged) == (
+            "FiddleSticks", Role.MID, "SummonerSmite", 9, True)
+        assert needs.text == "Level 9 required to purchase."
+
+    def test_other_currencies_need_no_quest(self):
+        record = item_record(ITEMS, SHEEN) | {"mRequiredBuffCurrencyName": "GangplankBilgewaterToken"}
+
+        assert build_item(raw(SHEEN, record), entry(SHEEN)).requirements.role_quest is None
+
+    def test_names_lose_data_dragons_markup(self):
+        name = "<rarityLegendary>Fire at Will</rarityLegendary><br><subtitleLeft><silver>500 Silver Serpents</silver></subtitleLeft>"
+
+        assert (item_name(name), item_name("Sheen")) == ("Fire at Will", "Sheen")
 
     def test_thornmail_gets_its_masterwork_bonus(self):
         item = build_item(raw(THORNMAIL), entry(THORNMAIL))

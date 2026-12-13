@@ -244,6 +244,14 @@ class TestSimulationSetup:
         assert body["code"] == "invalid_combo"
         assert body["detail"] == "By blue: Level 19 needs the top lane quest's reward (level cap 18)"
 
+    def test_the_shops_rules_are_a_client_error(self, simulate, loggers, load_item):
+        trinity = load_item("sheen").copy(update={"name": "Trinity Force", "limit_groups": {"3078": 1}})
+
+        response = simulate([action("ba")], blue={"items": ["trinity", "trinity"]}, documents={"trinity": trinity})
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == "By blue: Only 1 Trinity Force per build"
+
 
 def dummy(**setup) -> dict:
     return {"dummy": {}, "level": 1, "ability_points": {"q": 0, "w": 0, "e": 0, "r": 0}} | setup

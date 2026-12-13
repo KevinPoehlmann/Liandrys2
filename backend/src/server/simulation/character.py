@@ -321,12 +321,16 @@ class Character():
         return containers + [(pet.passive, slot) for pet, slot in self.pet_definitions.values()]
 
     def _collect_buff_definitions(self) -> dict[str, tuple[BuffDefinition, ActionType]]:
-        definitions = {}
+        definitions, items = {}, {}
         for container, slot in self._containers():
+            item = self.item_slots[slot].item_id if slot in self.item_slots else None
             for buff in container.buffs:
                 if buff.name in definitions:
+                    # Two copies of one item (two Recurve Bows) share its buffs; each copy's rules still run.
+                    if item and items.get(buff.name) == item:
+                        continue
                     raise DataError(f"Buff '{buff.name}' is defined twice for {self.name}")
-                definitions[buff.name] = (buff, slot)
+                definitions[buff.name], items[buff.name] = (buff, slot), item
         return definitions
 
 

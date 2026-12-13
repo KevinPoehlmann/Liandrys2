@@ -1,6 +1,7 @@
 """Builds an item from its raw data and carries it into a new patch. An item's values belong to the item (its active
 and passives share them), so the champion patcher's diff and validation table apply with a single slot."""
 import math
+import re
 from dataclasses import dataclass, field
 
 from src.server.loader.cdragon import SpellValues, format_number, item_values
@@ -14,7 +15,7 @@ from src.server.models.ability import ItemActive
 from src.server.models.change import Change
 from src.server.models.enums import ActiveType, ItemClass, Map, Role, Stat
 from src.server.models.json_validation import ItemJson
-from src.server.models.item import NewItem, RawItem
+from src.server.models.item import ItemRequirements, NewItem, RawItem
 from src.server.models.passive import ItemPassive
 from src.server.models.raw_source import RawSource
 
@@ -68,6 +69,11 @@ ROLE_QUEST_REWARDS = {
     "1206": Role.MID, "1207": Role.BOT, "1208": Role.SUPPORT,
 }
 
+# The buff a completed quest grants and the shop asks for (`mRequiredBuffCurrencyName`). Other currencies don't gate a
+# build: Gangplank's Silver Serpents (his items are bound to him anyway), the broken Stopwatch, the support item's.
+ROLE_QUEST_CURRENCIES = {"Feats_NoxianBootPurchaseBuff": Role.MID, "S11Support_Quest_Completion_Buff": Role.SUPPORT}
+MARKUP = re.compile(r"<[^>]+>")
+
 
 @dataclass
 class PatchedItem:
@@ -91,14 +97,14 @@ def missing_role_quest_rewards(items: list[tuple[str, ItemJson]]) -> list[str]:
 
 
 def build_item(raw: RawItem, entry: ItemJson) -> NewItem:
-    item = NewItem(item_id=raw.item_id, name=entry.name, patch=raw.patch, gold=entry.gold.total, into=entry.into,
+    item = NewItem(item_id=raw.item_id, name=item_name(entry.name), patch=raw.patch, gold=entry.gold.total, into=entry.into,
                    from_=entry.from_, image=entry.image)
     loaded = loaded_item(raw)
     if raw.item_id in ROLE_QUEST_REWARDS:
         # Without the wiki's effects a reward would count as stats only, so validated with its effect missing.
-        item.passives = [ItemPassive(name=entry.name)]
+        item.passives = [ItemPassive(name=item.name)]
     else:
-        item.active, item.passives = initial_effects(raw.item_data, entry.name, loaded.values.values)
+        item.active, item.passives = initial_effects(raw.item_data, item.name, loaded.values.values)
     apply_loader_part(item, raw, entry, loaded)
     item.refresh_validated()
     return item
@@ -134,7 +140,7 @@ def initial_effects(item_data: dict, name: str, values: dict[str, str]) -> tuple
 
 def apply_loader_part(item: NewItem, raw: RawItem, entry: ItemJson, loaded: LoadedSpell) -> None:
     """Overwrites what the loader owns; the active's and passives' hand-made parts stay."""
-    item.name, item.gold, item.into, item.from_ = entry.name, entry.gold.total, entry.into, entry.from_
+    item.name, item.gold, item.into, item.from_ = item_name(entry.name), entry.gold.total, entry.into, entry.from_
     item.role = ROLE_QUEST_REWARDS.get(raw.item_id)
     # Data Dragon marks a reward as off the Rift because it can't be bought.
     item.maps = [Map.SR] if item.role else maps([map_id for map_id, available in entry.maps.items() if available])
@@ -143,7 +149,13 @@ def apply_loader_part(item: NewItem, raw: RawItem, entry: ItemJson, loaded: Load
     item.class_ = ItemClass.ROLE_QUEST if item.role else item_class(raw.item_data)
     item.masterwork = masterwork(item.stats) if item.class_ == ItemClass.LEGENDARY else {}
     item.limitations = limitations(raw.item_data)
-    item.requirements = requirements(raw.item_data)
+    item.limit_groups = limit_groups(raw.groups)
+    item.requirements = requirements(raw.cdragon, raw.item_data)
+
+
+def item_name(name: str) -> str:
+    # Gangplank's upgrades: "<rarityLegendary>Fire at Will</rarityLegendary><br><subtitleLeft>500 Silver Serpents…"
+    return MARKUP.sub("", name.split("<br>")[0]).strip()
 
 
 def item_stats(record: dict) -> dict[Stat, float]:
@@ -186,7 +198,22 @@ def limitations(item_data: dict) -> str:
     return " ".join(f"Limited to 1 {group} item." for group in groups)
 
 
-def requirements(item_data: dict) -> str:
+def limit_groups(groups: dict[str, dict]) -> dict[str, int]:
+    """By the group's id, readable or a hash ("Boots", "{a8cc7371}" is Spellblade); every legendary has a group of its
+    own. Without a maximum, or with 0 (other modes' elixirs), a group limits nothing."""
+    return {group.get("mItemGroupID", link): group["mMaxGroupOwnable"] for link, group in groups.items()
+            if group.get("mMaxGroupOwnable")}
+
+
+def requirements(record: dict, item_data: dict) -> ItemRequirements:
+    return ItemRequirements(
+        champion=record.get("mRequiredChampion"),
+        role_quest=ROLE_QUEST_CURRENCIES.get(record.get("mRequiredBuffCurrencyName")),
+        summoner_spell=record.get("mRequiredSpellName"), level=record.get("mRequiredLevel") or 1,
+        ranged="Ranged" in (record.get("mRequiredPurchaseIdentities") or []), text=requirements_text(item_data))
+
+
+def requirements_text(item_data: dict) -> str:
     requirement = item_data.get("req") or item_data.get("champion") or ""
     if isinstance(requirement, list):  # Black Spear: ["Kalista", "Sylas"]
         return ", ".join(requirement)
