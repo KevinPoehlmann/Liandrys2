@@ -91,6 +91,8 @@ Node 26, the user API for the new UI and the role quests done (decisions "Node 2
   - Champion picker: the owner's notes (written in that step's chat)
   - Scrollbars in the page's style (they stand out today): thin, in the theme's colors (`scrollbar-width`/`scrollbar-color`, `::-webkit-scrollbar` for older browsers), for light and dark
   - Item shop: the order of the stat filters like the in-game shop (a screenshot from the game), an icon for "Has an active"; what the detail column on the right shows and how (today name, gold, stats; the description comes with the tooltips)
+  - Distance: move it somewhere else (where is open)
+  - Header: maybe the patch picker and "Use unvalidated drafts" up there
 - [ ] Raspberry Pi: deploy the V1 user side (pull and rebuild in one step, check that Pillow installs on ARM), and deploy without swapping lines (env vars / override file; from the backlog)
 
 ## Phase 6: AI drafts, improved and scaled

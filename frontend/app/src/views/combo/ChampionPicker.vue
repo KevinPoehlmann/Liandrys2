@@ -8,6 +8,7 @@
           <img :src="POSITION_ICONS[position]" :alt="POSITION_LABELS[position]">
         </button>
       </div>
+      <span class="divider" />
       <div class="filter-row">
         <button v-for="championClass in CLASSES" :key="championClass" type="button" class="filter"
                 :class="{ on: filter.championClass === championClass }" :title="championClass"
@@ -62,6 +63,7 @@ function pickFirst() {
 .picker { display: flex; flex-direction: column; gap: 8px; }
 .query { width: 100%; max-width: 280px; }
 .filter-row { display: flex; gap: 2px; }
+.divider { width: 1px; height: 22px; background: var(--line); }
 .filter { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 6px; border: 1px solid transparent; }
 .filter:hover { border-color: var(--line); background: var(--panel2); }
 .filter.on { border-color: var(--accent); background: var(--panel2); }
