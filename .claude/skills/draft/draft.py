@@ -70,7 +70,7 @@ def live_patch(api: str) -> str:
 
 def find_document(api: str, type_: str, name: str, patch: str) -> dict:
     listing = request(api, "GET", f"/{type_}/all/{patch}")
-    matches = [d for d in listing if d["name"].casefold() == name.casefold()]
+    matches = [d for d in listing if name.casefold() in (d["name"].casefold(), str(d.get("key", "")).casefold())]
     if not matches:
         close = [d["name"] for d in listing if name.casefold() in d["name"].casefold()]
         raise ApiError(f"no {type_} named {name!r} in {patch}" + (f"; did you mean {close}?" if close else ""))

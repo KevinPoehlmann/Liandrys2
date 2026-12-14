@@ -8,7 +8,7 @@ argument-hint: <champion|item|rune|summonerspell> <name>
 
 You turn one object's loaded data (named values, tooltip, wiki texts) into the ability format and save it as a **draft**. A human reviews it in the admin editor; only a human sets `validated`. One object per chat.
 
-Arguments: `$ARGUMENTS` (type, then name as the lists show it, e.g. `item "Liandry's Torment"`).
+Arguments: `$ARGUMENTS` (type, then name as the lists show it, e.g. `item "Liandry's Torment"`, or the key where names repeat: `summonerspell SummonerSmiteAvatarOffensive`).
 
 ## Ground rules
 
