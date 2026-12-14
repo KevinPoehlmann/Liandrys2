@@ -953,3 +953,12 @@ Unleashed and Primal Smite as summoner spells of their own (format change, owner
 - ✅ **UI rules** (owner): without the jungle role only plain Smite and no pet in the shop. The jungle role puts Smite into a slot and keeps one Smite there; the picker offers Smite, Unleashed (greyed out without a pet) and the three Primal Smites by pet. Picking Primal Smite sets the jungle reward and takes the pet out of the items, another Smite takes the reward back. An upgrade swaps with Smite in the other slot. Leaving the jungle role turns an upgrade back into Smite; Unleashed Smite whose pet was sold stays, marked red like an item
 - Open: their rules (damage and slow against champions, Primal's passives: Scorchclaw's Ember burn and slow, Mosstomper's shield, Gustwalker's movement speed) by hand or `/draft`, after the next patch load
 
+
+### Raspberry Pi dev deploy
+
+First deploy 2026-12-14 on the Pi 4 (2 GB RAM, Debian 12 aarch64, SD card, checkout in `~/docker-data/Liandrys2`), reachable in the whole LAN.
+
+- ✅ **No swapped lines:** `docker-compose.rpi.yml` holds everything Pi-only (the DB connection already came from env vars): the unofficial Mongo 7.0.4 image (official MongoDB ≥ 5 needs ARMv8.2, the Pi 4 is ARMv8.0), WiredTiger's cache capped at 0.25 GB (the default takes half of RAM - 1 GB, next to two APIs and two Vite servers), `restart: unless-stopped`
+- ✅ **Dev mode through Phase 6** (owner), the production build (built Vite behind a web server, uvicorn without reload) after
+- ✅ **The local DB is the source of truth** (owner): nothing is entered on the Pi, `scripts/deploy-pi.sh data` replaces its DB and images with the local ones. The Pi's Mongo image has no database tools, so the local container restores over the network (`surfer.fritz.box:27017`); `code` pulls the pushed `main` there and rebuilds (`--build` brings new requirements such as Pillow)
+- ✅ **No auth in the LAN** (owner): only family and guests in the WiFi, no port forwarding on the router; a guest's change is gone with the next `data`

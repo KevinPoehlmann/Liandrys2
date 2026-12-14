@@ -7,18 +7,19 @@
 set -euo pipefail
 
 PI="${PI:-2quao@surfer}"
-PI_DIR="${PI_DIR:-Liandrys2}"
-DB_CONTAINER="liandrys-database"
-MONGO_AUTH="--username=root --password=example --authenticationDatabase=admin"
+PI_DIR="${PI_DIR:-docker-data/Liandrys2}"
+PI_MONGO="mongodb://root:example@${PI_MONGO_HOST:-surfer.fritz.box}:27017/?authSource=admin"
+LOCAL_MONGO="mongodb://root:example@localhost:27017/?authSource=admin"
 COMPOSE="docker compose -f docker-compose.yml -f docker-compose.rpi.yml"
 
 deploy_code() {
     ssh "$PI" "cd $PI_DIR && git pull --ff-only && $COMPOSE up -d --build --remove-orphans"
 }
 
+# The Pi's unofficial Mongo image has no database tools, so the local container restores over the network.
 deploy_data() {
-    docker exec "$DB_CONTAINER" mongodump $MONGO_AUTH --db=liandrys --archive --gzip \
-        | ssh "$PI" "docker exec -i $DB_CONTAINER mongorestore $MONGO_AUTH --archive --gzip --drop"
+    docker exec liandrys-database sh -c \
+        "mongodump --uri='$LOCAL_MONGO' --db=liandrys --archive | mongorestore --uri='$PI_MONGO' --archive --drop"
     tar -czf - -C backend/src images \
         | ssh "$PI" "tar -xzf - -C $PI_DIR/backend/src"
 }

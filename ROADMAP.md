@@ -90,7 +90,7 @@ Node 26, the user API for the new UI and the role quests done (decisions "Node 2
   - Item shop: the order of the stat filters like the in-game shop (a screenshot from the game), an icon for "Has an active"; what the detail column on the right shows and how (today name, gold, stats; the description comes with the tooltips)
   - Distance: move it somewhere else (where is open)
   - Header: maybe the patch picker and "Use unvalidated drafts" up there
-- [ ] Raspberry Pi: deploy the V1 user side (pull and rebuild in one step, check that Pillow installs on ARM), and deploy without swapping lines (env vars / override file; from the backlog). Started: `docker-compose.rpi.yml` + `scripts/deploy-pi.sh` (dev mode until Phase 6 ends, production build after; the local DB is the source of truth, `data` copies it over); left: the first deploy on the Pi
+- [x] Raspberry Pi dev deploy (decisions "Raspberry Pi dev deploy"): `scripts/deploy-pi.sh code|data|all`; the production build after Phase 6
 
 ## Phase 6: AI drafts, improved and scaled
 
