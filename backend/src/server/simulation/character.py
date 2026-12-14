@@ -1416,7 +1416,7 @@ class Character():
     def _basic_attack_event(self, action: Action) -> RuleEvent:
         # The damage is chosen at the start, blind at the launch (Simulation._launch).
         event = RuleEvent(rule=self._default_attack_rule(), slot=ActionType.BA, owner=action.actor, target=action.target,
-                          crit=action.crit)
+                          crit=action.crit, attack=True)
         replaced = self._attack_damage_override()
         if replaced is None:
             return event

@@ -199,7 +199,7 @@ def action_effect_aa(aatrox_with_items) -> ActionEffect:
     rule = Rule(actions=[damage], speed="0")  # Aatrox is melee, no missile
     return ActionEffect(
         tick=7,
-        rule_events=[RuleEvent(rule=rule, slot=ActionType.BA, owner=Actor.BLUE, target=Actor.RED)]
+        rule_events=[RuleEvent(rule=rule, slot=ActionType.BA, owner=Actor.BLUE, target=Actor.RED, attack=True)]
     )
 
 

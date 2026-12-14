@@ -53,6 +53,7 @@ QueueEntry = RuleEvent | AttackLaunch | BuffEnd | BuffTick | ChannelEnd | DashEn
 
 # A blinded attack misses: no damage, so no on-hit or on-get-hit either (on-attack effects still fire at the launch).
 MISSED_ATTACK = Rule(actions=[])
+ATTACK_TRIGGERS = {Trigger.ON_ATTACK_START, Trigger.ON_ATTACK}
 
 # Statuses that are crowd control; Grievous Wounds and untargetability aren't.
 CROWD_CONTROL = set(StatusType) - {StatusType.GRIEVOUS_WOUNDS, StatusType.UNTARGETABLE, StatusType.INVULNERABLE, StatusType.REPLACE}
@@ -482,7 +483,8 @@ class Simulation():
         if slot_key in self.last_actions:
             self.last_actions[slot_key].cooldown_ready = self._cooldown_ready(*slot_key)
         if is_attack:
-            self._fire(Trigger.ON_ATTACK_START, action.actor, action.target, action.action_type, start, cast=cast)
+            self._fire(Trigger.ON_ATTACK_START, action.actor, action.target, action.action_type, start, cast=cast,
+                       crit=action.crit)
         elif character.counts_as_cast(action.action_type, start):
             # The cast event comes at the start of the cast time (Spellblade, Riven's Runic Blade).
             self._fire(Trigger.ON_CAST, action.actor, action.target, action.action_type, start, cast=cast)
@@ -504,7 +506,7 @@ class Simulation():
         if action.actor in self.windups:
             self.windups[action.actor].restart = None  # the lane moved on during a cancelable windup
         if is_attack:
-            self._fire(Trigger.ON_ATTACK, action.actor, action.target, action.action_type, end, cast=cast)
+            self._fire(Trigger.ON_ATTACK, action.actor, action.target, action.action_type, end, cast=cast, crit=action.crit)
             self.windups[action.actor] = Windup(cast, start, end, character.windup_uncancellable(), requested)
         # The clock stays at the start: only the caster waits for its cast time or windup, the enemy acts meanwhile.
         # Slots that cancel the windup may start right away, and the next delay counts from the start then.
@@ -534,18 +536,21 @@ class Simulation():
 
 
     def _fire(self, trigger: Trigger, actor: Actor, counterpart: Actor, source: ActionType, tick: int,
-              values: dict[str, float] | None = None, cast: int | None = None, damage_factor: float = 1) -> None:
-        for event in self._triggered_events(trigger, actor, counterpart, source, values=values, cast=cast, damage_factor=damage_factor):
+              values: dict[str, float] | None = None, cast: int | None = None, damage_factor: float = 1,
+              crit: bool | None = None) -> None:
+        events = self._triggered_events(trigger, actor, counterpart, source, crit=crit, values=values, cast=cast,
+                                        damage_factor=damage_factor, attack=trigger in ATTACK_TRIGGERS)
+        for event in events:
             self._queue_rule(event, tick)
 
 
     def _triggered_events(self, trigger: Trigger, actor: Actor, counterpart: Actor, source: ActionType,
                           crit: bool | None = None, values: dict[str, float] | None = None, cast: int | None = None,
-                          damage_factor: float = 1) -> list[RuleEvent]:
+                          damage_factor: float = 1, attack: bool = False) -> list[RuleEvent]:
         # Rules are collected before any of them runs, so a buff created by this event can't react to it.
         return [
             RuleEvent(rule=rule, slot=slot, owner=self._actor_of(owner), target=counterpart, bearer=actor if buff else None,
-                      buff=buff, crit=crit, values=values or {}, cast=cast, damage_factor=damage_factor)
+                      buff=buff, crit=crit, values=values or {}, cast=cast, damage_factor=damage_factor, attack=attack)
             for rule, slot, owner, buff in self.actors[actor].triggered_rules(trigger, source)
         ]
 
@@ -562,7 +567,7 @@ class Simulation():
         for target, cast, source in hits:
             factor = self.attack_factors.get(cast, 1)
             events = (self._triggered_events(Trigger.ON_HIT, event.owner, target, source, crit=event.crit, cast=cast,
-                                             damage_factor=factor)
+                                             damage_factor=factor, attack=event.attack)
                       + self._triggered_events(Trigger.ON_GET_HIT, target, event.owner, source, cast=cast))
             for triggered in self._now_or_queued(events, tick):
                 on_hit.extend(self._run_rule(triggered, tick))
@@ -834,7 +839,20 @@ class Simulation():
         stacks, elapsed = (instance.stacks, bearer.buff_elapsed(instance)) if instance else (0, 0.0)
         slot = event.formula_slot or event.slot
         context = self.actors[event.owner].formula_context(slot, target=self.actors[target], stacks=stacks, elapsed=elapsed)
-        return replace(context, event_values=event.values)
+        return replace(context, event_values=event.values, crit=self._crit_variable(event))
+
+
+    def _crit_variable(self, event: RuleEvent) -> float:
+        # 1 or 0 for a picked crit, else the expected value; an ability that isn't an attack doesn't crit.
+        if not event.attack:
+            return 0.0
+        if event.crit is not None:
+            return float(event.crit)
+        return self._crit_chance(event)
+
+
+    def _crit_chance(self, event: RuleEvent) -> float:
+        return min(self.actors[event.owner].crit_source().get_stat(Stat.CRIT_P), 1)
 
 
     def _schedule_interval(self, bearer: Actor, instance: BuffInstance) -> None:
@@ -898,7 +916,7 @@ class Simulation():
             target=props.target, amount=props.amount, dmg_type=[DamageType.BASIC],
             dmg_sub_type=DamageSubType.PHYSIC, can_crit=props.can_crit))
         # A new attack: neither the triggering attack's crit choice nor its on-hit factor carries over.
-        hit = replace(event, rule=owner.attack_rule([damage]), cast=cast, crit=None, damage_factor=1,
+        hit = replace(event, rule=owner.attack_rule([damage]), cast=cast, crit=None, attack=True, damage_factor=1,
                       blockable=self._is_blockable(event))
         self._queue_hit(hit, tick + to_ticks(windup))
         if not props.on_attack:
@@ -922,7 +940,7 @@ class Simulation():
             crit_damage = owner.get_stat(Stat.CRIT_DAMAGE)
         if event.crit is not None:
             return crit_damage if event.crit else 1
-        return 1 + min(owner.get_stat(Stat.CRIT_P), 1) * (crit_damage - 1)
+        return 1 + self._crit_chance(event) * (crit_damage - 1)
 
 
     @staticmethod

@@ -141,6 +141,7 @@ class FormulaContext:
     max_rank: int = 0
     stacks: int = 0
     elapsed: float = 0.0
+    crit: float = 0.0  # in an attack's rules: 1/0 for a picked crit, else the crit chance; 0 outside attacks
     slot: ActionType | None = None
     scenario: dict[str, float] = field(default_factory=dict)
     event_values: dict[str, float] = field(default_factory=dict)
@@ -197,6 +198,7 @@ class FormulaNamespace(Mapping[str, float]):
             "rank": context.rank,
             "stacks": context.stacks,
             "elapsed": context.elapsed,
+            "crit": context.crit,
             "distance": context.distance,
         } | ranks | context.scenario | context.event_values
 
@@ -294,7 +296,7 @@ def _by_level(context: FormulaContext) -> Callable[..., float]:
 FUNCTION_NAMES = {"min", "max", "floor", "inf", "by_rank", "by_level"}
 # What simulation.py puts into a triggered rule's event values.
 EVENT_VALUES = {"damage", "health_damage", "dealer_champion", "physical", "magic", "true", "cc", "dot", "each", "channeled"}
-RESERVED_NAMES = {"level", "rank", "stacks", "elapsed", "distance", "cooldown", COOLDOWN_MULTIPLIER, *RANK_VARIABLES,
+RESERVED_NAMES = {"level", "rank", "stacks", "elapsed", "crit", "distance", "cooldown", COOLDOWN_MULTIPLIER, *RANK_VARIABLES,
                   *STAT_VARIABLES, *SLOT_PREFIXES, *FUNCTION_NAMES, *EVENT_VALUES}
 RESERVED_PREFIXES = (TARGET_PREFIX, OWNER_PREFIX, *BUFF_PREFIXES, "tag_", "status_")
 

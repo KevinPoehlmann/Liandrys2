@@ -1,9 +1,10 @@
 import pytest
 
-from src.server.models.enums import ActionType, Actor, DamageSubType, EffectType, OriginKind, Stat, to_ticks
+from src.server.models.enums import (ActionType, Actor, DamageSubType, EffectType, OriginKind, RuleActionType, Stat,
+                                     Trigger, to_ticks)
 from src.server.models.result import Origin
 from src.server.models.request import Action, Rank
-from src.server.models.rule import AttackDamage, Buff
+from src.server.models.rule import AttackDamage, Buff, DamageAction, DamageProps, Target
 from src.server.simulation.character import Character
 from src.server.simulation.simulation import Simulation
 from src.tests.helpers import regenerated_health
@@ -122,6 +123,39 @@ class TestCriticalStrikes():
 
         assert [value for _, value in damage(sim, OriginKind.ABILITY, "Q")] == [pytest.approx(physical(0.95 * VAYNE_AD, DARIUS_ARMOR))]
         assert [value for _, value in damage(sim, OriginKind.ATTACK, "BA")] == [pytest.approx(physical(2 * VAYNE_AD, DARIUS_ARMOR))]
+
+
+    @staticmethod
+    def _riven_with_spellblade(load_champion, load_item, trigger: Trigger, amount: str) -> Character:
+        sheen = load_item("sheen")
+        rule = sheen.passives[0].buffs[0].rules[0]
+        rule.trigger, rule.actions[0].props.amount = trigger, amount
+        return Character(load_champion("riven"), 6, Rank(q=3, w=1, e=1, r=1), [load_item("the_collector"), sheen])
+
+
+    @pytest.mark.parametrize("trigger", [Trigger.ON_HIT, Trigger.ON_ATTACK])
+    @pytest.mark.parametrize("crit, factor", [(None, CRIT_CHANCE), (True, 1), (False, 0)])
+    def test_attack_rules_read_the_crit_choice(self, load_champion, load_item, darius, trigger, crit, factor):
+        # Garen Q's bonus crits by its own factor: `1 + crit * 0.29 / crit_damage` (docs/league-mechanics.md).
+        riven = self._riven_with_spellblade(load_champion, load_item, trigger, "10 + 100 * crit")
+        sim = Simulation(riven, darius)
+
+        sim.do_combo([action(ActionType.Q), action(ActionType.BA, crit)])
+
+        [(_, proc)] = damage(sim, OriginKind.ITEM, "Sheen")
+        assert proc == pytest.approx(physical(10 + 100 * factor, DARIUS_ARMOR))
+
+
+    def test_crit_is_zero_outside_attacks(self, load_champion, load_item, darius):
+        riven = self._riven_with_spellblade(load_champion, load_item, Trigger.ON_HIT, "SpellbladeDamage")
+        on_cast = riven.items[1].passives[0].rules[0]
+        on_cast.actions.append(DamageAction(type_=RuleActionType.DAMAGE, props=DamageProps(
+            target=Target.TARGET, amount="10 + 100 * crit", dmg_sub_type=DamageSubType.PHYSIC)))
+        sim = Simulation(riven, darius)
+
+        sim.do_combo([action(ActionType.Q), action(ActionType.BA, crit=True)])
+
+        assert damage(sim, OriginKind.ITEM, "Sheen")[0][1] == pytest.approx(physical(10, DARIUS_ARMOR))
 
 
 class TestDeath():

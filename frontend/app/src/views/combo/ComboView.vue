@@ -48,8 +48,8 @@
                     :champion="selected ? champions[selected.side].name : ''"
                     :other-events="selected ? events[otherSide(selected.side)] : []"
                     :error="failure && sameRef(failure.ref, selected) ? failure.shown.detail : null"
-                    :inputs="selectedInputs" @param="(input, value) => setValue(selectedAction!.params, input, value)"
-                    @delay="s => (selectedAction!.delay = s)" @crit="c => (selectedAction!.crit = c)"
+                    :inputs="selectedInputs" :crit-note="selectedCritNote" @param="(input, value) => setValue(selectedAction!.params, input, value)"
+                    @delay="s => (selectedAction!.delay = s)" @crit="c => setCrit(variant.lanes, selectedAction!, c, chanceOf)"
                     @move="by => moveAction(selectedLane!, selectedAction!.id, by)" @remove="removeSelected" />
     </section>
 
@@ -69,6 +69,8 @@ import { type PatchData, loadPatch, paletteSlots, slotInfo, unitOf } from './cat
 import { HOTKEYS, isTyping } from './hotkeys'
 import { castInputs, fitValues, scenarioInputs, setValue } from './inputs'
 import { type LaneLayout, laneEvents, layoutLane } from './layout'
+import { critForNewAttack, critNote, setCrit } from './crits'
+import { snapshotAt } from './stats'
 import { type ComboAction, type ComboRef, moveAction, newAction, newVariant, otherSide, removeAction, toRequest } from './variant'
 import ActionDetail from './ActionDetail.vue'
 import ActionPalette from './ActionPalette.vue'
@@ -261,6 +263,25 @@ const selectedInputs = computed(() =>
     ? castInputs(setupInfo.value[selected.value.side].inputs, selectedAction.value.slot)
     : [])
 
+// The lane's attacks against one target share the pseudo-random streak; each uses its crit chance at its start.
+const selectedCritNote = computed(() => {
+  if (!selected.value || selectedAction.value?.slot !== 'ba') return null
+  const side = selected.value.side
+  const attacks = variant.value.lanes[side].filter(a => a.slot === 'ba')
+  return critNote(attacks.map(a => a.crit), attacks.map(a => critChanceAt(side, a.id)))
+})
+
+// A new attack, not simulated yet, gets the chance at the lane's end.
+function critChanceAt(side: Side, actionId: number): number {
+  const blocks = layouts.value?.[side].blocks ?? []
+  const runs = blocks.filter(b => b.actionId === actionId)
+  const tick = runs.length ? runs[runs.length - 1].start : blocks.length ? blocks[blocks.length - 1].end : null
+  const snapshot = tick !== null && result.value ? snapshotAt(result.value.response, side, tick) : null
+  return snapshot?.stats.crit_chance ?? setupInfo.value?.[side].stats.crit_chance ?? 0
+}
+
+const chanceOf = (side: Side, attack: ComboAction) => critChanceAt(side, attack.id)
+
 function select(side: Side, actionId: number) {
   selected.value = { side, actionId }
   active.value = side
@@ -269,6 +290,7 @@ function select(side: Side, actionId: number) {
 function add(slot: ActionType) {
   if (!data.value || !canAct(active.value) || info(active.value, slot).rank === 0) return
   const action = newAction(slot)
+  if (slot === 'ba') action.crit = critForNewAttack(variant.value.lanes, active.value, chanceOf, critChanceAt(active.value, action.id))
   variant.value.lanes[active.value].push(action)
   select(active.value, action.id)
 }

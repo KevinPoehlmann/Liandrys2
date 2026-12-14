@@ -79,6 +79,12 @@ class TestVariables():
         assert evaluate_formula("bonus_crit_damage", context) == pytest.approx(0.3)
 
 
+    def test_crit_is_zero_by_default(self, vayne):
+        assert evaluate_formula("crit", FormulaContext(source=vayne)) == 0
+        assert evaluate_formula("1 + crit * 0.29 / 2", FormulaContext(source=vayne, crit=1)) == pytest.approx(1.145)
+        assert is_reserved("crit")
+
+
     def test_hp_variables(self, darius):
         context = FormulaContext(source=darius)
 

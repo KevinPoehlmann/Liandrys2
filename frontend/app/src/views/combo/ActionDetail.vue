@@ -38,9 +38,10 @@
         </span>
         <span v-if="action.slot === 'ba'" class="field">Crit
           <span class="seg">
-            <button v-for="[value, text] in CRIT" :key="text" :class="{ on: action.crit === value }"
+            <button v-for="[value, text, title] in CRIT" :key="text" :class="{ on: action.crit === value }" :title="title"
                     @click="emit('crit', value)">{{ text }}</button>
           </span>
+          <span v-if="critText" class="note">{{ critText }}</span>
         </span>
         <InputField v-for="input in inputs" :key="input.name" :input="input" :value="valueOf(action.params, input)"
                     @set="value => emit('param', input, value as number)" />
@@ -60,6 +61,7 @@ import { AXIS } from './axis'
 import type { SlotInfo } from './catalog'
 import { type Block, type Gap, type GapKind, type LaneEvent, delayFor } from './layout'
 import { valueOf } from './inputs'
+import type { CritNote } from './crits'
 import type { ComboAction } from './variant'
 import InputField from './InputField.vue'
 
@@ -72,6 +74,7 @@ const props = defineProps<{
   otherEvents: LaneEvent[]
   error: string | null
   inputs: ScenarioInput[]  // the per-cast inputs of the action's slot
+  critNote: CritNote | null
 }>()
 
 const emit = defineEmits<{
@@ -85,10 +88,22 @@ const emit = defineEmits<{
 const axis = inject(AXIS)!
 const listOpen = ref(false)
 
-const CRIT: [boolean | null, string][] = [[null, 'expected'], [true, 'crit'], [false, 'no crit']]
+// Expected or picked holds for every attack of the combo; picking one picks the others by their crit chance.
+const CRIT: [boolean | null, string, string][] = [
+  [null, 'expected', 'Every attack of the combo deals its average: damage × (1 + crit chance × (crit damage − 1))'],
+  [true, 'crit', 'Pick every attack of the combo; the others crit by their crit chance (every 4th at 25 %)'],
+  [false, 'no crit', 'Pick every attack of the combo; the others crit by their crit chance (every 4th at 25 %)']
+]
 const WAIT_TEXT: Record<GapKind, string> = { delay: 'delay', cooldown: 'waits for its cooldown', cc: 'waits out CC', waiting: 'waits' }
 
 const seconds = (ticks: number) => `${toSeconds(ticks)} s`
+const critText = computed(() => {
+  const note = props.critNote
+  if (!note) return null
+  if (note.kind === 'expected') return null  // explained by the button's title
+  const percent = (note.probability * 100).toFixed(note.probability < 0.1 ? 1 : 0)
+  return `${note.crits} of ${note.attacks} attacks crit: ${percent} % (pseudo-random, estimate)`
+})
 const waits = computed(() => props.gaps.filter(g => g.kind !== 'delay'))
 // Only moments the action can still reach: its delay can't go below 0.
 const laterEvents = computed(() => props.otherEvents.filter(e => props.block?.anchor != null && e.tick >= props.block.anchor))
