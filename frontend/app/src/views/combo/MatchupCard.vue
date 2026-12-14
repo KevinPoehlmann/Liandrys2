@@ -11,7 +11,8 @@
         <img v-for="(icon, i) in summonerIcons" :key="'s' + i" :src="icon" class="small" alt="">
         <span class="gap" />
         <img v-for="(icon, i) in itemIcons" :key="'i' + i" :src="icon" class="small" alt="">
-        <img v-for="icon in questIcon" :key="icon" :src="icon" class="small quest" alt="" title="role quest completed">
+        <img v-for="icon in questIcon" :key="icon" :src="icon" class="small quest" alt=""
+             :title="build.roleQuest ? 'role quest completed' : 'role'">
       </div>
       <div class="note">{{ keystone ? `${keystone} · ` : '' }}{{ open ? 'close setup ▴' : 'edit setup ▾' }}</div>
     </div>
@@ -40,10 +41,7 @@ const icons = <T extends { image: { full: string; group: string } }>(entries: (T
 
 const summonerIcons = computed(() => icons(props.build.summonerspells.map(key => props.data?.summonerspells.find(s => s.key === key))))
 const itemIcons = computed(() => icons(props.build.items.map(id => props.data?.items.find(i => i.item_id === id))))
-const questIcon = computed(() => {
-  const role = props.data?.items.find(i => i.item_id === props.build.roleQuest)?.role
-  return role && !props.build.dummy ? [POSITION_ICONS[role]] : []
-})
+const questIcon = computed(() => props.build.role && !props.build.dummy ? [POSITION_ICONS[props.build.role]] : [])
 
 const keystone = computed(() => {
   const ref = props.build.runes.find(r => r.row === 0)

@@ -5,8 +5,10 @@ from datetime import datetime
 from src.server.loader.champion_source import CDRAGON, fetch_wiki_page, loc_keys
 from src.server.loader.helper import SafeSession
 from src.server.loader.included_texts import with_included
+from src.server.loader.item_source import item_record
 from src.server.loader.lua import parse_lua_table
 from src.server.loader.patchexceptions import LoadError, PatcherError
+from src.server.loader.summonerspell_builder import SMITE, SMITE_UPGRADES, smite_pet
 from src.server.models.json_validation import SummonerspellJson, SummonerspellsJson
 from src.server.models.summonerspell import RawSummonerspell
 
@@ -51,10 +53,15 @@ def spell_strings(strings: dict[str, str], record: dict) -> dict[str, str]:
 
 
 async def load_raw_summonerspell(session: SafeSession, key: str, wiki_name: str, patch: str, build: str,
-                                 shared: dict, strings: dict[str, str], spell_data: dict[str, dict]) -> RawSummonerspell:
+                                 shared: dict, strings: dict[str, str], spell_data: dict[str, dict],
+                                 items: dict | None = None) -> RawSummonerspell:
+    """`items` (items.cdtb.bin.json) only for Primal Smite, whose pet item holds its passive's numbers."""
     record = spell_record(shared, key)
+    pet = smite_pet(record)
     return RawSummonerspell(
         key=key, patch=patch, build=build, fetched_at=datetime.now(), cdragon=record,
+        base=spell_record(shared, SMITE) if key in SMITE_UPGRADES else None,
+        pet=item_record(items or {}, pet) if pet else None,
         strings=spell_strings(strings, record), spell_data=spell_data.get(wiki_name, {}),
         wiki=await _article_or_nothing(session, wiki_name),
     )

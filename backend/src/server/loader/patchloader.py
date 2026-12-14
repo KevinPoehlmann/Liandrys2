@@ -34,8 +34,8 @@ from src.server.loader.rune_builder import (SHARD_TREE_ID, RuneEntry, build_rune
 from src.server.loader.rune_builder import wiki_mismatches as rune_wiki_mismatches
 from src.server.loader.rune_source import (fetch_perks_bin, fetch_rune_trees, fetch_rune_wiki_pages, load_raw_rune,
                                            perk_records, tree_icons)
-from src.server.loader.summonerspell_builder import (build_summonerspell, patch_summonerspell, rift_spells,
-                                                     spell_from_document, summoner_spell)
+from src.server.loader.summonerspell_builder import (SMITE_UPGRADES, build_summonerspell, patch_summonerspell,
+                                                     rift_spells, spell_from_document, summoner_spell)
 from src.server.loader.summonerspell_builder import wiki_mismatches as spell_wiki_mismatches
 from src.server.loader.summonerspell_source import (fetch_shared_bin, fetch_spell_data, fetch_summonerspell_list,
                                                     load_raw_summonerspell)
@@ -78,6 +78,7 @@ class SpellSources:
     shared: dict
     strings: dict[str, str]
     spell_data: dict[str, dict]
+    items: dict  # items.cdtb.bin.json for Primal Smite's pets; empty without Smite's upgrades
 
 
 @dataclass
@@ -725,14 +726,16 @@ async def _old_spells(old_champion: Champion, old_patch: NewPatch) -> dict[str, 
 
 async def load_all_summonerspells(spells: list[SummonerspellJson], session: SafeSession, patch: NewPatch,
                                   names: NameDictionary = NameDictionary()) -> None:
-    sources = await _spell_sources(session, patch)
+    sources = await _spell_sources(session, patch, spells)
     await _each_summonerspell(spells, lambda entry: load_summonerspell(entry, session, patch, sources, names), "load")
 
 
-async def _spell_sources(session: SafeSession, patch: NewPatch) -> SpellSources:
+async def _spell_sources(session: SafeSession, patch: NewPatch, spells: list[SummonerspellJson]) -> SpellSources:
     version = cdragon_folder(patch)
+    upgrades = any(entry.id_ in SMITE_UPGRADES for entry in spells)
     return SpellSources(build=await fetch_build(session, version), shared=await fetch_shared_bin(session, version),
-                        strings=await fetch_strings(session, version), spell_data=await _spell_data_or_nothing(session))
+                        strings=await fetch_strings(session, version), spell_data=await _spell_data_or_nothing(session),
+                        items=await fetch_items_bin(session, version) if upgrades else {})
 
 
 async def _spell_data_or_nothing(session: SafeSession) -> dict[str, dict]:
@@ -778,7 +781,8 @@ async def _stored_raw_summonerspell(entry: SummonerspellJson, session: SafeSessi
 async def _downloaded_raw_summonerspell(entry: SummonerspellJson, session: SafeSession, patch: NewPatch,
                                         sources: SpellSources, names: NameDictionary) -> RawSummonerspell:
     raw = await load_raw_summonerspell(session, entry.id_, names.wiki_name(entry.id_, entry.name), patch.patch,
-                                       sources.build, sources.shared, sources.strings, sources.spell_data)
+                                       sources.build, sources.shared, sources.strings, sources.spell_data,
+                                       sources.items)
     if not raw.wiki:
         patch_logger.warning(f"[SUMMONERSPELL] [WIKI] [{entry.name}] No wiki article found")
     if not raw.spell_data:
@@ -805,7 +809,7 @@ async def patch_all_summonerspells(spells: list[SummonerspellJson], notes: dict,
                                    patch: NewPatch, old_patch: NewPatch, names: NameDictionary = NameDictionary()) -> None:
     """Spells of the old patch are patched forward, new ones get a first load, missing ones are left behind.
     `notes` are the patch notes' {"changed": {spell: [lines]}, ...}, with Data Dragon's names."""
-    sources = await _spell_sources(session, patch)
+    sources = await _spell_sources(session, patch, spells)
     previous = {spell.key: spell for spell in await db.fetch_summonerspells_by_patch(old_patch.patch)}
     patch.summonerspell_count = len(spells)
     for key in previous.keys() - {entry.id_ for entry in spells}:
@@ -840,7 +844,7 @@ async def hotfix_all_summonerspells(spells: list[SummonerspellJson], notes: dict
     """`notes` are the hotfixes' {spell: [lines]}, with Data Dragon's names."""
     if not spells:
         return 0
-    sources = await _spell_sources(session, patch)
+    sources = await _spell_sources(session, patch, spells)
     current = {spell.key: spell for spell in await db.fetch_summonerspells_by_patch(patch.patch)}
 
     async def load(entry: SummonerspellJson) -> None:

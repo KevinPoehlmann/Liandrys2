@@ -1,0 +1,699 @@
+{
+ "Items/1101": {
+  "mDisplayName": "Item_1101_Name",
+  "mRequiredSpellName": "SummonerSmite",
+  "mDisabledDescriptionOverride": "game_item_requiresSmite",
+  "itemID": 1101,
+  "maxStack": 1,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "Items/ItemGroups/GoldItems",
+   "Items/ItemGroups/BaseJungleItems",
+   "{3aa8b165}",
+   "Items/ItemGroups/DoransItems",
+   "{ceef1d33}"
+  ],
+  "price": 450,
+  "epicness": 1,
+  "mEffectAmount": [
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "mDataValues": [
+   {
+    "mName": "Omnivamp",
+    "mValue": 0.07000000029802322,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "AvatarMonsterDR",
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "AvatarMaxHPBurnTotal",
+    "mValue": 0.05000000074505806,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "AvatarBurnDuration",
+    "mValue": 4.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "AvatarSlowAmount",
+    "mValue": 0.30000001192092896,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "AvatarSlowDuration",
+    "mValue": 3.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "AvatarDistPerStack",
+    "mValue": 60.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "AvatarMaxStacks",
+    "mValue": 100.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "AvatarTickRatePerXSeconds",
+    "mValue": 1.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "AvatarPassiveHaste",
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "AvatarAoERadius",
+    "mValue": 250.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "TotalCounters",
+    "mValue": 35.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "Breakpoint1",
+    "mValue": 20.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "ChampKillAmount",
+    "mValue": 1.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "MonsterKillAmount",
+    "mValue": 1.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "EpicKillAmount",
+    "mValue": 1.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "StacksPerHalfSec",
+    "mValue": 3.0,
+    "__type": "ItemDataValue"
+   }
+  ],
+  "DataValuesModeOverride": {
+   "NEXUSBLITZ": {
+    "DataValues": [
+     {
+      "mName": "Breakpoint1",
+      "mValue": 10.0,
+      "__type": "ItemDataValue"
+     },
+     {
+      "mName": "TotalCounters",
+      "mValue": 20.0,
+      "__type": "ItemDataValue"
+     }
+    ],
+    "__type": "ItemDataValues"
+   },
+   "URF": {
+    "DataValues": [
+     {
+      "mName": "Breakpoint1",
+      "mValue": 10.0,
+      "__type": "ItemDataValue"
+     },
+     {
+      "mName": "TotalCounters",
+      "mValue": 20.0,
+      "__type": "ItemDataValue"
+     }
+    ],
+    "__type": "ItemDataValues"
+   },
+   "SWIFTPLAY": {
+    "DataValues": [
+     {
+      "mName": "Breakpoint1",
+      "mValue": 15.0,
+      "__type": "ItemDataValue"
+     },
+     {
+      "mName": "TotalCounters",
+      "mValue": 25.0,
+      "__type": "ItemDataValue"
+     }
+    ],
+    "__type": "ItemDataValues"
+   }
+  },
+  "mItemCalculations": {
+   "ManaRestoreForTooltip": {
+    "mFormulaParts": [
+     {
+      "mLevel1Value": 8.0,
+      "mInitialBonusPerLevel": 0.6000000238418579,
+      "__type": "ByCharLevelBreakpointsCalculationPart"
+     }
+    ],
+    "__type": "GameCalculation"
+   },
+   "{d6e1c2e4}": {
+    "mExpandedTooltipCalculationDisplay": 5,
+    "tooltipOnly": true,
+    "mFormulaParts": [
+     {
+      "mDataValue": "{f938ce68}",
+      "__type": "NamedDataValueCalculationPart"
+     },
+     {
+      "mPart1": {
+       "mDataValue": "Breakpoint1",
+       "__type": "NamedDataValueCalculationPart"
+      },
+      "mPart2": {
+       "mNumber": -1.0,
+       "__type": "NumberCalculationPart"
+      },
+      "__type": "ProductOfSubPartsCalculationPart"
+     }
+    ],
+    "__type": "GameCalculation"
+   }
+  },
+  "sellBackModifier": 0.0,
+  "mCategories": [
+   "Jungle"
+  ],
+  "mItemDataAvailability": {
+   "mInStore": true,
+   "__type": "ItemDataAvailability"
+  },
+  "mItemAttributes": [
+   8,
+   1,
+   4,
+   16,
+   2,
+   32
+  ],
+  "mItemDataClient": {
+   "mTooltipData": {
+    "mObjectName": "1101",
+    "mFormat": "{32559c50}",
+    "mLocKeys": {
+     "keyName": "Item_1101_Name",
+     "keyBrief": "Item_1039_Brief",
+     "keyTooltip": "Item_1101_Tooltip",
+     "keyColloquialism": "Item_1101_Colloquialism",
+     "keyTooltipExtended": "Item_1101_TooltipExtended",
+     "keySecondaryBrief": "Item_Unique_Doran",
+     "keyShopOnlyText": "Item_Smite_Required_Check"
+    },
+    "mLists": {
+     "Stats": {
+      "__type": "TooltipInstanceList"
+     }
+    },
+    "__type": "TooltipInstanceItem"
+   },
+   "mDescription": "GeneratedTip_Item_1101_Description",
+   "mDynamicTooltip": "GeneratedTip_Item_1101_TooltipInventory",
+   "mShopTooltip": "GeneratedTip_Item_1101_TooltipShop",
+   "inventoryIcon": "assets/items/icons2d/1101_jungle_t1_scorchclawpup.dds",
+   "InventoryIconSmall": "ASSETS/Items/Icons2D/AutoAtlas/SmallIcons/1101_Jungle_T1_ScorchclawPup.png",
+   "InventoryIconLarge": "ASSETS/Items/Icons2D/AutoAtlas/LargeIcons/1101_Jungle_T1_ScorchclawPup.png",
+   "epicness": 0,
+   "__type": "ItemDataClient"
+  },
+  "mVFXResourceResolver": {
+   "resourceMap": {
+    "{1e62fe73}": "{00000000}",
+    "1101_AvatarUpgrade": "Items/1101/Particles/1101_AvatarUpgrade",
+    "1101_Avatarchild": "Items/1101/Particles/1101_Avatarchild",
+    "{2cc80df1}": "Characters/SRU_Jungle_Companions/Skins/Skin1/Particles/SRU_Jungle_Companions_Skin01_Cat_Hit_Large",
+    "{ae1233f5}": "Characters/SRU_Jungle_Companions/Skins/Skin1/Particles/SRU_Jungle_Companions_Skin01_Cat_Hit_Small",
+    "1101_Stacks_Ready": "Items/1101/Particles/1101_Stacks_Ready",
+    "1101_Debuff_tar": "Items/1101/Particles/1101_Debuff_tar",
+    "1101_Avatar_Dot": "Items/1101/Particles/1101_Avatar_Dot",
+    "1101_Stacks_ReadyPersistent": "Items/1101/Particles/1101_Stacks_ReadyPersistent",
+    "1101_SmiteUpgrade": "Items/1101/Particles/1101_SmiteUpgrade",
+    "1101_RecPathIndicator": "Items/1101/Particles/1101_RecPathIndicator",
+    "1101_Avatar_Apply": "Items/1101/Particles/1101_Avatar_Apply"
+   },
+   "__type": "ResourceResolver"
+  },
+  "__type": "ItemData"
+ },
+ "Items/1102": {
+  "mDisplayName": "Item_1102_Name",
+  "mRequiredSpellName": "SummonerSmite",
+  "mDisabledDescriptionOverride": "game_item_requiresSmite",
+  "itemID": 1102,
+  "maxStack": 1,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "Items/ItemGroups/GoldItems",
+   "Items/ItemGroups/BaseJungleItems",
+   "{3aa8b165}",
+   "Items/ItemGroups/DoransItems",
+   "{ceef1d33}"
+  ],
+  "price": 450,
+  "epicness": 1,
+  "mEffectAmount": [
+   60.0,
+   25.0,
+   5.0,
+   8.0
+  ],
+  "mDataValues": [
+   {
+    "mName": "Omnivamp",
+    "mValue": 0.07000000029802322,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "AvatarCampMoveSpeed",
+    "mValue": 0.30000001192092896,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "CampMSDuration",
+    "mValue": 1.5,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "AvatarMonsterDR",
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "TotalCounters",
+    "mValue": 35.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "Breakpoint1",
+    "mValue": 20.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "ChampKillAmount",
+    "mValue": 1.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "MonsterKillAmount",
+    "mValue": 1.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "EpicKillAmount",
+    "mValue": 1.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "AvatarEnhancedCampMS",
+    "mValue": 0.44999998807907104,
+    "__type": "ItemDataValue"
+   }
+  ],
+  "DataValuesModeOverride": {
+   "NEXUSBLITZ": {
+    "DataValues": [
+     {
+      "mName": "Breakpoint1",
+      "mValue": 10.0,
+      "__type": "ItemDataValue"
+     },
+     {
+      "mName": "TotalCounters",
+      "mValue": 20.0,
+      "__type": "ItemDataValue"
+     }
+    ],
+    "__type": "ItemDataValues"
+   },
+   "URF": {
+    "DataValues": [
+     {
+      "mName": "Breakpoint1",
+      "mValue": 10.0,
+      "__type": "ItemDataValue"
+     },
+     {
+      "mName": "TotalCounters",
+      "mValue": 20.0,
+      "__type": "ItemDataValue"
+     }
+    ],
+    "__type": "ItemDataValues"
+   },
+   "SWIFTPLAY": {
+    "DataValues": [
+     {
+      "mName": "Breakpoint1",
+      "mValue": 15.0,
+      "__type": "ItemDataValue"
+     },
+     {
+      "mName": "TotalCounters",
+      "mValue": 25.0,
+      "__type": "ItemDataValue"
+     }
+    ],
+    "__type": "ItemDataValues"
+   }
+  },
+  "mItemCalculations": {
+   "ManaRestoreForTooltip": {
+    "mFormulaParts": [
+     {
+      "mLevel1Value": 8.0,
+      "mInitialBonusPerLevel": 0.6000000238418579,
+      "__type": "ByCharLevelBreakpointsCalculationPart"
+     }
+    ],
+    "__type": "GameCalculation"
+   },
+   "{d6e1c2e4}": {
+    "mExpandedTooltipCalculationDisplay": 5,
+    "tooltipOnly": true,
+    "mFormulaParts": [
+     {
+      "mDataValue": "{f938ce68}",
+      "__type": "NamedDataValueCalculationPart"
+     },
+     {
+      "mPart1": {
+       "mDataValue": "Breakpoint1",
+       "__type": "NamedDataValueCalculationPart"
+      },
+      "mPart2": {
+       "mNumber": -1.0,
+       "__type": "NumberCalculationPart"
+      },
+      "__type": "ProductOfSubPartsCalculationPart"
+     }
+    ],
+    "__type": "GameCalculation"
+   }
+  },
+  "sellBackModifier": 0.0,
+  "mCategories": [
+   "Jungle"
+  ],
+  "mItemDataAvailability": {
+   "mInStore": true,
+   "__type": "ItemDataAvailability"
+  },
+  "mItemAttributes": [
+   8,
+   1,
+   4,
+   16,
+   2,
+   32
+  ],
+  "mItemDataClient": {
+   "mTooltipData": {
+    "mObjectName": "1102",
+    "mFormat": "{32559c50}",
+    "mLocKeys": {
+     "keyName": "Item_1102_Name",
+     "keyBrief": "Item_1102_Brief",
+     "keyTooltip": "Item_1102_Tooltip",
+     "keyColloquialism": "Item_1102_Colloquialism",
+     "keyTooltipExtended": "Item_1102_TooltipExtended",
+     "keySecondaryBrief": "Item_Unique_Doran",
+     "keyShopOnlyText": "Item_Smite_Required_Check"
+    },
+    "mLists": {
+     "Stats": {
+      "__type": "TooltipInstanceList"
+     }
+    },
+    "__type": "TooltipInstanceItem"
+   },
+   "mDescription": "GeneratedTip_Item_1102_Description",
+   "mDynamicTooltip": "GeneratedTip_Item_1102_TooltipInventory",
+   "mShopTooltip": "GeneratedTip_Item_1102_TooltipShop",
+   "inventoryIcon": "assets/items/icons2d/1102_jungle_t1_gustwalkerhatchling.dds",
+   "InventoryIconSmall": "ASSETS/Items/Icons2D/AutoAtlas/SmallIcons/1102_Jungle_T1_GustwalkerHatchling.png",
+   "InventoryIconLarge": "ASSETS/Items/Icons2D/AutoAtlas/LargeIcons/1102_Jungle_T1_GustwalkerHatchling.png",
+   "epicness": 0,
+   "__type": "ItemDataClient"
+  },
+  "mVFXResourceResolver": {
+   "resourceMap": {
+    "{1e62fe73}": "{00000000}",
+    "{1c14b67a}": "Items/1102/Particles/1102_DogSlashAttack",
+    "{d60290f5}": "Characters/SRU_Jungle_Companions/Skins/Skin1/Particles/SRU_Jungle_Companions_Skin01_DogEat_Mis",
+    "{936798d5}": "Characters/SRU_Jungle_Companions/Skins/Skin0/Particles/SRU_Jungle_Companions_Base_DogeEat_Missile_Tar",
+    "1102_AvatarUpgrade": "Items/1102/Particles/1102_AvatarUpgrade",
+    "1102_AvatarChild": "Items/1102/Particles/1102_AvatarChild",
+    "{f9787380}": "Characters/SRU_Jungle_Companions/Skins/Skin0/Particles/SRU_Jungle_Companions_Base_Fox_Hit_Large",
+    "{14e88948}": "Characters/SRU_Jungle_Companions/Skins/Skin0/Particles/SRU_Jungle_Companions_Base_Fox_Hit_Small",
+    "{c59333de}": "Items/1102/Particles/1102_Haste_Buff",
+    "1102_SmiteUpgrade": "Items/1102/Particles/1102_SmiteUpgrade",
+    "1102_RecPathIndicator": "Items/1102/Particles/1102_RecPathIndicator",
+    "1102_Debuff_tar": "Items/1102/Particles/1102_Debuff_tar"
+   },
+   "__type": "ResourceResolver"
+  },
+  "__type": "ItemData"
+ },
+ "Items/1103": {
+  "mDisplayName": "Item_1103_Name",
+  "mRequiredSpellName": "SummonerSmite",
+  "itemID": 1103,
+  "maxStack": 1,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "Items/ItemGroups/GoldItems",
+   "Items/ItemGroups/BaseJungleItems",
+   "{3aa8b165}",
+   "Items/ItemGroups/DoransItems",
+   "{ceef1d33}"
+  ],
+  "price": 450,
+  "epicness": 1,
+  "mEffectAmount": [
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "mDataValues": [
+   {
+    "mName": "AvatarMonsterDR",
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "AvatarDamageCD",
+    "mValue": 10.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "TotalCounters",
+    "mValue": 35.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "Breakpoint1",
+    "mValue": 20.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "ChampKillAmount",
+    "mValue": 1.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "MonsterKillAmount",
+    "mValue": 1.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "EpicKillAmount",
+    "mValue": 1.0,
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "TenacityAmount",
+    "__type": "ItemDataValue"
+   },
+   {
+    "mName": "FallOffBuffDuration",
+    "mValue": 1.5,
+    "__type": "ItemDataValue"
+   }
+  ],
+  "DataValuesModeOverride": {
+   "NEXUSBLITZ": {
+    "DataValues": [
+     {
+      "mName": "Breakpoint1",
+      "mValue": 10.0,
+      "__type": "ItemDataValue"
+     },
+     {
+      "mName": "TotalCounters",
+      "mValue": 20.0,
+      "__type": "ItemDataValue"
+     }
+    ],
+    "__type": "ItemDataValues"
+   },
+   "URF": {
+    "DataValues": [
+     {
+      "mName": "Breakpoint1",
+      "mValue": 10.0,
+      "__type": "ItemDataValue"
+     },
+     {
+      "mName": "TotalCounters",
+      "mValue": 20.0,
+      "__type": "ItemDataValue"
+     }
+    ],
+    "__type": "ItemDataValues"
+   },
+   "SWIFTPLAY": {
+    "DataValues": [
+     {
+      "mName": "Breakpoint1",
+      "mValue": 15.0,
+      "__type": "ItemDataValue"
+     },
+     {
+      "mName": "TotalCounters",
+      "mValue": 25.0,
+      "__type": "ItemDataValue"
+     }
+    ],
+    "__type": "ItemDataValues"
+   }
+  },
+  "mItemCalculations": {
+   "ManaRestoreForTooltip": {
+    "mFormulaParts": [
+     {
+      "mLevel1Value": 8.0,
+      "mInitialBonusPerLevel": 0.6000000238418579,
+      "__type": "ByCharLevelBreakpointsCalculationPart"
+     }
+    ],
+    "__type": "GameCalculation"
+   },
+   "MaxShield": {
+    "mFormulaParts": [
+     {
+      "mLevel1Value": 200.0,
+      "mBreakpoints": [
+       {
+        "mLevel": 11,
+        "mBonusPerLevelAtAndAfter": 20.0,
+        "__type": "Breakpoint"
+       }
+      ],
+      "__type": "ByCharLevelBreakpointsCalculationPart"
+     }
+    ],
+    "__type": "GameCalculation"
+   },
+   "{d6e1c2e4}": {
+    "mExpandedTooltipCalculationDisplay": 5,
+    "tooltipOnly": true,
+    "mFormulaParts": [
+     {
+      "mDataValue": "{f938ce68}",
+      "__type": "NamedDataValueCalculationPart"
+     },
+     {
+      "mPart1": {
+       "mDataValue": "Breakpoint1",
+       "__type": "NamedDataValueCalculationPart"
+      },
+      "mPart2": {
+       "mNumber": -1.0,
+       "__type": "NumberCalculationPart"
+      },
+      "__type": "ProductOfSubPartsCalculationPart"
+     }
+    ],
+    "__type": "GameCalculation"
+   }
+  },
+  "sellBackModifier": 0.0,
+  "mCategories": [
+   "Jungle"
+  ],
+  "mItemDataAvailability": {
+   "mInStore": true,
+   "__type": "ItemDataAvailability"
+  },
+  "mItemAttributes": [
+   8,
+   1,
+   4,
+   16,
+   2,
+   32
+  ],
+  "mItemDataClient": {
+   "mTooltipData": {
+    "mObjectName": "1103",
+    "mFormat": "{32559c50}",
+    "mLocKeys": {
+     "keyName": "Item_1103_Name",
+     "keyBrief": "Item_1103_Brief",
+     "keyTooltip": "Item_1103_Tooltip",
+     "keyColloquialism": "Item_1103_Colloquialism",
+     "keyTooltipExtended": "Item_1103_TooltipExtended",
+     "keySecondaryBrief": "Item_Unique_Doran",
+     "keyShopOnlyText": "Item_Smite_Required_Check"
+    },
+    "mLists": {
+     "Stats": {
+      "__type": "TooltipInstanceList"
+     }
+    },
+    "__type": "TooltipInstanceItem"
+   },
+   "mDescription": "GeneratedTip_Item_1103_Description",
+   "mDynamicTooltip": "GeneratedTip_Item_1103_TooltipInventory",
+   "mShopTooltip": "GeneratedTip_Item_1103_TooltipShop",
+   "inventoryIcon": "assets/items/icons2d/1103_jungle_t1_mosstomperseedling.dds",
+   "InventoryIconSmall": "ASSETS/Items/Icons2D/AutoAtlas/SmallIcons/1103_Jungle_T1_MosstomperSeedling.png",
+   "InventoryIconLarge": "ASSETS/Items/Icons2D/AutoAtlas/LargeIcons/1103_Jungle_T1_MosstomperSeedling.png",
+   "epicness": 0,
+   "__type": "ItemDataClient"
+  },
+  "mVFXResourceResolver": {
+   "resourceMap": {
+    "{1e62fe73}": "{00000000}",
+    "1103_AvatarUpgrade": "Items/1103/Particles/1103_AvatarUpgrade",
+    "{cf18438c}": "Items/1103/Particles/1103_1103_AvatarChild",
+    "{5b733e23}": "Characters/SRU_Jungle_Companions/Skins/Skin2/Particles/SRU_Jungle_Companions_Base_Lizard_Hit_Large",
+    "{9182587b}": "Characters/SRU_Jungle_Companions/Skins/Skin2/Particles/SRU_Jungle_Companions_Base_Lizard_Hit_Small",
+    "{e9b6de07}": "Items/1103/Particles/1103_AvatarUpgrade_ShieldCollect",
+    "1103_AvatarUpgrade_Shield": "Items/1103/Particles/1103_AvatarUpgrade_Shield",
+    "1103_Falloff_Buff": "Items/1103/Particles/1103_Falloff_Buff",
+    "1103_Shield_Break": "Items/1103/Particles/1103_Shield_Break",
+    "1103_SmiteUpgrade": "Items/1103/Particles/1103_SmiteUpgrade",
+    "1103_RecPathIndicator": "Items/1103/Particles/1103_RecPathIndicator",
+    "1103_Debuff_tar": "Items/1103/Particles/1103_Debuff_tar"
+   },
+   "__type": "ResourceResolver"
+  },
+  "__type": "ItemData"
+ }
+}

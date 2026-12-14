@@ -29,8 +29,11 @@ def reward(load_item, role: Role) -> Item:
     return item(load_item, f"{role.value} reward", class_=ItemClass.ROLE_QUEST, role=role)
 
 
-def spell(key: str, name: str) -> Summonerspell:
-    return SimpleNamespace(key=key, name=name)
+def spell(key: str, name: str, upgrade_of: str | None = None) -> Summonerspell:
+    return SimpleNamespace(key=key, name=name, upgrade_of=upgrade_of, pet=None, base_key=upgrade_of or key)
+
+
+UNLEASHED = spell("S5_SummonerSmitePlayerGanker", "Unleashed Smite", "SummonerSmite")
 
 
 class TestGroups():
@@ -85,6 +88,7 @@ class TestRequirements():
         pet = needing(load_item, summoner_spell="SummonerSmite")
 
         check_equipment(load_champion("vayne"), 1, [pet], None, [spell("SummonerSmite", "Smite"), None], Actor.BLUE)
+        check_equipment(load_champion("vayne"), 1, [pet], None, [UNLEASHED], Actor.BLUE)
         with pytest.raises(ComboError, match="Locked needs the summoner spell Smite"):
             check_equipment(load_champion("vayne"), 1, [pet], None, [spell("SummonerFlash", "Flash")], Actor.BLUE)
 
@@ -111,6 +115,11 @@ def test_a_summoner_spell_fits_in_one_slot_only(load_champion):
 
     with pytest.raises(ComboError, match="Flash is in both summoner spell slots"):
         check_equipment(load_champion("vayne"), 10, [], None, [flash, flash], Actor.BLUE)
+
+
+def test_an_upgrade_counts_as_its_base_spell(load_champion):
+    with pytest.raises(ComboError, match="Smite and Unleashed Smite are both Smite"):
+        check_equipment(load_champion("vayne"), 10, [], None, [spell("SummonerSmite", "Smite"), UNLEASHED], Actor.BLUE)
 
 
 class TestDuplicateItems():

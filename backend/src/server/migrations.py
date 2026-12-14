@@ -227,7 +227,9 @@ MIGRATIONS: dict[str, list[Migration]] = {
     ],
     "rune": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST, Migration(TOOLTIP_STRINGS, per_document=_rune_tooltip_strings)],
     "summonerspell": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST,
-                      Migration(TOOLTIP_STRINGS, per_document=_summonerspell_tooltip_strings)],
+                      Migration(TOOLTIP_STRINGS, per_document=_summonerspell_tooltip_strings),
+                      Migration("`upgrade_of` and `pet` for Smite's upgrades, none before them (decisions \"Smite "
+                                "upgrades\")", update={"$set": {"upgrade_of": None, "pet": None}})],
 }
 
 

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from src.server.loader.item_source import item_record
 from src.server.loader.lua import parse_lua_table
 from src.server.loader.summonerspell_builder import (build_summonerspell, maps, patch_summonerspell, rift_spells,
                                                      spell_from_document, summoner_spell, wiki_mismatches)
@@ -20,8 +21,11 @@ BUILD = "16.23.8406595+branch.releases-16-23.content.release"
 SHARED = json.loads((CDRAGON / "summonerspells.bin.json").read_text(encoding="utf-8"))
 STRINGS = json.loads((CDRAGON / "summonerspells.strings.json").read_text(encoding="utf-8"))["entries"]
 SPELL_DATA = parse_lua_table((CDRAGON / "spell_data.lua").read_text(encoding="utf-8"))
+PETS = json.loads((CDRAGON / "smite_pets.bin.json").read_text(encoding="utf-8"))
 IGNITE = Path(__file__).parent / "static" / "test_group" / "summonerspells" / "ignite.json"
-WIKI_NAMES = {"SummonerDot": "Ignite", "SummonerSmite": "Smite", "SummonerFlash": "Flash"}
+WIKI_NAMES = {"SummonerDot": "Ignite", "SummonerSmite": "Smite", "SummonerFlash": "Flash",
+              "S5_SummonerSmitePlayerGanker": "Unleashed Smite", "SummonerSmiteAvatarDefensive": "Primal Smite"}
+UNLEASHED, MOSSTOMPER_SMITE = "S5_SummonerSmitePlayerGanker", "SummonerSmiteAvatarDefensive"
 
 
 def entry(key: str = "SummonerDot", modes: list[str] | None = None) -> SummonerspellJson:
@@ -35,11 +39,16 @@ def entry(key: str = "SummonerDot", modes: list[str] | None = None) -> Summoners
         image={"full": f"{key}.png", "sprite": "spell0.png", "group": "spell", "x": 0, "y": 0, "w": 48, "h": 48})
 
 
-def raw(key: str = "SummonerDot", record: dict | None = None, patch: str = "16.23.1") -> RawSummonerspell:
+def raw(key: str = "SummonerDot", record: dict | None = None, patch: str = "16.23.1", base: dict | None = None,
+        pet: dict | None = None) -> RawSummonerspell:
     record = record or spell_record(SHARED, key)
     return RawSummonerspell(key=key, patch=patch, build=BUILD, fetched_at=datetime(2026, 11, 26),
-                            cdragon=record, strings=spell_strings(STRINGS, record),
+                            cdragon=record, base=base, pet=pet, strings=spell_strings(STRINGS, record),
                             spell_data=SPELL_DATA.get(WIKI_NAMES[key], {}))
+
+
+def upgrade(key: str, pet: str | None = None, smite: dict | None = None) -> RawSummonerspell:
+    return raw(key, base=smite or spell_record(SHARED, "SummonerSmite"), pet=item_record(PETS, pet) if pet else None)
 
 
 def changed_record(key: str = "SummonerDot", **values: float) -> dict:
@@ -95,6 +104,53 @@ class TestBuild():
     def test_only_summoners_rift_spells_are_loaded(self):
         clarity = entry("SummonerFlash", modes=["ARAM", "KIWI"])
         assert rift_spells([entry(), clarity]) == [entry()]
+
+
+class TestSmiteUpgrades():
+
+    def test_come_as_copies_of_smites_entry(self):
+        spells = rift_spells([entry(), entry("SummonerSmite")])
+
+        assert [(spell.id_, spell.name) for spell in spells] == [
+            ("SummonerDot", "Ignite"), ("SummonerSmite", "Smite"), (UNLEASHED, "Unleashed Smite"),
+            ("SummonerSmiteAvatarOffensive", "Primal Smite"), ("SummonerSmiteAvatarUtility", "Primal Smite"),
+            (MOSSTOMPER_SMITE, "Primal Smite")]
+        assert spells[-1].image == entry("SummonerSmite").image
+
+    def test_none_without_smite(self):
+        assert rift_spells([entry()]) == [entry()]
+
+    def test_unleashed_smite_reads_smites_values(self):
+        spell = build_summonerspell(upgrade(UNLEASHED), entry("SummonerSmite"))
+
+        assert (spell.key, spell.upgrade_of, spell.pet) == (UNLEASHED, "SummonerSmite", None)
+        assert spell.ability.name == "Unleashed Smite"
+        values = spell.ability.values
+        assert (values["FirstPVPDamage"], values["SmiteSlowAmount"], values["maxAmmo"]) == ("40", "0.2", "2")
+
+    def test_primal_smite_finds_its_pet_by_the_icon_and_reads_its_values(self):
+        spell = build_summonerspell(upgrade(MOSSTOMPER_SMITE, pet="1103"), entry("SummonerSmite"))
+
+        assert (spell.upgrade_of, spell.pet) == ("SummonerSmite", "1103")
+        values = spell.ability.values
+        assert (values["SecondPVPDamage"], values["AvatarDamageCD"]) == ("40", "10")
+        assert "@spell.SummonerSmite:SecondPVPDamage@" in spell.ability.tooltip
+
+    def test_own_values_come_before_smites(self):
+        smite = changed_record("SummonerSmite", maxAmmo=5)
+        smite["mSpell"]["mMaxAmmo"] = [5] * 7
+
+        spell = build_summonerspell(upgrade(UNLEASHED, smite=smite), entry("SummonerSmite"))
+
+        assert spell.ability.values["maxAmmo"] == "2"
+
+    def test_a_change_of_smites_value_is_a_change_of_the_upgrade(self):
+        old = build_summonerspell(upgrade(UNLEASHED), entry("SummonerSmite"))
+        new_raw = upgrade(UNLEASHED, smite=changed_record("SummonerSmite", FirstPVPDamage=50))
+
+        result = patch_summonerspell(old, summoner_spell(upgrade(UNLEASHED)), new_raw, entry("SummonerSmite"), [])
+
+        assert [change.text for change in result.summonerspell.changes] == ["FirstPVPDamage: 40 ⇒ 50"]
 
 
 class TestWikiMismatches():

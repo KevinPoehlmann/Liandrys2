@@ -921,5 +921,985 @@
    "__type": "BotsSpellData"
   },
   "__type": "SpellObject"
+ },
+ "Shared/Spells/S5_SummonerSmitePlayerGanker": {
+  "ObjectName": "S5_SummonerSmitePlayerGanker",
+  "objectPath": "Shared/Spells/S5_SummonerSmitePlayerGanker",
+  "mScriptName": "S5_SummonerSmitePlayerGanker",
+  "mSpell": {
+   "flags": 20,
+   "mAffectsTypeFlags": 6154,
+   "mRequiredUnitTags": {
+    "mObjectTagList": [
+     "Monster_Large",
+     "{592aa99b}",
+     "minion",
+     "{ea595ca6}",
+     "{1d6fa889}"
+    ],
+    "__type": "ObjectTags"
+   },
+   "mPlatformSpellInfo": {
+    "mAvatarLevelRequired": 3,
+    "mPlatformEnabled": true,
+    "mGameModes": [
+     "CLASSIC",
+     "TUTORIAL",
+     "GAMEMODEX"
+    ],
+    "__type": "PlatformSpellInfo"
+   },
+   "mSpellTags": [
+    "Trait_SummonerSmite",
+    "Trait_SummonerSpell"
+   ],
+   "{f9c2333e}": {
+    "URF": {
+     "value": [
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
+     ],
+     "__type": "SpellEffectAmount"
+    }
+   },
+   "{b08bc498}": {
+    "URF": {
+     "value": [
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0
+     ],
+     "__type": "SpellEffectAmount"
+    }
+   },
+   "mAnimationName": "Idle1",
+   "mImgIconName": [
+    "AvatarSmite_FirstUpgrade.dds"
+   ],
+   "cooldownTime": [
+    15.0,
+    15.0,
+    15.0,
+    15.0,
+    15.0,
+    15.0,
+    15.0
+   ],
+   "Cooldown": {
+    "values": [
+     15.0,
+     15.0,
+     15.0,
+     15.0,
+     15.0,
+     15.0,
+     15.0
+    ],
+    "{0a3e0478}": 15.0,
+    "__type": "{0a0eddc9}"
+   },
+   "mSpellPassives": [
+    {
+     "mBuff": "Shared/Spells/SummonerSmiteTT",
+     "mWhenToAddSpell": 0,
+     "mRemoveWhenOnCooldown": false,
+     "mRemoveWithSpell": false,
+     "mDisplayFlags": 0,
+     "__type": "SpellPassiveData"
+    }
+   ],
+   "mMaxAmmo": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "mAmmoRechargeTime": [
+    90.0,
+    90.0,
+    90.0,
+    90.0,
+    90.0,
+    90.0,
+    90.0
+   ],
+   "mCooldownNotAffectedByCDR": true,
+   "canCastWhileDisabled": true,
+   "mDoesntBreakChannels": true,
+   "mBelongsToAvatar": true,
+   "castRangeUseBoundingBoxes": true,
+   "castRange": [
+    500.0,
+    500.0,
+    500.0,
+    500.0,
+    500.0,
+    500.0,
+    500.0
+   ],
+   "castRangeValues": {
+    "values": [
+     500.0,
+     500.0,
+     500.0,
+     500.0,
+     500.0,
+     500.0,
+     500.0
+    ],
+    "{0a3e0478}": 500.0,
+    "__type": "{0a0eddc9}"
+   },
+   "castRadius": [
+    210.0,
+    210.0,
+    210.0,
+    210.0,
+    210.0,
+    210.0,
+    210.0
+   ],
+   "castConeDistance": 100.0,
+   "castFrame": 10.0,
+   "missileSpeed": 20.0,
+   "mFloatVarsDecimals": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    2,
+    2,
+    2,
+    2
+   ],
+   "selectionPriority": 1,
+   "TargetingForgivenessDefinitions": [
+    {
+     "ForgivenessRange": 125.0,
+     "TargetForgivenessDefinitions": [
+      {
+       "mUnitTags": {
+        "mObjectTagList": [
+         "{592aa99b}"
+        ],
+        "__type": "ObjectTags"
+       },
+       "__type": "HasUnitTagsCastRequirement"
+      }
+     ],
+     "__type": "TargetingForgivenessDefinitions"
+    }
+   ],
+   "mCastingBreaksStealth": true,
+   "mClientData": {
+    "mTooltipData": {
+     "mObjectName": "S5_SummonerSmitePlayerGanker",
+     "mFormat": "{b5df7ddb}",
+     "EnableExtendedTooltip": false,
+     "mLocKeys": {
+      "keyName": "Spell_SummonerSmitePlayerGanker_Name",
+      "keyTooltip": "Spell_SummonerSmitePlayerGanker_Tooltip"
+     },
+     "__type": "TooltipInstanceSpell"
+    },
+    "mTargeterDefinitions": [
+     {
+      "useCasterBoundingBox": true,
+      "__type": "TargeterDefinitionRange"
+     }
+    ],
+    "__type": "SpellDataResourceClient"
+   },
+   "__type": "SpellDataResource"
+  },
+  "__type": "SpellObject"
+ },
+ "Shared/Spells/SummonerSmiteAvatarOffensive": {
+  "ObjectName": "SummonerSmiteAvatarOffensive",
+  "objectPath": "Shared/Spells/SummonerSmiteAvatarOffensive",
+  "mScriptName": "SummonerSmiteAvatarOffensive",
+  "mSpell": {
+   "flags": 20,
+   "mAffectsTypeFlags": 6154,
+   "mRequiredUnitTags": {
+    "mObjectTagList": [
+     "Monster_Large",
+     "{592aa99b}",
+     "minion",
+     "{ea595ca6}",
+     "{1d6fa889}"
+    ],
+    "__type": "ObjectTags"
+   },
+   "mPlatformSpellInfo": {
+    "mAvatarLevelRequired": 3,
+    "mPlatformEnabled": true,
+    "__type": "PlatformSpellInfo"
+   },
+   "mSpellTags": [
+    "Trait_SummonerSmite",
+    "Trait_SummonerSpell"
+   ],
+   "mEffectAmount": [
+    {
+     "value": [
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0
+     ],
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    }
+   ],
+   "{f9c2333e}": {
+    "URF": {
+     "value": [
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
+     ],
+     "__type": "SpellEffectAmount"
+    }
+   },
+   "{b08bc498}": {
+    "URF": {
+     "value": [
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0
+     ],
+     "__type": "SpellEffectAmount"
+    }
+   },
+   "mAnimationName": "Idle1",
+   "mImgIconName": [
+    "1101_Smite.dds"
+   ],
+   "cooldownTime": [
+    15.0,
+    15.0,
+    15.0,
+    15.0,
+    15.0,
+    15.0,
+    15.0
+   ],
+   "Cooldown": {
+    "values": [
+     15.0,
+     15.0,
+     15.0,
+     15.0,
+     15.0,
+     15.0,
+     15.0
+    ],
+    "{0a3e0478}": 15.0,
+    "__type": "{0a0eddc9}"
+   },
+   "mSpellPassives": [
+    {
+     "mBuff": "Shared/Spells/SummonerSmiteTT",
+     "mWhenToAddSpell": 0,
+     "mRemoveWhenOnCooldown": false,
+     "mRemoveWithSpell": false,
+     "mDisplayFlags": 0,
+     "__type": "SpellPassiveData"
+    }
+   ],
+   "mMaxAmmo": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "mAmmoRechargeTime": [
+    90.0,
+    90.0,
+    90.0,
+    90.0,
+    90.0,
+    90.0,
+    90.0
+   ],
+   "mCooldownNotAffectedByCDR": true,
+   "canCastWhileDisabled": true,
+   "mDoesntBreakChannels": true,
+   "mBelongsToAvatar": true,
+   "castRangeUseBoundingBoxes": true,
+   "castRange": [
+    500.0,
+    500.0,
+    500.0,
+    500.0,
+    500.0,
+    500.0,
+    500.0
+   ],
+   "castRangeValues": {
+    "values": [
+     500.0,
+     500.0,
+     500.0,
+     500.0,
+     500.0,
+     500.0,
+     500.0
+    ],
+    "{0a3e0478}": 500.0,
+    "__type": "{0a0eddc9}"
+   },
+   "castRadius": [
+    425.0,
+    425.0,
+    425.0,
+    425.0,
+    425.0,
+    425.0,
+    425.0
+   ],
+   "castConeDistance": 100.0,
+   "castFrame": 10.0,
+   "missileSpeed": 20.0,
+   "mFloatVarsDecimals": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    2,
+    2,
+    2
+   ],
+   "selectionPriority": 1,
+   "TargetingForgivenessDefinitions": [
+    {
+     "ForgivenessRange": 125.0,
+     "TargetForgivenessDefinitions": [
+      {
+       "mUnitTags": {
+        "mObjectTagList": [
+         "{592aa99b}"
+        ],
+        "__type": "ObjectTags"
+       },
+       "__type": "HasUnitTagsCastRequirement"
+      }
+     ],
+     "__type": "TargetingForgivenessDefinitions"
+    }
+   ],
+   "mCastingBreaksStealth": true,
+   "mClientData": {
+    "mTooltipData": {
+     "mObjectName": "SummonerSmiteAvatarOffensive",
+     "mFormat": "{b5df7ddb}",
+     "EnableExtendedTooltip": false,
+     "mLocKeys": {
+      "keyName": "Spell_SummonerWolfwardSmite_Name",
+      "keyTooltip": "Spell_SummonerSmiteAvatarOffensive",
+      "keyCooldown": "Spell_Smite_Cooldown_And_Recharge"
+     },
+     "__type": "TooltipInstanceSpell"
+    },
+    "mTargeterDefinitions": [
+     {
+      "centerLocator": {
+       "basePosition": 2,
+       "__type": "DrawablePositionLocator"
+      },
+      "__type": "TargeterDefinitionAoe"
+     },
+     {
+      "__type": "TargeterDefinitionRange"
+     }
+    ],
+    "__type": "SpellDataResourceClient"
+   },
+   "__type": "SpellDataResource"
+  },
+  "__type": "SpellObject"
+ },
+ "Shared/Spells/SummonerSmiteAvatarUtility": {
+  "ObjectName": "SummonerSmiteAvatarUtility",
+  "objectPath": "Shared/Spells/SummonerSmiteAvatarUtility",
+  "mScriptName": "SummonerSmiteAvatarUtility",
+  "mSpell": {
+   "flags": 20,
+   "mAffectsTypeFlags": 6154,
+   "mRequiredUnitTags": {
+    "mObjectTagList": [
+     "Monster_Large",
+     "{592aa99b}",
+     "minion",
+     "{ea595ca6}",
+     "{1d6fa889}"
+    ],
+    "__type": "ObjectTags"
+   },
+   "mPlatformSpellInfo": {
+    "mAvatarLevelRequired": 3,
+    "mPlatformEnabled": true,
+    "__type": "PlatformSpellInfo"
+   },
+   "mSpellTags": [
+    "Trait_SummonerSmite",
+    "Trait_SummonerSpell"
+   ],
+   "mEffectAmount": [
+    {
+     "value": [
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0
+     ],
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    }
+   ],
+   "{f9c2333e}": {
+    "URF": {
+     "value": [
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
+     ],
+     "__type": "SpellEffectAmount"
+    }
+   },
+   "{b08bc498}": {
+    "URF": {
+     "value": [
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0
+     ],
+     "__type": "SpellEffectAmount"
+    }
+   },
+   "mAnimationName": "Idle1",
+   "mImgIconName": [
+    "1102_Smite.dds"
+   ],
+   "cooldownTime": [
+    15.0,
+    15.0,
+    15.0,
+    15.0,
+    15.0,
+    15.0,
+    15.0
+   ],
+   "Cooldown": {
+    "values": [
+     15.0,
+     15.0,
+     15.0,
+     15.0,
+     15.0,
+     15.0,
+     15.0
+    ],
+    "{0a3e0478}": 15.0,
+    "__type": "{0a0eddc9}"
+   },
+   "mMaxAmmo": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "mAmmoRechargeTime": [
+    90.0,
+    90.0,
+    90.0,
+    90.0,
+    90.0,
+    90.0,
+    90.0
+   ],
+   "mCooldownNotAffectedByCDR": true,
+   "canCastWhileDisabled": true,
+   "mDoesntBreakChannels": true,
+   "mBelongsToAvatar": true,
+   "castRangeUseBoundingBoxes": true,
+   "castRange": [
+    500.0,
+    500.0,
+    500.0,
+    500.0,
+    500.0,
+    500.0,
+    500.0
+   ],
+   "castRangeValues": {
+    "values": [
+     500.0,
+     500.0,
+     500.0,
+     500.0,
+     500.0,
+     500.0,
+     500.0
+    ],
+    "{0a3e0478}": 500.0,
+    "__type": "{0a0eddc9}"
+   },
+   "castRadius": [
+    425.0,
+    425.0,
+    425.0,
+    425.0,
+    425.0,
+    425.0,
+    425.0
+   ],
+   "castConeDistance": 100.0,
+   "castFrame": 10.0,
+   "missileSpeed": 20.0,
+   "mFloatVarsDecimals": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    2,
+    2,
+    2
+   ],
+   "selectionPriority": 1,
+   "TargetingForgivenessDefinitions": [
+    {
+     "ForgivenessRange": 125.0,
+     "TargetForgivenessDefinitions": [
+      {
+       "mUnitTags": {
+        "mObjectTagList": [
+         "{592aa99b}"
+        ],
+        "__type": "ObjectTags"
+       },
+       "__type": "HasUnitTagsCastRequirement"
+      }
+     ],
+     "__type": "TargetingForgivenessDefinitions"
+    }
+   ],
+   "mCastingBreaksStealth": true,
+   "mClientData": {
+    "mTooltipData": {
+     "mObjectName": "SummonerSmiteAvatarUtility",
+     "mFormat": "{b5df7ddb}",
+     "EnableExtendedTooltip": false,
+     "mLocKeys": {
+      "keyName": "Spell_SummonerWolfwardSmite_Name",
+      "keyTooltip": "Spell_SummonerSmiteAvatarUtility",
+      "keyCooldown": "Spell_Smite_Cooldown_And_Recharge"
+     },
+     "__type": "TooltipInstanceSpell"
+    },
+    "mTargeterDefinitions": [
+     {
+      "centerLocator": {
+       "basePosition": 2,
+       "__type": "DrawablePositionLocator"
+      },
+      "__type": "TargeterDefinitionAoe"
+     },
+     {
+      "__type": "TargeterDefinitionRange"
+     }
+    ],
+    "__type": "SpellDataResourceClient"
+   },
+   "__type": "SpellDataResource"
+  },
+  "__type": "SpellObject"
+ },
+ "Shared/Spells/SummonerSmiteAvatarDefensive": {
+  "ObjectName": "SummonerSmiteAvatarDefensive",
+  "objectPath": "Shared/Spells/SummonerSmiteAvatarDefensive",
+  "mScriptName": "SummonerSmiteAvatarDefensive",
+  "mSpell": {
+   "flags": 20,
+   "mAffectsTypeFlags": 6154,
+   "mRequiredUnitTags": {
+    "mObjectTagList": [
+     "Monster_Large",
+     "{592aa99b}",
+     "minion",
+     "{ea595ca6}",
+     "{1d6fa889}"
+    ],
+    "__type": "ObjectTags"
+   },
+   "mPlatformSpellInfo": {
+    "mAvatarLevelRequired": 3,
+    "mPlatformEnabled": true,
+    "__type": "PlatformSpellInfo"
+   },
+   "mSpellTags": [
+    "Trait_SummonerSmite",
+    "Trait_SummonerSpell"
+   ],
+   "mEffectAmount": [
+    {
+     "value": [
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0,
+      15.0
+     ],
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    },
+    {
+     "__type": "SpellEffectAmount"
+    }
+   ],
+   "{f9c2333e}": {
+    "URF": {
+     "value": [
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
+     ],
+     "__type": "SpellEffectAmount"
+    }
+   },
+   "{b08bc498}": {
+    "URF": {
+     "value": [
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0,
+      120.0
+     ],
+     "__type": "SpellEffectAmount"
+    }
+   },
+   "mSpellCalculations": {
+    "MaxShieldTOOLTIP": {
+     "tooltipOnly": true,
+     "mFormulaParts": [
+      {
+       "mStartValue": 60.0,
+       "mEndValue": 281.0,
+       "__type": "ByCharLevelInterpolationCalculationPart"
+      }
+     ],
+     "__type": "GameCalculation"
+    }
+   },
+   "mAnimationName": "Idle1",
+   "mImgIconName": [
+    "1103_Smite.dds"
+   ],
+   "cooldownTime": [
+    15.0,
+    15.0,
+    15.0,
+    15.0,
+    15.0,
+    15.0,
+    15.0
+   ],
+   "Cooldown": {
+    "values": [
+     15.0,
+     15.0,
+     15.0,
+     15.0,
+     15.0,
+     15.0,
+     15.0
+    ],
+    "{0a3e0478}": 15.0,
+    "__type": "{0a0eddc9}"
+   },
+   "mSpellPassives": [
+    {
+     "mBuff": "Shared/Spells/SummonerSmiteTT",
+     "mWhenToAddSpell": 0,
+     "mRemoveWhenOnCooldown": false,
+     "mRemoveWithSpell": false,
+     "mDisplayFlags": 0,
+     "__type": "SpellPassiveData"
+    }
+   ],
+   "mMaxAmmo": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "mAmmoRechargeTime": [
+    90.0,
+    90.0,
+    90.0,
+    90.0,
+    90.0,
+    90.0,
+    90.0
+   ],
+   "mCooldownNotAffectedByCDR": true,
+   "canCastWhileDisabled": true,
+   "mDoesntBreakChannels": true,
+   "mBelongsToAvatar": true,
+   "castRangeUseBoundingBoxes": true,
+   "castRange": [
+    500.0,
+    500.0,
+    500.0,
+    500.0,
+    500.0,
+    500.0,
+    500.0
+   ],
+   "castRangeValues": {
+    "values": [
+     500.0,
+     500.0,
+     500.0,
+     500.0,
+     500.0,
+     500.0,
+     500.0
+    ],
+    "{0a3e0478}": 500.0,
+    "__type": "{0a0eddc9}"
+   },
+   "castRadius": [
+    425.0,
+    425.0,
+    425.0,
+    425.0,
+    425.0,
+    425.0,
+    425.0
+   ],
+   "castConeDistance": 100.0,
+   "castFrame": 10.0,
+   "missileSpeed": 20.0,
+   "mFloatVarsDecimals": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    2,
+    2,
+    2
+   ],
+   "selectionPriority": 1,
+   "TargetingForgivenessDefinitions": [
+    {
+     "ForgivenessRange": 125.0,
+     "TargetForgivenessDefinitions": [
+      {
+       "mUnitTags": {
+        "mObjectTagList": [
+         "{592aa99b}"
+        ],
+        "__type": "ObjectTags"
+       },
+       "__type": "HasUnitTagsCastRequirement"
+      }
+     ],
+     "__type": "TargetingForgivenessDefinitions"
+    }
+   ],
+   "mCastingBreaksStealth": true,
+   "mClientData": {
+    "mTooltipData": {
+     "mObjectName": "SummonerSmiteAvatarDefensive",
+     "mFormat": "{b5df7ddb}",
+     "EnableExtendedTooltip": false,
+     "mLocKeys": {
+      "keyName": "Spell_SummonerWolfwardSmite_Name",
+      "keyTooltip": "Spell_SummonerSmiteAvatarDefensive",
+      "keyCooldown": "Spell_Smite_Cooldown_And_Recharge"
+     },
+     "__type": "TooltipInstanceSpell"
+    },
+    "mTargeterDefinitions": [
+     {
+      "centerLocator": {
+       "basePosition": 2,
+       "__type": "DrawablePositionLocator"
+      },
+      "__type": "TargeterDefinitionAoe"
+     },
+     {
+      "__type": "TargeterDefinitionRange"
+     }
+    ],
+    "__type": "SpellDataResourceClient"
+   },
+   "__type": "SpellDataResource"
+  },
+  "__type": "SpellObject"
  }
 }

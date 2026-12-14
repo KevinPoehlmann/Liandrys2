@@ -8,7 +8,7 @@
     </div>
     <div class="body">
       <div class="pick-grid">
-        <button v-for="option in options" :key="option.id" type="button" class="pick"
+        <button v-for="option in options" :key="option.spell.key" type="button" class="pick"
                 :class="{ on: isOn(option), other: otherSlot(option), blocked: blocker(option) }" :aria-disabled="!!blocker(option)"
                 :title="title(option)" @click="pick(option)" @mouseenter="hovered = option" @mouseleave="hovered = null">
           <span class="spell-icon">
@@ -24,7 +24,8 @@
             <img :src="imageUrl(shown.spell.image)" class="detail-icon" alt="">
             <b>{{ shown.spell.name }}</b>
           </div>
-          <span v-if="shown.pet" class="note">Upgraded by {{ shown.pet.name }}: the jungle quest's reward.</span>
+          <span v-if="shown.pet" class="note">{{ shown.pet.name }} has grown into it: the jungle quest is done, and the pet
+            leaves the items.</span>
           <span v-if="blocker(shown)" class="blocker">{{ blocker(shown) }}</span>
           <TooltipText v-if="tooltips?.[shown.spell._id]" :tooltip="tooltips[shown.spell._id]" />
         </template>
@@ -41,17 +42,15 @@ import { imageUrl } from './catalog'
 import type { SpellOption } from './summoners'
 import TooltipText from './TooltipText.vue'
 
-// `slot`: the slot being filled (0-based), `selected`: the keys in both slots, `quest`: the role quest's reward
-// (a jungler's Smite variant); `blocker`: why an option (null: clearing the slot) isn't allowed, or null.
-const props = defineProps<{ options: SpellOption[]; slot: number; selected: (string | null)[]; quest: string | null;
+// `slot`: the slot being filled (0-based), `selected`: the keys in both slots; `blocker`: why an option (null: clearing
+// the slot) isn't allowed, or null.
+const props = defineProps<{ options: SpellOption[]; slot: number; selected: (string | null)[];
   tooltips: Record<string, Tooltip> | null; blocker: (option: SpellOption | null) => string | null }>()
 const emit = defineEmits<{ pick: [option: SpellOption]; clear: []; close: [] }>()
 
 const label = (option: SpellOption) => option.pet ? `${option.spell.name} · ${option.pet.name.split(' ')[0]}` : option.spell.name
-const matchesPet = (option: SpellOption) => !option.reward || option.reward.item_id === props.quest
-const isOn = (option: SpellOption) => option.spell.key === props.selected[props.slot] && matchesPet(option)
-const otherSlot = (option: SpellOption) =>
-  option.spell.key !== props.selected[props.slot] && props.selected.includes(option.spell.key) && matchesPet(option)
+const isOn = (option: SpellOption) => option.spell.key === props.selected[props.slot]
+const otherSlot = (option: SpellOption) => !isOn(option) && props.selected.includes(option.spell.key)
 
 const title = (option: SpellOption) => props.blocker(option)
   ?? (otherSlot(option) ? `${label(option)} · in slot ${props.selected.indexOf(option.spell.key) + 1}, swaps` : label(option))

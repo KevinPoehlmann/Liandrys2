@@ -19,8 +19,9 @@ const isPet = (item: ItemEntry | undefined) => item?.requirements.summoner_spell
 export interface Wearer {
   champion: Pick<ChampionEntry, 'champion_id' | 'range_type'> | null  // null: the target dummy
   level: number
+  role: Position | null
   roleQuest: ItemEntry | null
-  summonerspells: (string | null)[]
+  summonerspells: (string | null)[]  // their base keys: Unleashed Smite is Smite
 }
 
 type Slots = (ItemEntry | null)[]
@@ -31,9 +32,10 @@ export const levelCap = (roleQuest: ItemEntry | null) => roleQuest?.role === 'to
 export const shownSlots = (items: (string | null)[], roleQuest: ItemEntry | null) =>
   roleQuest?.role === 'bot' || items[BOOTS_SLOT] ? ITEM_SLOTS : BOOTS_SLOT
 
-/** Other champions' items aren't in their shop at all; the dummy is no champion. */
+/** Other champions' items aren't in their shop at all, the dummy is no champion, and the jungle pets are a jungler's. */
 export const inShop = (item: ItemEntry, wearer: Wearer) =>
-  !item.requirements.champion || item.requirements.champion.toLowerCase() === wearer.champion?.champion_id.toLowerCase()
+  (!item.requirements.champion || item.requirements.champion.toLowerCase() === wearer.champion?.champion_id.toLowerCase())
+  && (!isPet(item) || wearer.role === 'jungle')
 
 /** Why `item` can't go into `slot` of this build, or null. The item in that slot now doesn't count. */
 export function pickBlocker(item: ItemEntry, slot: number, items: Slots, wearer: Wearer): string | null {
@@ -85,8 +87,8 @@ function requirementError(item: ItemEntry, wearer: Wearer): string | null {
 
 const questName = (role: Position) => ['top', 'mid', 'bot'].includes(role) ? `${role} lane` : role
 
-/** The reward a role's quest gives; the role picker hides the variants (top's Teleport upgrade, the jungle's three
- *  rewards, whose pets the data doesn't tell apart) and takes the first by id. */
+/** The reward a role's quest gives; the role picker hides top's Teleport upgrade and takes the first by id. The jungle's
+ *  comes with Primal Smite instead (summoners.ts). */
 export function questReward(items: ItemEntry[], role: Position | null): ItemEntry | null {
   const rewards = items.filter(item => item.class_ === ROLE_QUEST && item.role === role)
   return rewards.sort((a, b) => a.item_id.localeCompare(b.item_id))[0] ?? null

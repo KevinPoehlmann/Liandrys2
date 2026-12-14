@@ -34,7 +34,7 @@
             </span>
             <span class="stepper">Role quest
               <span class="flex gap-0.5">
-                <button v-for="role in POSITIONS" :key="role" type="button" class="role" :class="{ on: roleQuest?.role === role }"
+                <button v-for="role in POSITIONS" :key="role" type="button" class="role" :class="{ on: build.role === role }"
                         :title="roleTitle(role)" @click="pickRole(role)">
                   <img :src="POSITION_ICONS[role]" :alt="POSITION_LABELS[role]">
                 </button>
@@ -76,8 +76,9 @@
       <div v-if="!build.dummy" ref="spellArea" class="equipment" @click="openSpells(null)">
         <h4>Summoner spells</h4>
         <div class="flex gap-1">
-          <button v-for="(spell, slot) in summonerspells" :key="slot" type="button" class="slot" :class="{ on: panelSlot('spells') === slot }"
-                  :title="spell?.name ?? 'empty'" @click.stop="openSpells(slot)">
+          <button v-for="(spell, slot) in summonerspells" :key="slot" type="button" class="slot"
+                  :class="{ on: panelSlot('spells') === slot, bad: spellProblem(spell, heldItems) }"
+                  :title="spellTitle(spell)" @click.stop="openSpells(slot)">
             <img v-if="spell" :src="imageUrl(spell.image)" alt="">
           </button>
         </div>
@@ -106,7 +107,7 @@
                   :tooltips="tooltips?.items ?? null" :blocker="blockerFor(panel.slot)" @pick="pickItem"
                   @clear="build.items[panel.slot] = null" @close="panel = null" />
       <SummonerPicker v-else-if="panel.kind === 'spells'" :options="spellChoices" :slot="panel.slot" :selected="build.summonerspells"
-                      :quest="build.roleQuest" :blocker="spellBlocker(panel.slot)"
+                      :blocker="spellBlocker(panel.slot)"
                       :tooltips="tooltips?.summonerspells ?? null" @pick="pickSummoner" @clear="build.summonerspells[panel.slot] = null" @close="panel = null" />
       <RunePicker v-else :runes="data.runes" :trees="data.runeTrees" :selection="runeSelection" :tooltips="tooltips?.runes ?? null"
                   @update="setRunes" @clear="setRunes({ refs: [], trees: { primary: null, secondary: null } })" @close="panel = null" />
@@ -127,14 +128,15 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import goldIcon from '@/assets/gold.png'
 import { type Slot, SLOTS, canChange, defaultPoints } from '@/utils/abilityPoints'
 import type { Side, SideSetup, TooltipResponse } from './api'
-import { type ChampionEntry, type ItemEntry, type PatchData, imageUrl, unitOf } from './catalog'
+import { type ChampionEntry, type ItemEntry, type PatchData, type SummonerEntry, imageUrl, unitOf } from './catalog'
 import { POSITIONS, POSITION_ICONS, POSITION_LABELS, type Position, toggled } from './championFilter'
 import { BOOTS_SLOT, type Wearer, inShop, levelCap, pickBlocker, questReward, shownSlots, slotForPick, slotProblems,
   slotsForQuest } from './equipment'
 import { nextEmptySlot, totalGold } from './items'
 import { scenarioInputs, setValue, valueOf } from './inputs'
 import { type RuneSelection, runePage } from './runes'
-import { SMITE, type SpellOption, pickSpell, spellOptions, withSmite } from './summoners'
+import { SMITE, type SpellOption, baseKey, jungleBlocker, pickSpell, spellOptions, spellProblem, withSmite,
+  withoutUpgrades } from './summoners'
 import type { Build, DummySettings } from './variant'
 import ChampionPicker from './ChampionPicker.vue'
 import InputField from './InputField.vue'
@@ -225,8 +227,9 @@ const items = computed(() => heldItems.value.slice(0, shownSlots(props.build.ite
 
 // The target dummy has no champion, quest or summoner spells of its own: only the group limits hold for it.
 const wearer = computed<Wearer>(() => props.build.dummy
-  ? { champion: null, level: 1, roleQuest: null, summonerspells: [] }
-  : { champion: champion.value, level: props.build.level, roleQuest: roleQuest.value, summonerspells: props.build.summonerspells })
+  ? { champion: null, level: 1, role: null, roleQuest: null, summonerspells: [] }
+  : { champion: champion.value, level: props.build.level, role: props.build.role, roleQuest: roleQuest.value,
+      summonerspells: props.build.summonerspells.map(key => key && baseOf(key)) })
 const problems = computed(() => slotProblems(heldItems.value, wearer.value))
 const shopItems = computed(() => props.data.items.filter(item => inShop(item, wearer.value)))
 const blockerFor = (slot: number) => (item: ItemEntry) =>
@@ -267,24 +270,33 @@ function pickItem(item: ItemEntry) {
   panel.value = next === null ? null : { kind: 'items', slot: next }
 }
 
-// The role stands for its quest's reward. Like in the game, the bot lane's moves the boots; levels 19 and 20 go with
-// the top lane's.
-const UNLOCKS: Record<Position, string> = {
-  top: 'levels 19 and 20', jungle: 'Smite once per pet in the summoner spells', mid: 'tier 3 boots',
-  bot: 'the 7th item slot for boots', support: "Bounty of Worlds' upgrades"
+// A role stands for its completed quest's reward. Like in the game, the bot lane's moves the boots; levels 19 and 20
+// go with the top lane's. A jungler's quest is done only with Primal Smite, picked with the summoner spells.
+const UNLOCKS: Record<Exclude<Position, 'jungle'>, string> = {
+  top: 'levels 19 and 20', mid: 'tier 3 boots', bot: 'the 7th item slot for boots', support: "Bounty of Worlds' upgrades"
 }
-const roleTitle = (role: Position) => `${POSITION_LABELS[role]} quest completed: ${UNLOCKS[role]}`
+const roleTitle = (role: Position) => role === 'jungle'
+  ? 'Jungle: Smite, the pets and Smite\'s upgrades; Primal Smite completes the quest'
+  : `${POSITION_LABELS[role]} quest completed: ${UNLOCKS[role]}`
 
 function pickRole(clicked: Position) {
-  const role = toggled(roleQuest.value?.role ?? null, clicked)
-  const reward = questReward(props.data.items, role)
+  const role = toggled(props.build.role, clicked)
+  const reward = role === 'jungle' ? null : questReward(props.data.items, role)
+  props.build.role = role
   props.build.roleQuest = reward?.item_id ?? null
   props.build.items = slotsForQuest(props.build.items, props.data.items, reward?.role ?? null)
-  if (role === 'jungle') props.build.summonerspells = withSmite(props.build.summonerspells)
+  props.build.summonerspells = role === 'jungle'
+    ? withSmite(props.build.summonerspells, props.data.summonerspells)
+    : withoutUpgrades(props.build.summonerspells, props.data.summonerspells)
   if (props.build.level > levelCap(reward)) setLevel(levelCap(reward))
 }
 
 const summonerspells = computed(() => props.build.summonerspells.map(key => props.data.summonerspells.find(s => s.key === key) ?? null))
+const baseOf = (key: string) => baseKey(props.data.summonerspells, key)
+const spellTitle = (spell: SummonerEntry | null) => {
+  const problem = spellProblem(spell, heldItems.value)
+  return spell ? `${spell.name}${problem ? ` · ${problem}` : ''}` : 'empty'
+}
 
 // Only two slots and the swap: a click on a spell targets its slot and keeps it.
 function openSpells(slot: number | null) {
@@ -292,18 +304,23 @@ function openSpells(slot: number | null) {
   else if (panelSlot('spells') === null) panel.value = { kind: 'spells', slot: Math.max(0, props.build.summonerspells.indexOf(null)) }
 }
 
-const jungler = computed(() => roleQuest.value?.role === 'jungle')
+const jungler = computed(() => props.build.role === 'jungle' && !props.build.dummy)
 const spellChoices = computed(() => spellOptions(props.data.summonerspells, props.data.items, jungler.value))
 
 // A jungler keeps Smite in one slot; picking it in the other slot swaps them.
-const spellBlocker = (slot: number) => (option: SpellOption | null) =>
-  jungler.value && props.build.summonerspells[slot] === SMITE && option?.spell.key !== SMITE ? 'A jungler needs Smite' : null
+const spellBlocker = (slot: number) => (option: SpellOption | null) => jungler.value
+  ? jungleBlocker(option, slot, props.build.summonerspells, props.data.summonerspells, heldItems.value)
+  : null
 
-// A jungler's Smite variant is the jungle quest's reward.
+// Primal Smite is the completed jungle quest: its reward comes with it, and the pet that grew into it leaves the
+// items. Another Smite takes the reward back.
 function pickSummoner({ spell, reward }: SpellOption) {
   const slot = panelSlot('spells')!
-  props.build.summonerspells = pickSpell(props.build.summonerspells, slot, spell.key)
-  if (reward) props.build.roleQuest = reward.item_id
+  props.build.summonerspells = pickSpell(props.build.summonerspells, slot, spell.key, (a, b) => baseOf(a) === baseOf(b))
+  if (jungler.value && baseOf(spell.key) === SMITE) {
+    props.build.roleQuest = reward?.item_id ?? null
+    props.build.items = slotsForQuest(props.build.items, props.data.items, reward ? 'jungle' : null)
+  }
   const next = nextEmptySlot(props.build.summonerspells, slot)
   panel.value = next === null ? null : { kind: 'spells', slot: next }
 }

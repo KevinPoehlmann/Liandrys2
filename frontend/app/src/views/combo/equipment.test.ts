@@ -25,7 +25,8 @@ const jungleReward = item('1211', 'Jungle Quest Reward', 'role quest item', { ro
 const topReward = item('1220', 'Unleashed Teleport', 'role quest item', { role: 'top' })
 
 const wearer = (extra: Partial<Wearer> = {}): Wearer => ({
-  champion: { champion_id: 'Gangplank', range_type: 'Melee' }, level: 11, roleQuest: null, summonerspells: ['SummonerFlash', null], ...extra
+  champion: { champion_id: 'Gangplank', range_type: 'Melee' }, level: 11, role: null, roleQuest: null,
+  summonerspells: ['SummonerFlash', null], ...extra
 })
 const slots = (...items: (ItemEntry | null)[]) => [...items, ...Array(7 - items.length).fill(null)]
 
@@ -79,6 +80,11 @@ describe('the shop and the role quest', () => {
     expect(inShop(fireAtWill, wearer({ champion: { champion_id: 'Annie', range_type: 'Ranged' } }))).toBe(false)
     expect(inShop(fireAtWill, wearer({ champion: null }))).toBe(false)
     expect(inShop(longSword, wearer({ champion: null }))).toBe(true)
+  })
+
+  it('shows the jungle pets only to a jungler', () => {
+    expect(inShop(pet, wearer())).toBe(false)
+    expect(inShop(pet, wearer({ role: 'jungle' }))).toBe(true)
   })
 
   it('raises the level cap with the top lane reward and shows the 7th slot with the bot lane reward', () => {

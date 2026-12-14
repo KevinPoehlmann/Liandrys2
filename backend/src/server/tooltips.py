@@ -18,9 +18,9 @@ from src.server.simulation.formula import evaluate_formula
 
 INCLUDE = re.compile(r"\{\{\s*([^{}]+?)\s*\}\}")
 PLACEHOLDER = re.compile(r"@([^@<>{}\s]+)@")
-# Name, Riot's decimals (@Cooldown.1@, ours round alike), a factor (@PHealingRatio*100@) and another spell's value
-# (@spell.FioraR:PercentMS*100@).
-VALUE = re.compile(r"(?:spell\.(\w+):)?(\w+)(?:\.\d+)?(?:\*(-?[\d.]+))?", re.IGNORECASE)
+# Name, Riot's decimals (@Cooldown.1@, ours round alike), a factor (@PHealingRatio*100@) and another spell's or item's
+# value (@spell.FioraR:PercentMS*100@, Primal Smite's @item.1101:AvatarSlowAmount*100@).
+VALUE = re.compile(r"(?:(?:spell|item)\.(\w+):)?(\w+)(?:\.\d+)?(?:\*(-?[\d.]+))?", re.IGNORECASE)
 TOKEN = re.compile(r"(<[^<>]*>|%i:\w+%|@[^@<>{}\s]+@)")
 TAG = re.compile(r"<\s*(/?)\s*([a-zA-Z][\w-]*)")
 BLOCKS = {"section", "ul", "hr"}
@@ -30,7 +30,7 @@ MAX_INCLUDE_DEPTH = 5
 ABILITY_SLOTS = {"passive": ActionType.PASSIVE, "q": ActionType.Q, "w": ActionType.W, "e": ActionType.E,
                  "r": ActionType.R}
 
-Resolve = Callable[[str | None, str], float | None]  # (the other spell's script name or None, value name)
+Resolve = Callable[[str | None, str], float | None]  # (the other spell's script name or item id or None, value name)
 
 
 def render(tooltip: str, strings: Mapping[str, str], resolve: Resolve) -> Tooltip:

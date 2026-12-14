@@ -34,9 +34,12 @@ def _group_error(items: list[Item]) -> str | None:
 
 
 def _summonerspell_error(summonerspells: list[Summonerspell | None]) -> str | None:
-    keys = [spell.key for spell in summonerspells if spell]
-    twice = next((spell for spell in summonerspells if spell and keys.count(spell.key) > 1), None)
-    return f"{twice.name} is in both summoner spell slots" if twice else None
+    spells = [spell for spell in summonerspells if spell]
+    if len(spells) < 2 or spells[0].base_key != spells[1].base_key:
+        return None
+    if spells[0].key == spells[1].key:
+        return f"{spells[0].name} is in both summoner spell slots"
+    return f"{spells[0].name} and {spells[1].name} are both {spells[0].base_key.removeprefix('Summoner')}"
 
 
 def _requirement_error(item: Item, champion: NewChampion, level: int, role_quest: Item | None,
@@ -48,7 +51,7 @@ def _requirement_error(item: Item, champion: NewChampion, level: int, role_quest
         return f"{item.name} needs the {_quest(needs.role_quest)} quest's reward"
     if needs.summoner_spell == SMITE and role_quest and role_quest.role == Role.JUNGLE:
         return f"The jungle quest's reward replaced {item.name}"  # the pet grew into the upgraded Smite and left
-    if needs.summoner_spell and needs.summoner_spell not in {spell.key for spell in summonerspells if spell}:
+    if needs.summoner_spell and needs.summoner_spell not in {spell.base_key for spell in summonerspells if spell}:
         return f"{item.name} needs the summoner spell {needs.summoner_spell.removeprefix('Summoner')}"
     if level < needs.level:
         return f"{item.name} needs level {needs.level}"

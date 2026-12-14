@@ -1,4 +1,23 @@
-version: "3.8"
+# Raspberry Pi 4 (aarch64, 2 GB RAM), dev mode in the local network. Deploy with scripts/deploy-pi.sh.
 services:
   mongo:
+    # MongoDB >= 5 needs ARMv8.2, the Pi 4's Cortex-A72 is ARMv8.0: only this unofficial build runs.
     image: mongodb-raspberrypi4-unofficial-r7.0.4
+    # By default WiredTiger takes half of (RAM - 1 GB); keep room for the APIs and the Vite servers.
+    command: --wiredTigerCacheSizeGB 0.25
+    restart: unless-stopped
+
+  mongo-express:
+    restart: unless-stopped
+
+  fastapi:
+    restart: unless-stopped
+
+  fastapi-admin:
+    restart: unless-stopped
+
+  vue:
+    restart: unless-stopped
+
+  vue-admin:
+    restart: unless-stopped

@@ -9,7 +9,8 @@ from src.server.models.change import patch_note
 from src.server.models.patch import NewPatch, Patch
 from src.server.models.summonerspell import Summonerspell
 from src.tests.test_patchloader import BUILD, CDRAGON, FakeSession
-from src.tests.test_summonerspell_builder import IGNITE, entry, raw
+from src.server.loader.summonerspell_builder import rift_spells
+from src.tests.test_summonerspell_builder import IGNITE, PETS, entry, raw
 
 
 def module_response(text: str) -> dict:
@@ -80,6 +81,24 @@ class TestLoad():
         assert (stored_raw.wiki.title, stored_raw.wiki.revision_id) == ("Ignite", 42)
         assert spell.ability.values["GrievousAmount"] == "0.4"
         database.add_summonerspell.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_smites_upgrades_store_smites_and_their_pets_records(self, session, database):
+        session.responses["items.cdtb.bin.json"] = PETS
+
+        await loader.load_all_summonerspells(rift_spells([entry("SummonerSmite")]), session, NewPatch(patch="16.23.1"))
+
+        raws = {call.args[0].key: call.args[0] for call in database.upsert_raw_summonerspell.call_args_list}
+        assert raws["SummonerSmiteAvatarDefensive"].pet["itemID"] == 1103
+        assert raws["S5_SummonerSmitePlayerGanker"].base["mScriptName"] == "SummonerSmite"
+        assert (raws["SummonerSmite"].base, raws["S5_SummonerSmitePlayerGanker"].pet) == (None, None)
+        assert database.add_summonerspell.call_count == 5
+
+    @pytest.mark.asyncio
+    async def test_no_item_data_without_smites_upgrades(self, session, database):
+        await loader.load_all_summonerspells([entry()], session, NewPatch(patch="16.23.1"))
+
+        assert not any("items.cdtb.bin.json" in url for url in session.urls)
 
     @pytest.mark.asyncio
     async def test_a_missing_article_and_module_are_warnings(self, session, database, loggers):

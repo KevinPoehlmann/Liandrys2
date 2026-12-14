@@ -1,6 +1,7 @@
 import type { ActionType, RequestAction, Setup, Side, SimulationRequest } from './api'
 import { ITEM_SLOTS } from './equipment'
 import { SIDES } from './api'
+import type { Position } from './championFilter'
 
 // The UI state. Builds name champions, items, runes and summoner spells by their keys, which stay the same across
 // patches; the per-patch `_id` is looked up only when the request is built, so one variant can switch its patch.
@@ -27,6 +28,7 @@ export interface Build {
   level: number
   abilityPoints: { q: number; w: number; e: number; r: number }
   items: (string | null)[]  // item ids, the position is the slot (i1 .. i7, i7 for the bot lane quest's boots)
+  role: Position | null  // only for the pickers: a jungler's quest is done only with Primal Smite
   roleQuest: string | null  // the completed quest's reward item
   summonerspells: (string | null)[]  // keys like "SummonerFlash", the position is the slot (s1, s2)
   runes: RuneRef[]
@@ -77,6 +79,7 @@ export function emptyBuild(): Build {
     level: 1,
     abilityPoints: { q: 0, w: 0, e: 0, r: 0 },
     items: Array(ITEM_SLOTS).fill(null),
+    role: null,
     roleQuest: null,
     summonerspells: [null, null],
     runes: [],

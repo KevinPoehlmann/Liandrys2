@@ -76,7 +76,8 @@ export const EDITOR_TYPES: Record<string, EditorType> = {
   },
   rune: { title: 'Rune', idField: 'rune_id', facts: ['tree', 'row', 'slot'], factsTab: null, tabs: singleTab('passive', 'Passive') },
   summonerspell: {
-    title: 'Summoner Spell', idField: 'key', facts: ['maps'], factsTab: null, tabs: singleTab('ability', 'Ability'),
+    title: 'Summoner Spell', idField: 'key', facts: ['upgrade_of', 'pet', 'maps'], factsTab: null,
+    tabs: singleTab('ability', 'Ability'),
   },
 }
 

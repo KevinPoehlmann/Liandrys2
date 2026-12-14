@@ -130,6 +130,14 @@ class TestBuildNumbers:
 
         assert plain(summonerspell_tooltip(darius({"q": 1}), None, ignite)) == ["300 true damage"]
 
+    def test_an_upgrade_reads_its_base_spells_and_pets_values_as_its_own(self, darius):
+        with open("src/tests/static/test_group/summonerspells/ignite.json", encoding="utf-8") as f:
+            primal = Summonerspell.parse_obj(json.load(f))
+        primal.ability.values |= {"SecondPVPDamage": "40", "AvatarDamageCD": "10"}
+        primal.ability.tooltip = "@spell.SummonerSmite:SecondPVPDamage@ damage, @item.1103:AvatarDamageCD@ seconds"
+
+        assert plain(summonerspell_tooltip(darius({"q": 1}), None, primal)) == ["40 damage, 10 seconds"]
+
     def test_a_broken_formula_reads_as_unknown(self, darius):
         character = darius({"q": 1})
         resolve = resolver(character, None, ActionType.I1, TooltipValues(character, ActionType.I1, {"Broken": "1 +"}))

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from src.server.models.enums import ActionType, Actor, ItemClass, Role, Stat, StatMode
-from src.server.models.item import Item
+from src.server.models.item import Item, ItemRequirements
 from src.server.models.passive import ItemPassive
 from src.server.models.request import Rank
 from src.server.models.rule import StatModifier
@@ -12,9 +12,19 @@ from src.server.simulation.exceptions import ComboError
 from src.server.simulation.role_quest import check_role_quest
 
 
-def reward(load_item, role: Role) -> Item:
+def reward(load_item, role: Role, pet: str | None = None) -> Item:
     return load_item("sheen").copy(update={"name": f"{role.value} reward", "class_": ItemClass.ROLE_QUEST, "role": role,
-                                           "stats": {}, "passives": []})
+                                           "pet": pet, "stats": {}, "passives": []})
+
+
+def smite(key: str = "SummonerSmite", pet: str | None = None) -> SimpleNamespace:
+    upgrade_of = None if key == "SummonerSmite" else "SummonerSmite"
+    name = {"SummonerSmite": "Smite", "S5_SummonerSmitePlayerGanker": "Unleashed Smite"}.get(key, "Primal Smite")
+    return SimpleNamespace(key=key, name=name, upgrade_of=upgrade_of, pet=pet, base_key=upgrade_of or key)
+
+
+UNLEASHED = "S5_SummonerSmitePlayerGanker"
+PRIMAL = "SummonerSmiteAvatarDefensive"
 
 
 def boots(load_item) -> Item:
@@ -42,12 +52,25 @@ class TestCheck():
         with pytest.raises(ComboError, match="Sheen isn't boots"):
             check_role_quest(10, seventh(load_item("sheen")), reward(load_item, Role.BOT), [], Actor.BLUE)
 
-    def test_the_jungle_reward_needs_smite(self, load_item):
-        smite = SimpleNamespace(key="SummonerSmite")
+    def test_the_jungle_reward_comes_with_its_pets_primal_smite(self, load_item):
+        mosstomper = reward(load_item, Role.JUNGLE, pet="1103")
 
-        check_role_quest(10, [], reward(load_item, Role.JUNGLE), [None, smite], Actor.BLUE)
-        with pytest.raises(ComboError, match="jungle quest's reward needs the summoner spell Smite"):
-            check_role_quest(10, [], reward(load_item, Role.JUNGLE), [SimpleNamespace(key="SummonerFlash")], Actor.BLUE)
+        check_role_quest(10, [], mosstomper, [None, smite(PRIMAL, pet="1103")], Actor.BLUE)
+        with pytest.raises(ComboError, match="jungle reward needs Primal Smite"):
+            check_role_quest(10, [], mosstomper, [smite()], Actor.BLUE)
+        with pytest.raises(ComboError, match="belong to different pets"):
+            check_role_quest(10, [], mosstomper, [smite("SummonerSmiteAvatarOffensive", pet="1101")], Actor.BLUE)
+
+    def test_primal_smite_needs_the_jungle_reward(self, load_item):
+        with pytest.raises(ComboError, match="Primal Smite needs the jungle quest's reward"):
+            check_role_quest(10, [], None, [smite(PRIMAL, pet="1103")], Actor.BLUE)
+
+    def test_unleashed_smite_needs_a_pet(self, load_item):
+        pet = load_item("sheen").copy(update={"requirements": ItemRequirements(summoner_spell="SummonerSmite")})
+
+        check_role_quest(10, [pet], None, [smite(UNLEASHED)], Actor.BLUE)
+        with pytest.raises(ComboError, match="Unleashed Smite needs a jungle pet in the items"):
+            check_role_quest(10, [load_item("sheen")], None, [smite(UNLEASHED)], Actor.BLUE)
 
     def test_the_role_quest_slot_takes_only_rewards(self, load_item):
         with pytest.raises(ComboError, match="Sheen isn't a role quest reward"):

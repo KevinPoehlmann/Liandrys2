@@ -64,6 +64,8 @@ export interface SummonerEntry {
   _id: string
   key: string
   name: string
+  upgrade_of: string | null  // Unleashed and Primal Smite: "SummonerSmite"
+  pet: string | null  // Primal Smite's pet (its item id)
   image: Image
 }
 
