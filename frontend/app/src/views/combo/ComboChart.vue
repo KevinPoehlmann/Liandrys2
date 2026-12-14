@@ -1,9 +1,10 @@
 <template>
   <div>
     <div class="toolbar">
-      <button v-for="side in SIDES" :key="side" class="pill flex items-center gap-1" :class="{ on: options.side === side }"
-              @click="options.side = side">
-        <img v-if="champions[side].icon" :src="champions[side].icon!" class="icon tiny" alt="">{{ champions[side].name }}
+      <button v-for="actor in actors" :key="actor" class="pill flex items-center gap-1"
+              :class="{ on: view.actor === actor, pet: actor !== teamOf(actor) }" @click="choose(actor)">
+        <img v-if="actor === teamOf(actor) && champions[teamOf(actor)].icon" :src="champions[teamOf(actor)].icon!"
+             class="icon tiny" alt="">{{ actorName(actor, names) }}
       </button>
       <span class="seg">
         <button v-for="(label, mode) in MODES" :key="mode" :class="{ on: options.mode === mode }"
@@ -33,7 +34,7 @@
       </span>
       <span v-if="healthPaths">
         <svg width="14" height="10"><line x1="0" x2="14" y1="5" y2="5" class="healthline" /></svg>
-        {{ champions[victim!].name }} health{{ healthPaths.shield ? ' + shield' : '' }}
+        {{ actorName(victim!, names) }} health{{ healthPaths.shield ? ' + shield' : '' }}
       </span>
     </div>
 
@@ -57,9 +58,9 @@
               <path v-if="healthPaths?.shield" :d="healthPaths.shield" class="shieldband" />
               <path v-if="healthPaths" :d="healthPaths.line" class="healthline" />
             </template>
-            <template v-if="death !== null">
+            <template v-for="death in deaths" :key="death">
               <line :x1="x(death)" :x2="x(death)" :y1="TOP" :y2="HEIGHT" class="death" />
-              <text :x="x(death) + 4" :y="TOP + 10" class="deathlabel">☠ {{ champions[victim!].name }} {{ toSeconds(death) }} s</text>
+              <text :x="x(death) + 4" :y="TOP + 10" class="deathlabel">☠ {{ actorName(victim!, names) }} {{ toSeconds(death) }} s</text>
             </template>
           </svg>
           <p v-if="!chart" class="empty note" :style="{ width: `${scale.viewport}px`, left: `${axis.scrollLeft.value}px` }">
@@ -84,13 +85,12 @@
 
 <script setup lang="ts">
 import { computed, inject, reactive, ref } from 'vue'
-import { type Side, type SimulationResponse, SIDES, toSeconds } from './api'
+import { type Actor, type Side, type SimulationResponse, SIDES, teamOf, toSeconds } from './api'
 import { AXIS, useAxisScroller } from './axis'
 import { areaPaths, colorEntries, stepBand, stepLine, tiles, valueTicks } from './chart'
-import { type ChartOptions, chartEntries, indexAt, stack } from './series'
+import { type ChartOptions, actorName, chartActors, chartEntries, chartVictim, deathsOf, indexAt, stack } from './series'
 import { tickToX } from './scale'
 import { healthLine, snapshotAt } from './stats'
-import { otherSide } from './variant'
 
 const props = defineProps<{
   response: SimulationResponse | null
@@ -107,7 +107,22 @@ const TOOLTIP_WIDTH = 170
 // Like the mockup: the axis grows to show the health line only once the damage comes near it.
 const HEALTH_RANGE = 1.4
 
-const options = reactive<ChartOptions>({ side: 'blue', mode: 'dealt', group: 'ability', mitigated: true })
+type ActorSettings = Omit<ChartOptions, 'actor'>
+const defaultSettings = (): ActorSettings => ({ mode: 'dealt', group: 'ability', mitigated: true })
+
+// Each actor keeps its own mode and grouping, so switching to the other side and back finds the chart as it was.
+const settings = reactive<Record<Actor, ActorSettings>>({ blue: defaultSettings(), red: defaultSettings() })
+const chosen = ref<Actor>('blue')
+const actors = computed<Actor[]>(() => (props.response ? chartActors(props.response) : SIDES))
+// A pet that the changed combo no longer has falls back to its champion; the choice stays for when it's back.
+const shownActor = computed(() => (actors.value.includes(chosen.value) ? chosen.value : teamOf(chosen.value)))
+const options = computed(() => settings[shownActor.value])
+const view = computed<ChartOptions>(() => ({ ...options.value, actor: shownActor.value }))
+
+function choose(actor: Actor) {
+  settings[actor] ??= defaultSettings()
+  chosen.value = actor
+}
 
 const axis = inject(AXIS)!
 const scale = axis.scale
@@ -119,11 +134,11 @@ const last = (values: number[]) => values[values.length - 1]
 const round = (value: number) => Math.round(value).toLocaleString('en-US')
 
 const names = computed(() => ({ blue: props.champions.blue.name, red: props.champions.red.name }))
-const shownTiles = computed(() => (props.response ? tiles(props.response, options, names.value) : []))
+const shownTiles = computed(() => (props.response ? tiles(props.response, view.value, names.value) : []))
 
 const chart = computed(() => {
   if (!props.response) return null
-  const { entries, colors } = colorEntries(chartEntries(props.response, options), options.group)
+  const { entries, colors } = colorEntries(chartEntries(props.response, view.value), view.value.group)
   if (!entries.length) return null
   const stacked = stack(entries)
   const top = stacked.cumulative.reduce((sum, values) => sum + last(values), 0)
@@ -134,9 +149,8 @@ const chart = computed(() => {
 
 const y = (value: number) => TOP + PLOT * (1 - value / (chart.value?.max ?? 1))
 const paths = computed(() => (chart.value ? areaPaths(chart.value.stack, scale.value.ticks, x, y) : []))
-const victim = computed<Side | null>(() =>
-  options.mode === 'healing' ? null : options.mode === 'dealt' ? otherSide(options.side) : options.side)
-const death = computed(() => (victim.value && props.response?.deaths[victim.value]) ?? null)
+const victim = computed(() => chartVictim(view.value))
+const deaths = computed(() => (props.response && victim.value ? deathsOf(props.response, victim.value) : []))
 const health = computed(() => (props.response && victim.value ? healthLine(props.response, victim.value) : null))
 const healthPaths = computed(() => {
   const line = health.value
@@ -174,6 +188,7 @@ const tooltip = computed(() => {
 <style scoped>
 .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .icon.tiny { width: 16px; height: 16px; border-radius: 3px; }
+.pill.pet { font-size: 12px; margin-left: -2px; }
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
 .tile { background: var(--panel2); border-radius: 8px; padding: 8px 10px; }
 .tile .v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }

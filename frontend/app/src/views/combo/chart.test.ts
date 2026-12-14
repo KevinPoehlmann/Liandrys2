@@ -52,18 +52,26 @@ describe('tiles', () => {
   const names = { blue: 'Annie', red: 'Aatrox' }
 
   it('sums the damage dealt and names the death', () => {
-    const shown = tiles(response, { side: 'blue', mode: 'dealt', group: 'ability', mitigated: false }, names)
+    const shown = tiles(response, { actor: 'blue', mode: 'dealt', group: 'ability', mitigated: false }, names)
     expect(shown.map(t => t.value)).toEqual(['900', '909', '0.99 s', '0.99 s'])
     expect(shown[3].label).toBe('Aatrox dies')
   })
 
   it('shows the health left of a survivor', () => {
-    const shown = tiles(response, { side: 'red', mode: 'dealt', group: 'ability', mitigated: false }, names)
+    const shown = tiles(response, { actor: 'red', mode: 'dealt', group: 'ability', mitigated: false }, names)
     expect([shown[3].value, shown[3].label]).toEqual(['640 / 700', 'Annie survives'])
   })
 
   it('counts what was mitigated even with the layer off', () => {
-    const shown = tiles(response, { side: 'red', mode: 'taken', group: 'ability', mitigated: false }, names)
+    const shown = tiles(response, { actor: 'red', mode: 'taken', group: 'ability', mitigated: false }, names)
     expect(shown[1].value).toBe('200')
+  })
+
+  it('names a pet victim and its death, without a health left', () => {
+    const toPet = { ...response, deaths: { 'red.tibbers': 10 } } as SimulationResponse
+    const dead = tiles(toPet, { actor: 'red.tibbers', mode: 'taken', group: 'ability', mitigated: false }, names)
+    expect([dead[3].value, dead[3].label]).toEqual(['0.33 s', 'Tibbers dies'])
+    const alive = tiles(response, { actor: 'blue.tibbers', mode: 'taken', group: 'ability', mitigated: false }, names)
+    expect([alive[3].value, alive[3].label]).toEqual(['—', 'Tibbers survives'])
   })
 })

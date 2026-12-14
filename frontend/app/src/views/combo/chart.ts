@@ -1,6 +1,7 @@
-import { type Side, type SimulationResponse, TICK_SECONDS, toSeconds } from './api'
-import { otherSide } from './variant'
-import { type ChartEntry, type ChartGroup, type ChartOptions, MITIGATED, type Stack, chartEntries } from './series'
+import { type Actor, type Side, type SimulationResponse, TICK_SECONDS, toSeconds } from './api'
+import {
+  type ChartEntry, type ChartGroup, type ChartOptions, MITIGATED, type Stack, actorName, chartEntries, chartVictim, deathsOf
+} from './series'
 import { snapshotAt } from './stats'
 
 // How the chart draws a stack: colors that follow the source, the areas' paths, the value axis and the tiles above.
@@ -86,8 +87,9 @@ export interface Tile {
 const round = (value: number) => Math.round(value).toLocaleString('en-US')
 const time = (ticks: number) => `${toSeconds(ticks)} s`
 
-function healthLeft(response: SimulationResponse, side: Side): string {
-  const end = snapshotAt(response, side, Infinity)
+// Pets have no stat timeline (yet), so their health left stays open.
+function healthLeft(response: SimulationResponse, victim: Actor): string {
+  const end = snapshotAt(response, victim, Infinity)
   return end ? `${round(end.current_hp)} / ${round(end.stats.hp)}` : '—'
 }
 
@@ -102,13 +104,14 @@ export function tiles(response: SimulationResponse, options: ChartOptions, names
     const shielding = sum(e => e.key.endsWith(' shield'))
     return [{ value: round(total - shielding), label: 'healing' }, { value: round(shielding), label: 'shielding' }]
   }
-  const victim = options.mode === 'dealt' ? otherSide(options.side) : options.side
-  const death = response.deaths[victim]
+  const victim = chartVictim(options)!
+  const victimName = actorName(victim, names)
+  const [death] = deathsOf(response, victim)
   const deathTile = { value: death === undefined ? healthLeft(response, victim) : time(death),
-    label: `${names[victim]} ${death === undefined ? 'survives' : 'dies'}` }
+    label: `${victimName} ${death === undefined ? 'survives' : 'dies'}` }
   if (options.mode === 'dealt') {
     return [
-      { value: round(total), label: `damage to ${names[victim]}` },
+      { value: round(total), label: `damage to ${victimName}` },
       { value: lastHit ? round(total / (lastHit * TICK_SECONDS)) : '—', label: 'DPS until the last hit' },
       { value: time(lastHit), label: 'until the last hit' },
       deathTile

@@ -962,6 +962,17 @@ Unleashed and Primal Smite as summoner spells of their own (format change, owner
 - ✅ **Expected or picked, for the whole combo** (owner): mixing picked attacks with expected ones in one combo makes no sense, so either every attack (both lanes) uses the expected value or every one is picked. Picking one attack while the combo is expected picks all others **by expectation**: each attack adds its crit chance and crits once the sum reaches half a crit more than it got (so the expected number of crits, rounded, spread evenly: every 4th attack at 25 %); the user's pick counts as it is. "expected" on any attack takes the whole combo back. New attacks follow: expected, or the next pick by expectation after the lane's picks. Only the expected value is explained (the button's hover)
 - ✅ **The odds of k crits in the UI** (owner): in a picked combo the detail panel shows how likely the lane's number of crits is, for any number of attacks (the first version stopped at 5, which the calculation doesn't need) (`views/combo/crits.ts`, tests). The pseudo-random algorithm from the wiki ("Algorithm"): `min(luck × streak, 1 − 0.2 × (1 − chance))`, streak 1 + attacks without a crit, capped at 5. Riot's luck table isn't public, so it is solved per 0.5 % step (chance rounded down, as in League) so the long-run crit rate equals the chance; at 63 % that gives 0.46 where the wiki says 0.5, so the odds are labelled an estimate. **The streak starts fresh** (owner; the counter is per target, the wiki doesn't say when it resets): the first attack crits with the luck modifier alone, e.g. ~9 % at 25 % crit chance. Each attack's chance is read from the stat timeline at its start, so a crit buff in the combo counts. Pets and `Attack` actions always use the expected value and aren't counted
 
+### Charts per actor
+
+Dealt / taken / healing and ability / type came with the skeleton (decisions "New UI skeleton"); this step added the pets and fixed whose effects count.
+
+- ✅ **Pets are actors of their own** (owner): a pill per pet that acted or was hit, after its champion (`chartActors`); all instances of a pet are one actor (`blue.ghoul` for every ghoul), so Yorick doesn't get a pill per ghoul. A champion's damage dealt still includes its pets' (Annie's combo is Annie with Tibbers), the pet's pill shows the pet alone. A chosen pet that the changed combo no longer has falls back to its champion
+- ✅ **Damage taken and healing count the actor itself, not its team:** before, Garen's attacks on Tibbers counted as Annie's damage taken (against Annie's health line) and Annie E's shield on Tibbers as Annie's shielding
+- ✅ **Damage dealt counts only what hit the other champion**, so the stack compares with that champion's health line and "damage to X" is true; damage to a pet shows as that pet's damage taken
+- ✅ **A pet as the victim gets its death marker** (from `deaths`, one per instance), **no health line** (owner): that would need pets in the stat timeline, which can come when it's needed
+- ✅ **Each actor keeps its own settings** (owner): mode, grouping and "mitigated" belong to the actor, so switching to the other side and back finds the chart as it was. UI state only, gone on reload; a pet starts with the defaults (damage dealt, by ability)
+- ✅ **No further charts for now** (owner): comparisons come with "Variants", the coloring "by item" with the item contribution
+
 ### Raspberry Pi dev deploy
 
 First deploy 2026-12-14 on the Pi 4 (2 GB RAM, Debian 12 aarch64, SD card, checkout in `~/docker-data/Liandrys2`), reachable in the whole LAN.

@@ -77,7 +77,7 @@ Node 26, the user API for the new UI and the role quests done (decisions "Node 2
 - [x] Item and summoner spell picking (decisions "Item and summoner spell picking"): item groups, requirements, champion-bound items, role quest slot with the 7th slot, one summoner spell per build
 - [ ] Smite upgrades: format, loader, checks, UI and the drafts of Unleashed Smite and the three Primal Smites done (decisions "Smite upgrades"); left: **review them in a combo (owner)** and set `validated`, like the pilot objects
 - [x] Crits (decisions "Crits"): formula variable `crit`, Garen Q's partial crit (unvalidated, **review it in a combo (owner)**), the odds of k crits in the detail panel
-- [ ] Charts per actor: damage dealt / damage taken (with mitigated) / healing & shielding, colored by ability or damage type
+- [x] Charts per actor (decisions "Charts per actor"): pets as actors, damage taken and healing per actor, damage dealt only to the other champion
 - [ ] Item contribution (owner: in V1, moved from "After V1"; needs the charts): contribution to damage, healing and mitigation (the defender's items: damage taken with vs. without), plus gold efficiency (contribution per gold, "which item paid off most"). Direct procs via the result's origin (see Phase 2). Stat contribution through extra simulations: leaving one item out double-counts or loses synergy (stats amplify each other), Shapley values split it fairly (average marginal contribution over all item subsets, the parts add up to the total; 6 items = 64 runs, check the run time). Cheaper default: leave-one-out per item in this build (n + 1 runs, synergy counted in each item's value); a "split synergy" checkbox switches to Shapley. Decide when we get there; in the charts as a third coloring "by item"
 - [ ] Variants in the UI: compare several builds, combos or patches (owner: comparing two patches after a release). One request each, charts pick "Aatrox combo 1/2"; thanks to the skeleton's state mostly UI work
 
@@ -89,6 +89,7 @@ Node 26, the user API for the new UI and the role quests done (decisions "Node 2
   - Item shop: the order of the stat filters like the in-game shop (a screenshot from the game), an icon for "Has an active"; what the detail column on the right shows and how (today name, gold, stats; the description comes with the tooltips)
   - Distance: move it somewhere else (where is open)
   - Header: maybe the patch picker and "Use unvalidated drafts" up there
+  - Chart: the "by ability / by damage type" switch to the right edge of the toolbar
 - [x] Raspberry Pi dev deploy (decisions "Raspberry Pi dev deploy"): `scripts/deploy-pi.sh code|data|all`; the production build after Phase 6
 
 ## Phase 6: AI drafts, improved and scaled

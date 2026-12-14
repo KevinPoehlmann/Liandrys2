@@ -1,12 +1,12 @@
-import type { BaseStats, MainStats, Side, SimulationResponse, StatSnapshot } from './api'
+import type { Actor, BaseStats, MainStats, SimulationResponse, StatSnapshot } from './api'
 
 // The stat timeline: a champion's state at any tick, and the health line the chart draws for the victim.
 
 /** The state at `tick`: the last snapshot at or before it. */
-export function snapshotAt(response: SimulationResponse, side: Side, tick: number): StatSnapshot | null {
+export function snapshotAt(response: SimulationResponse, actor: Actor, tick: number): StatSnapshot | null {
   let found: StatSnapshot | null = null
   for (const snapshot of response.stats) {
-    if (snapshot.actor !== side) continue
+    if (snapshot.actor !== actor) continue
     if (found && snapshot.tick > tick) break
     found = snapshot
   }
@@ -20,7 +20,7 @@ export interface HealthLine {
 }
 
 /** Stacked on the damage taken, the gap between the chart's top and this line is the health left. */
-export function healthLine(response: SimulationResponse, victim: Side): HealthLine | null {
+export function healthLine(response: SimulationResponse, victim: Actor): HealthLine | null {
   const snapshots = response.stats.filter(s => s.actor === victim)
   if (!snapshots.length) return null
   const damageAt = new Map<number, number>()
