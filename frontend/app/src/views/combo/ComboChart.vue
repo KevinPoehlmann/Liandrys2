@@ -1,11 +1,20 @@
 <template>
   <div>
     <div class="toolbar">
-      <button v-for="actor in actors" :key="actor" class="pill flex items-center gap-1"
-              :class="{ on: view.actor === actor, pet: actor !== teamOf(actor) }" @click="choose(actor)">
-        <img v-if="actor === teamOf(actor) && champions[teamOf(actor)].icon" :src="champions[teamOf(actor)].icon!"
-             class="icon tiny" alt="">{{ actorName(actor, names) }}
-      </button>
+      <template v-for="actor in actors" :key="actor">
+        <!-- The compared side has a pill per variant; picking one shows its fight. -->
+        <template v-if="actor === comparedSide">
+          <button v-for="f in comparisons" :key="f.key" class="pill flex items-center gap-1"
+                  :class="{ on: view.actor === actor && f.active }" @click="chooseFight(actor, f)">
+            <img v-if="f.icon" :src="f.icon" class="icon tiny" alt="">{{ f.name }}
+          </button>
+        </template>
+        <button v-else class="pill flex items-center gap-1"
+                :class="{ on: view.actor === actor, pet: actor !== teamOf(actor) }" @click="choose(actor)">
+          <img v-if="actor === teamOf(actor) && champions[teamOf(actor)].icon" :src="champions[teamOf(actor)].icon!"
+               class="icon tiny" alt="">{{ actorName(actor, names) }}
+        </button>
+      </template>
       <span class="seg">
         <button v-for="(label, mode) in MODES" :key="mode" :class="{ on: options.mode === mode }"
                 @click="options.mode = mode">{{ label }}</button>
@@ -19,7 +28,24 @@
       </label>
     </div>
 
-    <div v-if="response" class="tiles">
+    <table v-if="response && rows.length" class="compare">
+      <thead>
+        <tr><th />
+          <th v-for="(tile, i) in shownTiles" :key="i" class="note">{{ tile.label }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="row in rows" :key="row.key" :class="{ on: row.active }" :title="row.active ? undefined : 'Show this variant'"
+            @click="emit('show', row.key)">
+          <td>{{ row.name }}</td>
+          <template v-if="row.tiles">
+            <td v-for="(tile, i) in row.tiles" :key="i" class="v">{{ tile.value }}</td>
+          </template>
+          <td v-else :colspan="shownTiles.length" class="note">{{ row.note }}</td>
+        </tr>
+      </tbody>
+    </table>
+    <div v-else-if="response" class="tiles">
       <div v-for="(tile, i) in shownTiles" :key="i" class="tile">
         <div class="v">{{ tile.value }}</div>
         <div class="note">{{ tile.label }}</div>
@@ -41,6 +67,10 @@
       <span v-if="healthPaths">
         <svg width="14" height="10"><line x1="0" x2="14" y1="5" y2="5" class="healthline" /></svg>
         {{ actorName(victim!, names) }} health{{ healthPaths.shield ? ' + shield' : '' }}
+      </span>
+      <span v-for="line in comparePaths" :key="line.key">
+        <svg width="18" height="10"><line x1="0" x2="18" y1="5" y2="5" class="compareline" :stroke-dasharray="line.dash" /></svg>
+        {{ line.name }} <b>{{ round(line.total) }}</b>
       </span>
       <span v-if="withoutPath">
         <svg width="14" height="10"><line x1="0" x2="14" y1="5" y2="5" class="withoutline" /></svg>
@@ -97,6 +127,10 @@ what each adds alone.">{{ rateUnit }} split by item · click an item for the tot
               <path v-if="healthPaths?.shield" :d="healthPaths.shield" class="shieldband" />
               <path v-if="healthPaths" :d="healthPaths.line" class="healthline" />
               <path v-if="withoutPath" :d="withoutPath" class="withoutline" />
+              <template v-for="line in comparePaths" :key="line.key">
+                <path :d="line.d" class="compareline" :stroke-dasharray="line.dash" />
+                <text :x="line.labelX" :y="line.labelY" class="comparelabel">{{ line.name }}</text>
+              </template>
             </template>
             <template v-for="death in deaths" :key="death">
               <line :x1="x(death)" :x2="x(death)" :y1="TOP" :y2="HEIGHT" class="death" />
@@ -116,6 +150,7 @@ what each adds alone.">{{ rateUnit }} split by item · click an item for the tot
               {{ row.key }} {{ round(row.value) }}
             </div>
             <div v-if="tooltip.without !== null" class="vitals">without {{ withoutName }} {{ round(tooltip.without) }}</div>
+            <div v-for="row in tooltip.compared" :key="row.name" class="vitals">{{ row.name }} {{ round(row.value) }}</div>
             <div v-for="row in tooltip.vitals" :key="row" class="vitals">{{ row }}</div>
           </div>
         </div>
@@ -130,7 +165,8 @@ import { type ActionType, type ContributionResponse, type Actor, type Side, type
 import { AXIS, useAxisScroller } from './axis'
 import { type ItemEntry, imageUrl } from './catalog'
 import { areaPaths, colorEntries, itemColors, stepBand, stepLine, tiles, valueTicks } from './chart'
-import { itemStack, itemValues, totalLine } from './contribution'
+import { type ComparedFight, comparisonLines, comparisonRows } from './compare'
+import { itemStack, itemValues, totalLine, valueAt } from './contribution'
 import { type ChartOptions, actorName, chartActors, chartEntries, chartVictim, deathsOf, indexAt, stack } from './series'
 import { tickToX } from './scale'
 import { healthLine, snapshotAt } from './stats'
@@ -141,9 +177,11 @@ const props = defineProps<{
   stale: boolean
   items: ItemEntry[]  // the patch's, for the names, icons and prices of the item values
   contribution: { response: ContributionResponse | null; error: string | null } | null  // null: not computed yet
+  comparisons: ComparedFight[]  // every fight while a side compares its variants, else empty
+  comparedSide: Side | null
 }>()
 
-const emit = defineEmits<{ contribution: [side: Side | null] }>()
+const emit = defineEmits<{ contribution: [side: Side | null]; show: [fightKey: string] }>()
 
 const MODES = { dealt: 'damage dealt', taken: 'damage taken', healing: 'healing & shielding' } as const
 const GROUPS = { ability: 'by ability', type: 'by damage type', item: 'by item' } as const
@@ -174,6 +212,11 @@ function choose(actor: Actor) {
   chosen.value = actor
 }
 
+function chooseFight(actor: Actor, fight: ComparedFight) {
+  choose(actor)
+  if (!fight.active) emit('show', fight.key)
+}
+
 const axis = inject(AXIS)!
 const scale = axis.scale
 const scroller = ref<HTMLElement | null>(null)
@@ -185,6 +228,8 @@ const round = (value: number) => Math.round(value).toLocaleString('en-US')
 
 const names = computed(() => ({ blue: props.champions.blue.name, red: props.champions.red.name }))
 const shownTiles = computed(() => (props.response ? tiles(props.response, view.value, names.value) : []))
+const rows = computed(() => comparisonRows(props.comparisons, view.value, names.value))
+const lines = computed(() => (props.comparedSide ? comparisonLines(props.comparisons, view.value, props.comparedSide) : []))
 
 // By item: the side of the chosen actor (a pet's are its champion's), asked only while it's shown.
 const side = computed(() => teamOf(shownActor.value))
@@ -242,7 +287,8 @@ const chart = computed(() => {
   const shown = stackAndColors(props.response)
   if (!shown) return null
   const { stacked, colors } = shown
-  const top = Math.max(stacked.cumulative.reduce((sum, values) => sum + last(values), 0), ...(withoutLine.value?.totals ?? []))
+  const top = Math.max(stacked.cumulative.reduce((sum, values) => sum + last(values), 0), ...(withoutLine.value?.totals ?? []),
+    ...lines.value.map(l => last(l.line.totals)))
   const healthTop = health.value ? Math.max(...health.value.shield) : 0
   const ticks = valueTicks(healthTop <= top * HEALTH_RANGE ? Math.max(top, healthTop) : top)
   return { stack: stacked, colors, ticks, max: last(ticks) }
@@ -256,6 +302,16 @@ const health = computed(() => (props.response && victim.value ? healthLine(props
 const withoutPath = computed(() => {
   const line = withoutLine.value
   return line && chart.value ? stepLine(line.ticks, line.totals, scale.value.ticks, x, y) : null
+})
+// Named at the end of the line, where it stops rising.
+const comparePaths = computed(() => {
+  if (!chart.value) return []
+  return lines.value.map(({ key, name, line, dash }) => ({
+    key, name, dash, total: last(line.totals),
+    d: stepLine(line.ticks, line.totals, scale.value.ticks, x, y),
+    labelX: x(last(line.ticks)) + 4,
+    labelY: y(last(line.totals)) - 4
+  }))
 })
 const healthPaths = computed(() => {
   const line = health.value
@@ -288,7 +344,8 @@ const tooltip = computed(() => {
   const left = x(tick) + 10 + TOOLTIP_WIDTH > right ? x(tick) - 10 - TOOLTIP_WIDTH : x(tick) + 10
   const line = withoutLine.value
   const without = line ? line.totals[line.ticks.filter(t => t <= tick).length - 1] : null
-  return { left, rows, total: s.totals[index], seconds: toSeconds(Math.round(tick)), vitals: vitals(props.response!, tick), without }
+  const compared = lines.value.map(l => ({ name: l.name, value: valueAt(l.line, tick) }))
+  return { left, rows, total: s.totals[index], seconds: toSeconds(Math.round(tick)), vitals: vitals(props.response!, tick), without, compared }
 })
 </script>
 
@@ -326,6 +383,15 @@ const tooltip = computed(() => {
 .itemchip:disabled { cursor: default; opacity: .7; }
 .itemchip b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .withoutline { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.compareline { fill: none; stroke: var(--text); stroke-width: 2; }
+.comparelabel { fill: var(--text); font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
+.compare { width: 100%; margin: 10px 0; font-size: 12px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.compare th { text-align: right; font-weight: 400; padding: 2px 8px; }
+.compare td { padding: 4px 8px; border-top: 1px solid var(--line); }
+.compare td.v { text-align: right; font-size: 15px; font-weight: 600; }
+.compare tbody tr { cursor: pointer; }
+.compare tbody tr.on { background: var(--panel2); cursor: default; }
+.compare tbody tr.on td:first-child { font-weight: 700; }
 .deathlabel { fill: var(--red); font-size: 11px; }
 .empty { position: absolute; top: 80px; text-align: center; }
 .vline { position: absolute; top: 0; bottom: 0; pointer-events: none; }

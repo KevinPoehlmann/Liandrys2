@@ -45,9 +45,25 @@ export interface ComboAction {
   params: Record<string, number>
 }
 
-export interface Variant {
+// One side's build and lane. The variants of one side are compared, each against the other side's only variant.
+export interface SideVariant {
   id: number
-  name: string
+  patch: string | null  // null: the page's patch; a compared variant can have its own (comparing patches)
+  build: Build
+  lane: ComboAction[]
+}
+
+export interface ComboState {
+  patch: string | null
+  distance: number
+  allowDrafts: boolean
+  variants: Record<Side, SideVariant[]>
+  active: Record<Side, number>  // the variant shown in the timeline and the setup, by id
+}
+
+// One simulation: one variant per side. It holds the state's own objects, so editing a fight's build edits the state.
+export interface Fight {
+  key: string
   patch: string | null
   distance: number
   allowDrafts: boolean
@@ -88,12 +104,86 @@ export function emptyBuild(): Build {
   }
 }
 
-export function newVariant(name: string, patch: string | null): Variant {
-  return {
-    id: newId(), name, patch, distance: 100, allowDrafts: false,
-    builds: { blue: emptyBuild(), red: emptyBuild() },
-    lanes: { blue: [], red: [] }
+const newSideVariant = (): SideVariant => ({ id: newId(), patch: null, build: emptyBuild(), lane: [] })
+
+export function newState(patch: string | null): ComboState {
+  const variants = { blue: [newSideVariant()], red: [newSideVariant()] }
+  return { patch, distance: 100, allowDrafts: false, variants, active: { blue: variants.blue[0].id, red: variants.red[0].id } }
+}
+
+/** The side with several variants; only one side compares at a time. */
+export const comparedSide = (state: ComboState): Side | null => SIDES.find(side => state.variants[side].length > 1) ?? null
+
+export const activeVariant = (state: ComboState, side: Side): SideVariant =>
+  state.variants[side].find(v => v.id === state.active[side]) ?? state.variants[side][0]
+
+const fightKey = (pair: Record<Side, SideVariant>) => `${pair.blue.id}-${pair.red.id}`
+
+/** One fight per variant of the compared side against the other side's variant, or the one fight. */
+export function fightsOf(state: ComboState): Fight[] {
+  const compared = comparedSide(state)
+  const pairs: Record<Side, SideVariant>[] = compared
+    ? state.variants[compared].map(v => ({ [compared]: v, [otherSide(compared)]: state.variants[otherSide(compared)][0] }) as Record<Side, SideVariant>)
+    : [{ blue: state.variants.blue[0], red: state.variants.red[0] }]
+  return pairs.map(pair => ({
+    key: fightKey(pair),
+    patch: (compared ? pair[compared].patch : null) ?? state.patch,
+    distance: state.distance,
+    allowDrafts: state.allowDrafts,
+    builds: { blue: pair.blue.build, red: pair.red.build },
+    lanes: { blue: pair.blue.lane, red: pair.red.lane }
+  }))
+}
+
+export const activeFightKey = (state: ComboState) =>
+  fightKey({ blue: activeVariant(state, 'blue'), red: activeVariant(state, 'red') })
+
+/** The fight a side's variant runs in: against the other side's shown variant. */
+export const fightKeyFor = (state: ComboState, side: Side, variant: SideVariant) =>
+  fightKey({ [side]: variant, [otherSide(side)]: activeVariant(state, otherSide(side)) } as Record<Side, SideVariant>)
+
+// Two for now (owner). Only one side compares, since two would make 2 × 2 fights.
+export const MAX_VARIANTS = 2
+
+export const canDuplicate = (state: ComboState, side: Side) =>
+  state.variants[side].length < MAX_VARIANTS && state.variants[otherSide(side)].length === 1
+
+/** Adds a copy of the side's shown variant and shows it. */
+export function duplicateVariant(state: ComboState, side: Side): boolean {
+  if (!canDuplicate(state, side)) return false
+  const copy: SideVariant = JSON.parse(JSON.stringify(activeVariant(state, side)))
+  copy.id = newId()
+  copy.lane.forEach(action => { action.id = newId() })
+  state.variants[side].push(copy)
+  state.active[side] = copy.id
+  return true
+}
+
+/** The last variant left takes its own patch to the page, so its fight stays the same. */
+export function removeVariant(state: ComboState, side: Side, id: number): void {
+  const variants = state.variants[side]
+  const index = variants.findIndex(v => v.id === id)
+  if (variants.length < 2 || index < 0) return
+  variants.splice(index, 1)
+  if (state.active[side] === id) state.active[side] = variants[Math.min(index, variants.length - 1)].id
+  if (variants.length === 1) {
+    state.patch = variants[0].patch ?? state.patch
+    variants[0].patch = null
   }
+}
+
+/** The page's patch counts as none of its own, so the variant follows a later change of the page's patch. */
+export function setVariantPatch(state: ComboState, variant: SideVariant, patch: string): void {
+  variant.patch = patch === state.patch ? null : patch
+}
+
+/** "Aatrox 1", "Aatrox 2 · 16.24.1": numbered while the side compares, with the patch where it's the variant's own. */
+export function variantLabels(state: ComboState, side: Side, nameOf: (build: Build) => string, withPatch = true): string[] {
+  const variants = state.variants[side]
+  return variants.map((v, i) => {
+    const name = variants.length > 1 ? `${nameOf(v.build)} ${i + 1}` : nameOf(v.build)
+    return v.patch && withPatch ? `${name} · ${v.patch}` : name
+  })
 }
 
 export function newAction(slot: ActionType): ComboAction {
@@ -127,16 +217,16 @@ function setupOf(build: Build, catalog: Catalog): Setup | null {
   }
 }
 
-/** The request for one variant, or null while a side has no champion (or one the patch lacks).
+/** The request for one fight, or null while a side has no champion (or one the patch lacks).
  * The backend runs each actor's actions in their order and both lanes at once, so the lanes are simply concatenated. */
-export function toRequest(variant: Variant, catalog: Catalog): { request: SimulationRequest; refs: ComboRef[] } | null {
-  const blue = setupOf(variant.builds.blue, catalog)
-  const red = setupOf(variant.builds.red, catalog)
+export function toRequest(fight: Fight, catalog: Catalog): { request: SimulationRequest; refs: ComboRef[] } | null {
+  const blue = setupOf(fight.builds.blue, catalog)
+  const red = setupOf(fight.builds.red, catalog)
   if (!blue || !red) return null
   const combo: RequestAction[] = []
   const refs: ComboRef[] = []
   for (const side of SIDES) {
-    for (const action of variant.lanes[side]) {
+    for (const action of fight.lanes[side]) {
       combo.push({
         actor: side, target: otherSide(side), action_type: action.slot,
         outcome: action.outcome, crit: action.crit, delay: action.delay, params: { ...action.params }
@@ -144,7 +234,7 @@ export function toRequest(variant: Variant, catalog: Catalog): { request: Simula
       refs.push({ side, actionId: action.id })
     }
   }
-  const request = { blue, red, allow_drafts: variant.allowDrafts, distance: variant.distance, combo }
+  const request = { blue, red, allow_drafts: fight.allowDrafts, distance: fight.distance, combo }
   return { request, refs }
 }
 

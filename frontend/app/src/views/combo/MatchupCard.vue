@@ -3,7 +3,7 @@
     <img v-if="unit" :src="unit.icon" class="portrait" alt="">
     <div v-else class="portrait" />
     <div class="summary">
-      <div class="name">{{ unit?.name ?? `Pick the ${side} champion` }}
+      <div class="name">{{ unit ? label ?? unit.name : `Pick the ${side} champion` }}
         <span v-if="unit && !build.dummy" class="level">lvl {{ build.level }}</span>
         <span v-if="dummyNote" class="level">{{ dummyNote }}</span>
       </div>
@@ -26,7 +26,7 @@ import { POSITION_ICONS } from './championFilter'
 import { DUMMY_HEALTH, type PatchData, imageUrl, unitOf } from './catalog'
 import type { Build } from './variant'
 
-const props = defineProps<{ side: Side; build: Build; data: PatchData | null; open: boolean }>()
+const props = defineProps<{ side: Side; build: Build; data: PatchData | null; open: boolean; label?: string }>()
 const emit = defineEmits<{ toggle: [] }>()
 
 const unit = computed(() => unitOf(props.build, props.data))

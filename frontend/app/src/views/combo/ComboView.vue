@@ -2,37 +2,53 @@
   <div class="combo flex flex-col gap-3">
     <section class="card flex flex-wrap items-center gap-4 text-sm">
       <label class="flex items-center gap-2">Patch
-        <select v-model="variant.patch">
+        <select v-model="state.patch">
+          <option v-for="p in patches" :key="p.patch" :value="p.patch">{{ p.label }}</option>
+        </select>
+      </label>
+      <label v-if="compared" class="flex items-center gap-2">Patch of {{ shownName }}
+        <select :value="fight.patch" @change="setVariantPatch(state, activeVariant(state, compared), ($event.target as HTMLSelectElement).value)">
           <option v-for="p in patches" :key="p.patch" :value="p.patch">{{ p.label }}</option>
         </select>
       </label>
       <label class="flex items-center gap-2">Distance
-        <input v-model.number="variant.distance" type="number" min="0" step="25" class="w-20">
+        <input v-model.number="state.distance" type="number" min="0" step="25" class="w-20">
       </label>
       <label class="flex items-center gap-2">
-        <input v-model="variant.allowDrafts" type="checkbox"> Use unvalidated drafts
+        <input v-model="state.allowDrafts" type="checkbox"> Use unvalidated drafts
       </label>
     </section>
 
     <section class="card flex flex-col gap-3">
       <div class="matchup">
-        <MatchupCard side="blue" :build="variant.builds.blue" :data="data" :open="setupOpen === 'blue'" @toggle="toggleSetup('blue')" />
-        <div class="vs">vs</div>
-        <MatchupCard side="red" :build="variant.builds.red" :data="data" :open="setupOpen === 'red'" @toggle="toggleSetup('red')" />
+        <template v-for="side in SIDES" :key="side">
+          <div v-if="side === 'red'" class="vs">vs</div>
+          <!-- The variant being edited is the wide card, the other one is small. -->
+          <div class="variants">
+            <template v-for="(v, i) in state.variants[side]" :key="v.id">
+              <MatchupCard v-if="v.id === activeVariant(state, side).id" :side="side" :build="v.build" :data="data"
+                           :open="setupOpen === side" :label="compared === side ? labels[side][i] : undefined" class="grow"
+                           @toggle="toggleSetup(side)" />
+              <VariantCard v-else :side="side" :build="v.build" :data="data" :label="labels[side][i]"
+                           @show="edit(side, v.id)" @remove="remove(side, v.id)" />
+            </template>
+            <button v-if="canDuplicate(state, side)" type="button" class="add"
+                    title="Compare: a copy of this build and combo, then change what should differ" @click="duplicate(side)">+</button>
+          </div>
+        </template>
       </div>
       <StatsRow v-if="result" :response="result.response" :tick="axis.hoverTick.value" :class="{ stale }" />
-      <SetupArea v-if="setupOpen && data && variant.patch" :key="setupOpen" :side="setupOpen" :build="variant.builds[setupOpen]"
+      <SetupArea v-if="setupOpen && data && fight.patch" :key="`${setupOpen}-${state.active[setupOpen]}`" :side="setupOpen"
+                 :build="fight.builds[setupOpen]"
                  :data="data" :setup="setupInfo?.[setupOpen] ?? null"
                  :tooltips="tooltips?.side === setupOpen ? tooltips.response : null" />
     </section>
 
     <section class="card">
-      <ComboTimeline :layouts="layouts" :lanes="variant.lanes" :champions="champions" :info="info" :events="events"
-                     :active="active" :selected="selected" :failed="failure?.ref ?? null" :stale="stale"
-                     @select="(side, id) => select(side, id)" @activate="side => (active = side)"
-                     @delay="(side, id, s) => (find(side, id)!.delay = s)" />
-      <ActionPalette v-if="data" :champion="champions[active].name" :slots="paletteSlots(variant.builds[active], data)"
-                     :count="variant.lanes[active].length" @add="add" @clear="clearLane" />
+      <ComboTimeline :lanes="timelineLanes" :active="laneKey(active, activeVariant(state, active).id)" :selected="selected"
+                     @select="selectInLanes" @activate="activateLane" @delay="(side, id, s) => (findInVariants(side, id)!.delay = s)" />
+      <ActionPalette v-if="data" :champion="champions[active].name" :slots="paletteSlots(fight.builds[active], data)"
+                     :count="fight.lanes[active].length" @add="add" @clear="clearLane" />
 
       <div v-if="failure" class="banner mt-2">
         <b>{{ failure.shown.title }}:</b> {{ failure.shown.detail }}
@@ -49,19 +65,20 @@
                     :other-events="selected ? events[otherSide(selected.side)] : []"
                     :error="failure && sameRef(failure.ref, selected) ? failure.shown.detail : null"
                     :inputs="selectedInputs" :crit-note="selectedCritNote" @param="(input, value) => setValue(selectedAction!.params, input, value)"
-                    @delay="s => (selectedAction!.delay = s)" @crit="c => setCrit(variant.lanes, selectedAction!, c, chanceOf)"
+                    @delay="s => (selectedAction!.delay = s)" @crit="c => setCrit(fight.lanes, selectedAction!, c, chanceOf)"
                     @move="by => moveAction(selectedLane!, selectedAction!.id, by)" @remove="removeSelected" />
     </section>
 
     <section class="card">
       <ComboChart :response="result?.response ?? null" :champions="champions" :stale="stale" :items="data?.items ?? []"
-                  :contribution="shownContribution" @contribution="side => (contributionSide = side)" />
+                  :contribution="shownContribution" :comparisons="comparisons" :compared-side="compared"
+                  @contribution="side => (contributionSide = side)" @show="showFight" />
     </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
 import { ApiError, type ShownError, describeError } from '@/utils/errors'
 import { getJson, keepLatest, postJson } from '@/utils/fetch'
 import { type ActionType, type ContributionResponse, type SetupResponse, type Side, type SimulationResponse, type TooltipResponse, SIDES, teamOf } from './api'
@@ -69,10 +86,15 @@ import { AXIS, createAxis } from './axis'
 import { type PatchData, loadPatch, paletteSlots, slotInfo, unitOf } from './catalog'
 import { HOTKEYS, isTyping } from './hotkeys'
 import { castInputs, fitValues, scenarioInputs, setValue } from './inputs'
-import { type LaneLayout, laneEvents, layoutLane } from './layout'
+import { type LaneEvent, type LaneLayout, type TimelineLane, laneEvents, layoutLane } from './layout'
 import { critForNewAttack, critNote, setCrit } from './crits'
 import { snapshotAt } from './stats'
-import { type ComboAction, type ComboRef, moveAction, newAction, newVariant, otherSide, removeAction, toRequest } from './variant'
+import type { ComparedFight } from './compare'
+import {
+  type Build, type ComboAction, type ComboRef, type Fight, activeFightKey, activeVariant, canDuplicate, comparedSide, duplicateVariant,
+  fightKeyFor, fightsOf, moveAction, newAction, newState, otherSide, removeAction, removeVariant, setVariantPatch, toRequest,
+  variantLabels
+} from './variant'
 import ActionDetail from './ActionDetail.vue'
 import ActionPalette from './ActionPalette.vue'
 import ComboChart from './ComboChart.vue'
@@ -80,16 +102,20 @@ import ComboTimeline from './ComboTimeline.vue'
 import MatchupCard from './MatchupCard.vue'
 import SetupArea from './SetupArea.vue'
 import StatsRow from './StatsRow.vue'
+import VariantCard from './VariantCard.vue'
 import './combo.css'
 
 type ActionRef = { side: Side; actionId: number } | null
 
-// A list from the start, so comparing builds, combos or patches later adds UI, not a new state shape.
-const variants = reactive([newVariant('Combo 1', null)])
-const variant = computed(() => variants[0])
+// Each side holds variants; one side at a time compares its variants, each in a fight against the other side's.
+const state = reactive(newState(null))
+const fights = computed(() => fightsOf(state))
+const fight = computed(() => fights.value.find(f => f.key === activeFightKey(state))!)
+const compared = computed(() => comparedSide(state))
 
 const patches = ref<{ patch: string; label: string }[]>([])
-const data = shallowRef<PatchData | null>(null)
+const patchData = shallowReactive(new Map<string, PatchData>())
+const data = shallowRef<PatchData | null>(null)  // the shown fight's; the last one stays until the next is loaded
 const active = ref<Side>('blue')
 const selected = ref<ActionRef>(null)
 
@@ -104,67 +130,161 @@ onMounted(async () => {
     patch: p.patch,
     label: p.preview ? `${p.patch} (PBE preview)` : p.updated_at ? `${p.patch} (hotfix ${dateLabel(p.updated_at)})` : p.patch
   }))
-  variant.value.patch ??= latest.patch
+  state.patch ??= latest.patch
 })
 
-const loadLatestPatch = keepLatest(loadPatch)
-watch(() => variant.value.patch, async patch => {
-  if (!patch) return
-  const loaded = await loadLatestPatch(patch)
+// Every fight's patch is loaded once; a fight is sent only with its own patch's data.
+const loading = new Set<string>()
+watch(() => [...new Set(fights.value.map(f => f.patch))], async used => {
+  for (const patch of used) {
+    if (!patch || patchData.has(patch) || loading.has(patch)) continue
+    loading.add(patch)
+    try {
+      patchData.set(patch, await loadPatch(patch))
+    } finally {
+      loading.delete(patch)
+    }
+  }
+}, { immediate: true })
+const dataOf = (f: Fight) => (f.patch ? patchData.get(f.patch) ?? null : null)
+watchEffect(() => {
+  const loaded = dataOf(fight.value)
   if (loaded) data.value = loaded
 })
 
 const champions = computed(() => Object.fromEntries(SIDES.map(side => {
-  const unit = unitOf(variant.value.builds[side], data.value)
+  const unit = unitOf(fight.value.builds[side], data.value)
   return [side, { name: unit?.name ?? side, icon: unit?.icon ?? null }]
 })) as Record<Side, { name: string; icon: string | null }>)
 
 // The dummy never acts, and the simulation refuses its actions.
-const canAct = (side: Side) => !!data.value?.champions.some(c => c.champion_id === variant.value.builds[side].championId)
+const canAct = (side: Side) => !!data.value?.champions.some(c => c.champion_id === fight.value.builds[side].championId)
 for (const side of SIDES) {
-  watch(() => !!variant.value.builds[side].dummy, isDummy => {
+  watch(() => !!fight.value.builds[side].dummy, isDummy => {
     if (!isDummy) return
-    variant.value.lanes[side].splice(0)
+    fight.value.lanes[side].splice(0)
     if (active.value === side) active.value = otherSide(side)
   })
 }
 
-const info = (side: Side, slot: ActionType) => slotInfo(slot, variant.value.builds[side], data.value!)
+const info = (side: Side, slot: ActionType) => slotInfo(slot, fight.value.builds[side], data.value!)
 
 const setupOpen = ref<Side | null>(null)
 const toggleSetup = (side: Side) => { setupOpen.value = setupOpen.value === side ? null : side }
 
-// Simulation: every change to the request sends it again; only the newest answer is shown.
+// Variants
+const nameOf = (build: Build) => unitOf(build, data.value)?.name ?? 'Unpicked'
+const labels = computed(() => Object.fromEntries(SIDES.map(side => [side, variantLabels(state, side, nameOf)])) as Record<Side, string[]>)
+const plainLabels = computed(() => Object.fromEntries(SIDES.map(side => [side, variantLabels(state, side, nameOf, false)])) as
+  Record<Side, string[]>)
+const shownName = computed(() => {
+  const side = compared.value
+  return side ? plainLabels.value[side][state.variants[side].indexOf(activeVariant(state, side))] : ''
+})
+
+function showVariant(side: Side, id: number) {
+  if (state.active[side] === id) return
+  state.active[side] = id
+  if (selected.value?.side === side) selected.value = null
+}
+
+// Clicking the small card: it becomes the wide one, with its setup open.
+function edit(side: Side, id: number) {
+  showVariant(side, id)
+  setupOpen.value = side
+}
+
+function duplicate(side: Side) {
+  if (duplicateVariant(state, side) && selected.value?.side === side) selected.value = null
+}
+
+function remove(side: Side, id: number) {
+  removeVariant(state, side, id)
+  if (selected.value?.side === side) selected.value = null
+}
+
+// A click on a fight in the chart's comparison shows it.
+function showFight(key: string) {
+  const side = compared.value
+  const index = fights.value.findIndex(f => f.key === key)
+  if (side && index >= 0) showVariant(side, state.variants[side][index].id)
+}
+
+// Simulation: every change to a fight's request sends it again; per fight only the newest answer counts.
 interface Result {
   response: SimulationResponse
   refs: ComboRef[]
   lanes: Record<Side, ComboAction[]>  // as sent: the layout reads the delays the response was computed with
   key: string
 }
-const result = shallowRef<Result | null>(null)
-const failure = shallowRef<{ shown: ShownError; ref: ActionRef } | null>(null)
+interface FightRun {
+  result: Result | null
+  failure: { shown: ShownError; ref: ActionRef } | null
+}
+const runs = shallowReactive(new Map<string, FightRun>())
+const simulators = new Map<string, (request: object) => Promise<SimulationResponse | null>>()
 
-const built = computed(() => (data.value ? toRequest(variant.value, data.value) : null))
-const requestKey = computed(() => (built.value?.request.combo.length ? JSON.stringify(built.value.request) : null))
-const simulate = keepLatest((request: object) => postJson<SimulationResponse>('/simulation/v1', request, 'simulate the combo'))
+const builtFights = computed(() => Object.fromEntries(fights.value.map(f => {
+  const catalog = dataOf(f)
+  return [f.key, catalog ? toRequest(f, catalog) : null]
+})))
+const requestKeys = computed(() => Object.fromEntries(Object.entries(builtFights.value).map(([key, sent]) =>
+  [key, sent?.request.combo.length ? JSON.stringify(sent.request) : null])))
 
-watch(requestKey, async key => {
-  const sent = built.value
-  if (!key || !sent) {
-    result.value = null
-    failure.value = null
+watch(requestKeys, (keys, old) => {
+  for (const fightKey of [...runs.keys()]) {
+    if (fightKey in keys) continue
+    runs.delete(fightKey)
+    simulators.delete(fightKey)
+  }
+  for (const [fightKey, key] of Object.entries(keys)) if (key !== old?.[fightKey]) simulateFight(fightKey, key)
+}, { immediate: true })
+
+async function simulateFight(fightKey: string, key: string | null) {
+  const sent = builtFights.value[fightKey]
+  const sentFight = fights.value.find(f => f.key === fightKey)
+  if (!key || !sent || !sentFight) {
+    runs.set(fightKey, { result: null, failure: null })
     return
   }
-  const lanes = JSON.parse(JSON.stringify(variant.value.lanes)) as Record<Side, ComboAction[]>
+  const lanes = JSON.parse(JSON.stringify(sentFight.lanes)) as Record<Side, ComboAction[]>
+  let simulate = simulators.get(fightKey)
+  if (!simulate) {
+    simulate = keepLatest((request: object) => postJson<SimulationResponse>('/simulation/v1', request, 'simulate the combo'))
+    simulators.set(fightKey, simulate)
+  }
   try {
     const response = await simulate(sent.request)
-    if (response === null) return
-    result.value = { response, refs: sent.refs, lanes, key }
-    failure.value = null
+    if (response === null || simulators.get(fightKey) !== simulate) return
+    runs.set(fightKey, { result: { response, refs: sent.refs, lanes, key }, failure: null })
   } catch (error) {
+    if (simulators.get(fightKey) !== simulate) return
     const index = error instanceof ApiError ? error.actionIndex : null
-    failure.value = { shown: describeError(error, 'simulate the combo'), ref: index === null ? null : sent.refs[index] ?? null }
+    const failure = { shown: describeError(error, 'simulate the combo'), ref: index === null ? null : sent.refs[index] ?? null }
+    runs.set(fightKey, { result: runs.get(fightKey)?.result ?? null, failure })
   }
+}
+
+const built = computed(() => builtFights.value[fight.value.key] ?? null)
+const requestKey = computed(() => requestKeys.value[fight.value.key] ?? null)
+const result = computed(() => runs.get(fight.value.key)?.result ?? null)
+const failure = computed(() => runs.get(fight.value.key)?.failure ?? null)
+
+// The chart's comparison: every fight while a side compares, named like its variant.
+const comparisons = computed<ComparedFight[]>(() => {
+  const side = compared.value
+  if (!side) return []
+  return fights.value.map((f, i) => {
+    const run = runs.get(f.key)
+    return {
+      key: f.key,
+      name: labels.value[side][i],
+      icon: unitOf(f.builds[side], dataOf(f) ?? data.value)?.icon ?? null,
+      active: f.key === fight.value.key,
+      response: run?.failure ? null : run?.result?.response ?? null,
+      error: run?.failure?.shown.detail ?? (dataOf(f) && !requestKeys.value[f.key] ? 'Nothing to simulate: pick both champions' : null)
+    }
+  })
 })
 
 // The item values: the combo once per item of one side, asked only while the chart shows them.
@@ -217,8 +337,8 @@ watch(setupKey, async key => {
 
 // The open side's tooltips with its build's numbers, asked again when a build changes (the opponent is the target).
 const tooltips = shallowRef<{ side: Side; response: TooltipResponse } | null>(null)
-const tooltipKey = computed(() => setupKey.value && setupOpen.value && variant.value.patch
-  ? JSON.stringify({ ...JSON.parse(setupKey.value), actor: setupOpen.value, patch: variant.value.patch })
+const tooltipKey = computed(() => setupKey.value && setupOpen.value && fight.value.patch
+  ? JSON.stringify({ ...JSON.parse(setupKey.value), actor: setupOpen.value, patch: fight.value.patch })
   : null)
 const fetchTooltips = keepLatest((body: string) => postJson<TooltipResponse>('/simulation/tooltips', JSON.parse(body), 'load the tooltips'))
 
@@ -239,9 +359,9 @@ function replaceIfChanged<T>(current: T, fitted: T, assign: (value: T) => void) 
 function fitInputs(setup: SetupResponse) {
   for (const side of SIDES) {
     const { inputs } = setup[side]
-    const build = variant.value.builds[side]
+    const build = fight.value.builds[side]
     replaceIfChanged(build.scenario, fitValues(build.scenario, scenarioInputs(inputs)), v => { build.scenario = v })
-    for (const action of variant.value.lanes[side]) {
+    for (const action of fight.value.lanes[side]) {
       const fitted = fitValues(action.params, castInputs(inputs, action.slot)) as Record<string, number>
       replaceIfChanged(action.params, fitted, v => { action.params = v })
     }
@@ -250,29 +370,74 @@ function fitInputs(setup: SetupResponse) {
 
 const stale = computed(() => !!result.value && (result.value.key !== requestKey.value || !!failure.value))
 
-const layouts = computed(() => {
-  const r = result.value
-  if (!r) return null
-  return Object.fromEntries(SIDES.map(side => [side, layoutLane(r.response, r.refs, r.lanes[side], side)])) as Record<Side, LaneLayout>
-})
+// What the timeline draws, per fight from its last answer.
+const infoIn = (f: Fight, side: Side, slot: ActionType) => slotInfo(slot, f.builds[side], dataOf(f) ?? data.value!)
 
-const events = computed(() => Object.fromEntries(SIDES.map(side => [side,
-  result.value && layouts.value ? laneEvents(layouts.value[side], result.value.response, side, slot => info(side, slot).name) : []])) as
-  Record<Side, ReturnType<typeof laneEvents>>)
+function viewOf(f: Fight) {
+  const r = runs.get(f.key)?.result
+  if (!r) return null
+  const layouts = Object.fromEntries(SIDES.map(side => [side, layoutLane(r.response, r.refs, r.lanes[side], side)])) as Record<Side, LaneLayout>
+  const events = Object.fromEntries(SIDES.map(side =>
+    [side, laneEvents(layouts[side], r.response, side, slot => infoIn(f, side, slot).name)])) as Record<Side, LaneEvent[]>
+  return { layouts, events }
+}
+
+const views = computed(() => Object.fromEntries(fights.value.map(f => [f.key, viewOf(f)])))
+const layouts = computed(() => views.value[fight.value.key]?.layouts ?? null)
+const events = computed(() => views.value[fight.value.key]?.events ?? { blue: [], red: [] })
+
+// A lane per variant; each is laid out from its own fight, the opponent's from the shown one.
+const laneKey = (side: Side, variantId: number) => `${side}:${variantId}`
+
+const timelineLanes = computed<TimelineLane[]>(() => SIDES.flatMap(side => state.variants[side].map((v, i) => {
+  const key = fightKeyFor(state, side, v)
+  const f = fights.value.find(f => f.key === key)!
+  const view = views.value[key]
+  const run = runs.get(key)
+  return {
+    key: laneKey(side, v.id),
+    side,
+    name: plainLabels.value[side][i],
+    icon: unitOf(v.build, dataOf(f) ?? data.value)?.icon ?? null,
+    actions: v.lane,
+    layout: view?.layouts[side] ?? null,
+    info: slot => infoIn(f, side, slot),
+    snapTicks: (view?.events[otherSide(side)] ?? []).map(e => e.tick),
+    failed: run?.failure?.ref?.side === side ? run.failure.ref.actionId : null,
+    stale: !!run?.result && (run.result.key !== requestKeys.value[key] || !!run.failure)
+  }
+})))
+
+// Acting in the other variant's lane shows that variant first, so the palette and the detail panel are about it.
+const variantWith = (side: Side, actionId: number) => state.variants[side].find(v => v.lane.some(a => a.id === actionId))
+const findInVariants = (side: Side, actionId: number) => variantWith(side, actionId)?.lane.find(a => a.id === actionId)
+
+function activateLane(key: string) {
+  const [side, id] = key.split(':') as [Side, string]
+  showVariant(side, Number(id))
+  active.value = side
+}
+
+function selectInLanes(side: Side, actionId: number) {
+  const variant = variantWith(side, actionId)
+  if (variant) showVariant(side, variant.id)
+  select(side, actionId)
+}
 
 const endTick = computed(() => {
   if (!result.value || !layouts.value) return 90
   const ends = SIDES.flatMap(side => layouts.value![side].blocks.map(b => b.end))
-  return Math.max(result.value.response.last_action_tick, ...ends)
+  const comparedEnds = comparisons.value.map(c => c.response?.last_action_tick ?? 0)
+  return Math.max(result.value.response.last_action_tick, ...ends, ...comparedEnds)
 })
 
 const axis = createAxis(endTick)
 provide(AXIS, axis)
 
 // Editing the combo
-const find = (side: Side, id: number) => variant.value.lanes[side].find(a => a.id === id)
+const find = (side: Side, id: number) => fight.value.lanes[side].find(a => a.id === id)
 const sameRef = (a: ActionRef, b: ActionRef) => !!a && !!b && a.side === b.side && a.actionId === b.actionId
-const selectedLane = computed(() => (selected.value ? variant.value.lanes[selected.value.side] : null))
+const selectedLane = computed(() => (selected.value ? fight.value.lanes[selected.value.side] : null))
 const selectedAction = computed(() => (selected.value ? find(selected.value.side, selected.value.actionId) ?? null : null))
 const selectedBlock = computed(() =>
   layouts.value && selected.value
@@ -292,7 +457,7 @@ const selectedInputs = computed(() =>
 const selectedCritNote = computed(() => {
   if (!selected.value || selectedAction.value?.slot !== 'ba') return null
   const side = selected.value.side
-  const attacks = variant.value.lanes[side].filter(a => a.slot === 'ba')
+  const attacks = fight.value.lanes[side].filter(a => a.slot === 'ba')
   return critNote(attacks.map(a => a.crit), attacks.map(a => critChanceAt(side, a.id)))
 })
 
@@ -315,8 +480,8 @@ function select(side: Side, actionId: number) {
 function add(slot: ActionType) {
   if (!data.value || !canAct(active.value) || info(active.value, slot).rank === 0) return
   const action = newAction(slot)
-  if (slot === 'ba') action.crit = critForNewAttack(variant.value.lanes, active.value, chanceOf, critChanceAt(active.value, action.id))
-  variant.value.lanes[active.value].push(action)
+  if (slot === 'ba') action.crit = critForNewAttack(fight.value.lanes, active.value, chanceOf, critChanceAt(active.value, action.id))
+  fight.value.lanes[active.value].push(action)
   select(active.value, action.id)
 }
 
@@ -330,7 +495,7 @@ function removeSelected() {
 }
 
 function clearLane() {
-  variant.value.lanes[active.value].splice(0)
+  fight.value.lanes[active.value].splice(0)
   if (selected.value?.side === active.value) selected.value = null
 }
 
@@ -360,6 +525,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 <style scoped>
 .matchup { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: stretch; }
 .vs { align-self: center; color: var(--muted); font-weight: 700; }
+.variants { display: flex; gap: 6px; align-items: stretch; }
+.add { flex: none; width: 32px; border-radius: 10px; border: 1px dashed var(--line); color: var(--muted); font-size: 18px; }
+.add:hover { color: var(--text); border-color: var(--muted); }
 .stale { opacity: .55; }
 @media (max-width: 700px) { .matchup { grid-template-columns: 1fr; } }
 .warnings { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }

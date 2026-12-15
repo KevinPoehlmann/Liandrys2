@@ -1,5 +1,6 @@
 import type { ActionType, BuffInterval, Side, SimulationResponse, StatusInterval, StatusType } from './api'
 import { teamOf, toSeconds, toTicks } from './api'
+import type { SlotInfo } from './catalog'
 import type { ComboAction, ComboRef } from './variant'
 
 // What the timeline draws, from the last response. All times are ticks; the timeline shows the simulated time,
@@ -136,4 +137,18 @@ export function packRows<T extends { start: number; end: number | null }>(bars: 
     rowEnds[row] = bar.end ?? Infinity
     return { bar, row }
   })
+}
+
+// One lane of the timeline: a side's variant, laid out from the fight it runs in.
+export interface TimelineLane {
+  key: string
+  side: Side
+  name: string
+  icon: string | null
+  actions: ComboAction[]
+  layout: LaneLayout | null
+  info: (slot: ActionType) => SlotInfo
+  snapTicks: number[]  // the events of the other lane in the same fight
+  failed: number | null  // the action its fight failed at
+  stale: boolean  // laid out from an older combo (the newest one failed or is still running)
 }

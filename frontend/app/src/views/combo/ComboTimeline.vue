@@ -14,13 +14,13 @@
       </span>
     </div>
 
-    <div class="tl" :class="{ stale }">
+    <div class="tl">
       <div class="labels">
         <div class="ruler-gap" />
-        <div v-for="side in SIDES" :key="side" class="lanelabel" :class="[side, { active: active === side }]"
-             :style="{ height: `${heights[side]}px` }" @click="emit('activate', side)">
-          <img v-if="champions[side].icon" :src="champions[side].icon!" class="icon" alt="">
-          <span class="nm">{{ champions[side].name }}</span>
+        <div v-for="l in lanes" :key="l.key" class="lanelabel" :class="[l.side, { active: active === l.key }]"
+             :style="{ height: `${heights[l.key]}px` }" @click="emit('activate', l.key)">
+          <img v-if="l.icon" :src="l.icon" class="icon" alt="">
+          <span class="nm">{{ l.name }}</span>
         </div>
       </div>
 
@@ -31,53 +31,53 @@
             <div v-for="t in rulerTicks" :key="t" class="tick" :style="{ left: `${t * scale.pps}px` }">{{ t }}s</div>
           </div>
 
-          <div v-for="side in SIDES" :key="side" class="lanetrack" :style="{ height: `${heights[side]}px` }"
-               @click.self="emit('activate', side)">
+          <div v-for="l in lanes" :key="l.key" class="lanetrack" :class="{ stale: l.stale }" :style="{ height: `${heights[l.key]}px` }"
+               @click.self="emit('activate', l.key)">
             <template v-if="layers.cc">
-              <div v-for="(status, i) in lane(side).statuses" :key="`s${i}`" class="cc" :class="{ soft: !isControl(status.type_) }"
+              <div v-for="(status, i) in layoutOf(l).statuses" :key="`s${i}`" class="cc" :class="{ soft: !isControl(status.type_) }"
                    :style="span(status.start, status.end)"><span>{{ status.type_ }}</span></div>
             </template>
 
-            <div v-for="(gap, i) in lane(side).gaps" :key="`g${i}`" class="gap" :class="gap.kind" :style="span(gap.from, gap.to)"
-                 @click="gap.actionId !== null && emit('select', side, gap.actionId)">
+            <div v-for="(gap, i) in layoutOf(l).gaps" :key="`g${i}`" class="gap" :class="gap.kind" :style="span(gap.from, gap.to)"
+                 @click="gap.actionId !== null && emit('select', l.side, gap.actionId)">
               <span v-if="x(gap.to - gap.from) > 34">{{ gapLabel(gap.kind, gap.to - gap.from) }}</span>
             </div>
 
-            <div v-for="placed in placedBlocks[side]" :key="placed.block.cast" class="block" :class="[side, {
-                   sel: isSelected(side, placed.block.actionId), err: isFailed(side, placed.block.actionId),
+            <div v-for="placed in placedBlocks[l.key]" :key="placed.block.cast" class="block" :class="[l.side, {
+                   sel: isSelected(l.side, placed.block.actionId), err: l.failed !== null && l.failed === placed.block.actionId,
                    cut: placed.block.interrupted, draggable: placed.block.anchor !== null }]"
                  :style="{ left: `${placed.left}px`, width: `${placed.width}px` }"
-                 :title="blockTitle(side, placed.block)"
-                 @pointerdown="startDrag($event, side, placed.block)" @dragstart.prevent>
+                 :title="blockTitle(l, placed.block)"
+                 @pointerdown="startDrag($event, l, placed.block)" @dragstart.prevent>
               <div v-if="placed.block.castEnd < placed.block.end" class="after"
                    :style="{ left: `${x(placed.block.castEnd - placed.block.start)}px` }" />
-              <img v-if="info(side, placed.block.slot).icon" :src="info(side, placed.block.slot).icon!" class="icon small" alt=""
+              <img v-if="l.info(placed.block.slot).icon" :src="l.info(placed.block.slot).icon!" class="icon small" alt=""
                    draggable="false">
-              <span v-if="placed.width > 70" class="name">{{ info(side, placed.block.slot).name }}</span>
+              <span v-if="placed.width > 70" class="name">{{ l.info(placed.block.slot).name }}</span>
             </div>
 
-            <button v-for="(action, i) in unplaced[side]" :key="`u${action.id}`" class="unplaced"
-                    :class="{ sel: isSelected(side, action.id), err: isFailed(side, action.id) }"
-                    :style="{ left: `${unplacedLeft(side) + i * 34}px` }" :title="`${info(side, action.slot).name}: not simulated`"
-                    @click="emit('select', side, action.id)">
-              <img v-if="info(side, action.slot).icon" :src="info(side, action.slot).icon!" class="icon small" alt="">
+            <button v-for="(action, i) in unplaced[l.key]" :key="`u${action.id}`" class="unplaced"
+                    :class="{ sel: isSelected(l.side, action.id), err: l.failed === action.id }"
+                    :style="{ left: `${unplacedLeft(l.key) + i * 34}px` }" :title="`${l.info(action.slot).name}: not simulated`"
+                    @click="emit('select', l.side, action.id)">
+              <img v-if="l.info(action.slot).icon" :src="l.info(action.slot).icon!" class="icon small" alt="">
               <span v-else>{{ action.slot.toUpperCase() }}</span>
             </button>
 
             <template v-if="layers.hits">
-              <div v-for="tick in lane(side).hits" :key="`h${tick}`" class="hit" :style="{ left: `${x(tick)}px` }" />
+              <div v-for="tick in layoutOf(l).hits" :key="`h${tick}`" class="hit" :style="{ left: `${x(tick)}px` }" />
             </template>
 
             <template v-if="layers.cooldowns">
-              <div v-for="({ bar, row }, i) in cooldownRows[side]" :key="`c${i}`" class="sub cdbar"
+              <div v-for="({ bar, row }, i) in cooldownRows[l.key]" :key="`c${i}`" class="sub cdbar"
                    :style="{ ...span(bar.start, bar.end), top: `${LANE + row * ROW}px` }"
                    :title="`${bar.label} ready again at ${seconds(bar.end)}`">{{ bar.label }}</div>
             </template>
 
             <template v-if="layers.buffs">
-              <div v-for="({ bar, row }, i) in buffRows[side]" :key="`b${i}`" class="sub buff"
-                   :class="{ debuff: bar.source !== side }"
-                   :style="{ ...span(bar.start, bar.end), top: `${buffTop(side) + row * ROW}px` }"
+              <div v-for="({ bar, row }, i) in buffRows[l.key]" :key="`b${i}`" class="sub buff"
+                   :class="{ debuff: bar.source !== l.side }"
+                   :style="{ ...span(bar.start, bar.end), top: `${buffTop(l.key) + row * ROW}px` }"
                    :title="`${bar.name} (${bar.origin.name})`">{{ bar.name }}</div>
             </template>
           </div>
@@ -95,30 +95,23 @@
 
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, reactive, ref } from 'vue'
-import { type ActionType, type BuffInterval, type Side, SIDES, toSeconds } from './api'
+import { type BuffInterval, type Side, toSeconds } from './api'
 import { AXIS, useAxisScroller } from './axis'
-import type { SlotInfo } from './catalog'
-import { type Block, type GapKind, type LaneEvent, type LaneLayout, delayFor, isControl, packRows } from './layout'
+import { type Block, type GapKind, type LaneLayout, type TimelineLane, delayFor, isControl, packRows } from './layout'
 import { gridStep, snapTick, tickToX, xToTick } from './scale'
 import type { ComboAction } from './variant'
 
 type ActionRef = { side: Side; actionId: number } | null
 
 const props = defineProps<{
-  layouts: Record<Side, LaneLayout> | null
-  lanes: Record<Side, ComboAction[]>
-  champions: Record<Side, { name: string; icon: string | null }>
-  info: (side: Side, slot: ActionType) => SlotInfo
-  events: Record<Side, LaneEvent[]>
-  active: Side
-  selected: ActionRef
-  failed: ActionRef
-  stale: boolean  // the layout is from an older combo (the newest one failed or is still running)
+  lanes: TimelineLane[]
+  active: string  // the lane's key
+  selected: ActionRef  // action ids are unique across lanes
 }>()
 
 const emit = defineEmits<{
   select: [side: Side, actionId: number]
-  activate: [side: Side]
+  activate: [laneKey: string]
   delay: [side: Side, actionId: number, seconds: number]
 }>()
 
@@ -135,7 +128,8 @@ const scroller = ref<HTMLElement | null>(null)
 const { onWheel, onScroll, onHover, onLeave } = useAxisScroller(axis, scroller)
 
 const EMPTY: LaneLayout = { blocks: [], gaps: [], statuses: [], buffs: [], hits: [] }
-const lane = (side: Side) => props.layouts?.[side] ?? EMPTY
+const layoutOf = (l: TimelineLane) => l.layout ?? EMPTY
+const byLane = <T>(value: (l: TimelineLane) => T) => Object.fromEntries(props.lanes.map(l => [l.key, value(l)])) as Record<string, T>
 const x = (ticks: number) => tickToX(scale.value, ticks)
 const seconds = (ticks: number | null) => (ticks === null ? 'never' : `${toSeconds(ticks)} s`)
 const span = (from: number, to: number | null) => {
@@ -150,67 +144,60 @@ const rulerTicks = computed(() => {
 })
 
 // Instant actions get a minimum width and are nudged right, so they never cover each other.
-const placedBlocks = computed(() => Object.fromEntries(SIDES.map(side => {
+const placedBlocks = computed(() => byLane(l => {
   let lastRight = -Infinity
-  const placed = lane(side).blocks.map(block => {
-    const dragged = drag.value?.side === side && drag.value.block.cast === block.cast
+  return layoutOf(l).blocks.map(block => {
+    const dragged = drag.value?.lane.key === l.key && drag.value.block.cast === block.cast
     const start = dragged ? drag.value!.tick : block.start
     const left = Math.max(x(start), lastRight + 1)
     const width = Math.max(MIN_BLOCK, x(block.end - block.start))
     lastRight = left + width
     return { block, left, width }
   })
-  return [side, placed]
-})) as Record<Side, { block: Block; left: number; width: number }[]>)
+}))
 
 // Actions the last response has no block for: added since, or after the one that failed.
-const unplaced = computed(() => Object.fromEntries(SIDES.map(side => {
-  const placedIds = new Set(lane(side).blocks.map(b => b.actionId))
-  return [side, props.lanes[side].filter(a => !placedIds.has(a.id))]
-})) as Record<Side, ComboAction[]>)
+const unplaced = computed(() => byLane<ComboAction[]>(l => {
+  const placedIds = new Set(layoutOf(l).blocks.map(b => b.actionId))
+  return l.actions.filter(a => !placedIds.has(a.id))
+}))
 
-function unplacedLeft(side: Side) {
-  const placed = placedBlocks.value[side]
+function unplacedLeft(key: string) {
+  const placed = placedBlocks.value[key]
   const last = placed[placed.length - 1]
   return last ? last.left + last.width + 8 : 4
 }
 
-const cooldownRows = computed(() => Object.fromEntries(SIDES.map(side => {
-  const bars = lane(side).blocks
-    .filter(b => b.slot !== 'ba' && (b.cooldownReady === null || b.cooldownReady > b.start))
-    .map(b => ({ start: b.start, end: b.cooldownReady, label: props.info(side, b.slot).name }))
-  return [side, packRows(bars)]
-})) as Record<Side, { bar: { start: number; end: number | null; label: string }; row: number }[]>)
+const cooldownRows = computed(() => byLane(l => packRows(layoutOf(l).blocks
+  .filter(b => b.slot !== 'ba' && (b.cooldownReady === null || b.cooldownReady > b.start))
+  .map(b => ({ start: b.start, end: b.cooldownReady, label: l.info(b.slot).name })))))
 
-const buffRows = computed(() => Object.fromEntries(SIDES.map(side => [side, packRows(lane(side).buffs)])) as
-  Record<Side, { bar: BuffInterval; row: number }[]>)
+const buffRows = computed(() => byLane<{ bar: BuffInterval; row: number }[]>(l => packRows(layoutOf(l).buffs)))
 
 const rowCount = (rows: { row: number }[]) => (rows.length ? Math.max(...rows.map(r => r.row)) + 1 : 0)
-const buffTop = (side: Side) => LANE + (layers.cooldowns ? rowCount(cooldownRows.value[side]) * ROW : 0)
-const heights = computed(() => Object.fromEntries(SIDES.map(side => [side,
-  buffTop(side) + (layers.buffs ? rowCount(buffRows.value[side]) * ROW : 0) + 4])) as Record<Side, number>)
+const buffTop = (key: string) => LANE + (layers.cooldowns ? rowCount(cooldownRows.value[key]) * ROW : 0)
+const heights = computed(() => byLane(l => buffTop(l.key) + (layers.buffs ? rowCount(buffRows.value[l.key]) * ROW : 0) + 4))
 
 const isSelected = (side: Side, id: number | null) => props.selected?.side === side && props.selected.actionId === id
-const isFailed = (side: Side, id: number | null) => props.failed?.side === side && props.failed.actionId === id
 
 const GAP_LABELS: Record<GapKind, string> = { delay: '+', cooldown: 'cooldown ', cc: 'CC ', waiting: 'waits ' }
 const gapLabel = (kind: GapKind, ticks: number) => `${GAP_LABELS[kind]}${toSeconds(ticks)}s`
 
-function blockTitle(side: Side, block: Block) {
-  const name = props.info(side, block.slot).name
+function blockTitle(l: TimelineLane, block: Block) {
+  const name = l.info(block.slot).name
   const cut = block.interrupted ? ' (interrupted)' : ''
   const drag = block.anchor === null ? '' : '\nDrag to change its delay.'
   return `${name}${cut}: ${seconds(block.start)} → ${seconds(block.end)}${drag}`
 }
 
 // Dragging a block sets its delay; a click without moving selects it.
-const drag = ref<{ side: Side; block: Block; startX: number; tick: number; moved: boolean } | null>(null)
+const drag = ref<{ lane: TimelineLane; block: Block; startX: number; tick: number; moved: boolean } | null>(null)
 const dragDelay = computed(() => (drag.value ? delayFor(drag.value.block, drag.value.tick) : null))
 
-function startDrag(event: PointerEvent, side: Side, block: Block) {
+function startDrag(event: PointerEvent, lane: TimelineLane, block: Block) {
   if (event.button !== 0) return
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
-  drag.value = { side, block, startX: event.clientX, tick: block.start, moved: false }
+  drag.value = { lane, block, startX: event.clientX, tick: block.start, moved: false }
   window.addEventListener('pointermove', moveDrag)
   window.addEventListener('pointerup', endDrag)
   window.addEventListener('pointercancel', cancelDrag)
@@ -235,8 +222,7 @@ function moveDrag(event: PointerEvent) {
   if (Math.abs(dx) > 3) d.moved = true
   if (!d.moved || d.block.anchor === null) return
   const wanted = d.block.start + xToTick(scale.value, dx)
-  const other = props.events[d.side === 'blue' ? 'red' : 'blue'].map(e => e.tick)
-  d.tick = Math.max(d.block.anchor, snap.value ? snapTick(scale.value, wanted, other) : Math.round(wanted))
+  d.tick = Math.max(d.block.anchor, snap.value ? snapTick(scale.value, wanted, d.lane.snapTicks) : Math.round(wanted))
 }
 
 function endDrag() {
@@ -244,9 +230,9 @@ function endDrag() {
   const d = drag.value
   drag.value = null
   if (!d || d.block.actionId === null) return
-  if (!d.moved) return emit('select', d.side, d.block.actionId)
+  if (!d.moved) return emit('select', d.lane.side, d.block.actionId)
   const delay = delayFor(d.block, d.tick)
-  if (delay !== null) emit('delay', d.side, d.block.actionId, delay)
+  if (delay !== null) emit('delay', d.lane.side, d.block.actionId, delay)
 }
 
 onBeforeUnmount(stopListening)
@@ -256,7 +242,7 @@ onBeforeUnmount(stopListening)
 .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 .grow { flex: 1; }
 .tl { display: flex; position: relative; user-select: none; }
-.tl.stale .content { opacity: .55; }
+.lanetrack.stale { opacity: .55; }
 .labels { width: var(--label); flex: none; padding-right: 8px; }
 .ruler-gap { height: 22px; border-bottom: 1px solid var(--line); }
 .lanelabel { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 13px;
