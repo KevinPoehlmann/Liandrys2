@@ -11,6 +11,8 @@ from src.server.models.rule import Rule
 from src.server.models.rune import Rune
 from src.server.models.summonerspell import Summonerspell
 from src.server.routes import simulation
+from src.server.simulation.exceptions import ComboError
+from src.server.simulation.simulation import Simulation
 
 
 def send(app: FastAPI, method: str, url: str, **kwargs):
@@ -251,6 +253,87 @@ class TestSimulationSetup:
 
         assert response.status_code == 400
         assert response.json()["detail"] == "By blue: Only 1 Trinity Force per build"
+
+
+def damage_to_red(effect_list: list[dict]) -> float:
+    return sum(result["value"] for event in effect_list for result in event["result"]
+               if result["type_"] == "Damage" and result["target"] == "red")
+
+
+class TestItemContribution:
+    def contribution(self, simulate, combo, items, **request):
+        return simulate(combo, blue={"items": items}, url="/simulation/contribution", side="blue", **request)
+
+    def test_one_run_per_item_in_slot_order(self, simulate, loggers):
+        response = self.contribution(simulate, [action("ba")], ["sheen", None, "black_cleaver"])
+
+        assert response.status_code == 200
+        assert [entry["slot"] for entry in response.json()["items"]] == ["i1", "i3"]
+
+    def test_a_run_lacks_only_its_item(self, simulate, loggers):
+        combo = [action("ba")] * 3
+        whole = damage_to_red(simulate(combo, blue={"items": ["black_cleaver"]}).json()["effect_list"])
+        bare = damage_to_red(simulate(combo).json()["effect_list"])
+
+        runs = self.contribution(simulate, combo, ["black_cleaver"]).json()["items"]
+
+        assert damage_to_red(runs[0]["effect_list"]) == pytest.approx(bare)
+        assert bare < whole
+
+    def test_the_items_active_goes_with_it(self, simulate, loggers):
+        response = self.contribution(simulate, [action("i2"), action("ba")], ["sheen", "hextech_gunblade"])
+
+        sheen, gunblade = response.json()["items"]
+        assert "Hextech Gunblade" in origins_of(sheen)
+        assert "Hextech Gunblade" not in origins_of(gunblade) and gunblade["error"] is None
+        assert [timing["action_type"] for timing in gunblade["actions"]] == ["ba"]
+
+    def test_the_run_without_items_lacks_all_of_them_and_their_actions(self, simulate, loggers):
+        combo = [action("i2"), action("ba")]
+        bare = simulate([action("ba")]).json()
+
+        body = self.contribution(simulate, combo, ["black_cleaver", "hextech_gunblade"]).json()
+
+        assert damage_to_red(body["without_items"]["effect_list"]) == pytest.approx(damage_to_red(bare["effect_list"]))
+
+    def test_a_single_items_run_is_the_run_without_items(self, simulate, loggers):
+        body = self.contribution(simulate, [action("ba")], ["black_cleaver"]).json()
+
+        assert body["without_items"]["effect_list"] == body["items"][0]["effect_list"]
+        assert self.contribution(simulate, [action("ba")], []).json() == {"items": [], "without_items": None}
+
+    def test_health_left_counts_an_items_health(self, simulate, loggers):
+        red = {"champion_id": "darius", "level": 6, "ability_points": {"q": 1, "w": 1, "e": 1, "r": 1},
+               "items": ["black_cleaver", "sheen"]}
+
+        body = simulate([action("ba")], red=red, url="/simulation/contribution", side="red").json()
+
+        without_cleaver, without_sheen = (run["health_left"]["red"] for run in body["items"])
+        assert without_sheen - without_cleaver == pytest.approx(400)
+
+    def test_a_failed_run_is_answered_in_its_entry(self, simulate, loggers, monkeypatch):
+        def fails_without_an_item(blue, red, **kwargs):
+            if not any(blue.items):
+                raise ComboError("Not enough mana")
+            return Simulation(blue, red, **kwargs)
+        monkeypatch.setattr(simulation, "Simulation", fails_without_an_item)
+
+        response = self.contribution(simulate, [action("ba")], ["black_cleaver"])
+
+        run = response.json()["items"][0]
+        assert response.status_code == 200 and run["effect_list"] == []
+        assert run["error"]["code"] == "invalid_combo" and "Not enough mana" in run["error"]["detail"]
+        loggers["sim"].error.assert_called_once()
+
+    def test_an_invalid_build_fails_as_a_whole(self, simulate, loggers):
+        response = self.contribution(simulate, [action("ba")], ["sheen"], level=19)
+
+        assert response.status_code == 400
+
+    def test_the_side_is_a_champion(self, simulate, loggers):
+        response = simulate([action("ba")], url="/simulation/contribution", side="blue.tibbers")
+
+        assert response.status_code == 422
 
 
 def dummy(**setup) -> dict:

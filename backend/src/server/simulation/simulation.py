@@ -212,6 +212,12 @@ class Simulation():
         )
 
 
+    def health_left(self) -> dict[Actor, float]:
+        """Each champion's health and shields once the fight ended; negative after a death (the overkill)."""
+        return {actor: self.actors[actor].current_hp + self.actors[actor].shield_total(self.tick)
+                for actor in (Actor.BLUE, Actor.RED)}
+
+
     def setup_info(self) -> SetupResponse:
         """What the setup panel shows before a combo: the stats once the start rules ran, and the inputs' bounds."""
         actors = self.started()

@@ -1,11 +1,11 @@
 import type { Actor, EffectResult, Side, SimulationResponse } from './api'
-import { SIDES, teamOf } from './api'
+import { SIDES, TICK_SECONDS, teamOf } from './api'
 import { otherSide } from './variant'
 
 // The chart's data: one entry per hit, heal or shield, keyed by what the colors split by, then stacked over time.
 
 export type ChartMode = 'dealt' | 'taken' | 'healing'
-export type ChartGroup = 'ability' | 'type'
+export type ChartGroup = 'ability' | 'type' | 'item'  // by item: contribution.ts splits the total
 
 export interface ChartOptions {
   actor: Actor  // a champion ('blue') or a pet without its instance number ('blue.ghoul' for all of Yorick's ghouls)
@@ -67,7 +67,7 @@ function dealtBy(r: EffectResult, actor: Actor): boolean {
   return dealer && r.target === otherSide(teamOf(actor))
 }
 
-export function chartEntries(response: SimulationResponse, options: ChartOptions): ChartEntry[] {
+export function chartEntries(response: Pick<SimulationResponse, 'effect_list'>, options: ChartOptions): ChartEntry[] {
   const { actor, mode, group, mitigated } = options
   const received = (r: EffectResult) => petGroup(r.target) === actor
   const entries: ChartEntry[] = []
@@ -81,12 +81,20 @@ export function chartEntries(response: SimulationResponse, options: ChartOptions
       }
       if (r.type_ !== 'Damage') continue
       if (!(mode === 'dealt' ? dealtBy(r, actor) : received(r))) continue
-      const key = group === 'ability' ? abilityKey(r) : r.damage_sub_type ?? 'True'
+      const key = group === 'type' ? r.damage_sub_type ?? 'True' : abilityKey(r)
       if (r.value > 0) entries.push({ tick, key, value: r.value })
       if (mode === 'taken' && mitigated && r.mitigated > 0) entries.push({ tick, key: MITIGATED, value: r.mitigated })
     }
   }
   return entries
+}
+
+/** When the side's last action ends (cast time or windup, channel, dash), in seconds: what the DPS divides by, so damage
+ * landing after the combo (a burn, a slow projectile) counts without stretching the time. Null without that time. */
+export function comboSeconds(response: Pick<SimulationResponse, 'actions'>, side: Side): number | null {
+  const ends = response.actions.filter(a => teamOf(a.actor) === side).map(a => Math.max(a.end, a.channel_end ?? 0, a.dash_end ?? 0))
+  const end = Math.max(0, ...ends)
+  return end > 0 ? end * TICK_SECONDS : null
 }
 
 export interface Stack {

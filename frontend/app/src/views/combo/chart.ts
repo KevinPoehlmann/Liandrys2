@@ -1,8 +1,10 @@
-import { type Actor, type Side, type SimulationResponse, TICK_SECONDS, toSeconds } from './api'
+import { type ActionType, type Actor, type Side, type SimulationResponse, teamOf, toSeconds } from './api'
 import {
-  type ChartEntry, type ChartGroup, type ChartOptions, MITIGATED, type Stack, actorName, chartEntries, chartVictim, deathsOf
+  type ChartEntry, type ChartGroup, type ChartOptions, MITIGATED, type Stack, actorName, chartEntries, chartVictim, comboSeconds,
+  deathsOf
 } from './series'
 import { snapshotAt } from './stats'
+import { TOGETHER, WITHOUT_ITEMS } from './contribution'
 
 // How the chart draws a stack: colors that follow the source, the areas' paths, the value axis and the tiles above.
 
@@ -12,7 +14,8 @@ export const OTHER = 'Other'
 // and pets share the last two, and anything beyond them folds into "Other" (a generated ninth hue isn't readable).
 const FIXED_SLOTS: Record<ChartGroup, Record<string, number>> = {
   ability: { BA: 1, Q: 2, W: 3, E: 4, R: 5, passive: 6 },
-  type: { Magic: 1, Physical: 2 }
+  type: { Magic: 1, Physical: 2 },
+  item: {}
 }
 const SHARED_SLOTS = [7, 8]
 const NEUTRAL: Record<string, string> = { True: 'var(--series-true)', [MITIGATED]: 'url(#mitigated)', [OTHER]: 'var(--series-other)' }
@@ -38,6 +41,12 @@ export function colorEntries(entries: ChartEntry[], group: ChartGroup): Colored 
     return key === e.key ? e : { ...e, key }
   })
   return { entries: folded, colors }
+}
+
+/** By item: the champion's own part neutral, each item the color of its slot, so it keeps it whatever the values. */
+export function itemColors(slots: Record<string, ActionType>): Record<string, string> {
+  const items = Object.entries(slots).map(([key, slot]) => [key, `var(--series-${slot.slice(1)})`])
+  return { [WITHOUT_ITEMS]: 'var(--series-true)', [TOGETHER]: 'var(--series-other)', ...Object.fromEntries(items) }
 }
 
 type Scale = (value: number) => number
@@ -109,10 +118,11 @@ export function tiles(response: SimulationResponse, options: ChartOptions, names
   const [death] = deathsOf(response, victim)
   const deathTile = { value: death === undefined ? healthLeft(response, victim) : time(death),
     label: `${victimName} ${death === undefined ? 'survives' : 'dies'}` }
+  const seconds = comboSeconds(response, teamOf(options.actor))
   if (options.mode === 'dealt') {
     return [
       { value: round(total), label: `damage to ${victimName}` },
-      { value: lastHit ? round(total / (lastHit * TICK_SECONDS)) : '—', label: 'DPS until the last hit' },
+      { value: seconds ? round(total / seconds) : '—', label: 'DPS of the combo' },
       { value: time(lastHit), label: 'until the last hit' },
       deathTile
     ]

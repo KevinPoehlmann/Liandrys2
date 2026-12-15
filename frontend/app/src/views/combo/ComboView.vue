@@ -54,7 +54,8 @@
     </section>
 
     <section class="card">
-      <ComboChart :response="result?.response ?? null" :champions="champions" :stale="stale" />
+      <ComboChart :response="result?.response ?? null" :champions="champions" :stale="stale" :items="data?.items ?? []"
+                  :contribution="shownContribution" @contribution="side => (contributionSide = side)" />
     </section>
   </div>
 </template>
@@ -63,7 +64,7 @@
 import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import { ApiError, type ShownError, describeError } from '@/utils/errors'
 import { getJson, keepLatest, postJson } from '@/utils/fetch'
-import { type ActionType, type SetupResponse, type Side, type SimulationResponse, type TooltipResponse, SIDES, teamOf } from './api'
+import { type ActionType, type ContributionResponse, type SetupResponse, type Side, type SimulationResponse, type TooltipResponse, SIDES, teamOf } from './api'
 import { AXIS, createAxis } from './axis'
 import { type PatchData, loadPatch, paletteSlots, slotInfo, unitOf } from './catalog'
 import { HOTKEYS, isTyping } from './hotkeys'
@@ -165,6 +166,30 @@ watch(requestKey, async key => {
     failure.value = { shown: describeError(error, 'simulate the combo'), ref: index === null ? null : sent.refs[index] ?? null }
   }
 })
+
+// The item values: the combo once per item of one side, asked only while the chart shows them.
+const contributionSide = ref<Side | null>(null)
+const contributionKey = computed(() =>
+  requestKey.value && contributionSide.value ? JSON.stringify({ ...JSON.parse(requestKey.value), side: contributionSide.value }) : null)
+const contribution = shallowRef<{ key: string; response: ContributionResponse | null; error: string | null } | null>(null)
+const fetchContribution = keepLatest((body: string) =>
+  postJson<ContributionResponse>('/simulation/contribution', JSON.parse(body), 'compute the item values'))
+
+watch(contributionKey, async key => {
+  if (!key) return
+  try {
+    const response = await fetchContribution(key)
+    if (response !== null) contribution.value = { key, response, error: null }
+  } catch (error) {
+    contribution.value = { key, response: null, error: describeError(error, 'compute the item values').detail }
+  }
+})
+
+// Only next to the combo it was computed for; until both answers are in, the chart shows it as computing.
+const shownContribution = computed(() =>
+  contribution.value && contribution.value.key === contributionKey.value && result.value?.key === requestKey.value
+    ? contribution.value
+    : null)
 
 // The setup answer: which inputs the builds declare and their bounds. Asked again when a build changes, and the
 // values in the state are fitted to it, since the simulation refuses values the build no longer allows.

@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, conint, root_validator
-from src.server.models.enums import DEFAULT_DISTANCE, MAX_LEVEL, ActionType, Actor
+from src.server.models.enums import DEFAULT_DISTANCE, MAX_LEVEL, ActionType, Actor, ErrorCode
 from src.server.models.result import (ActionTiming, BaseStats, BuffInterval, MainStats, ScenarioInput, SimulationWarning, StatSnapshot,
                                       StatusInterval, TickEvent)
 
@@ -94,3 +94,37 @@ class SetupResponse(BaseModel):
     blue: SideSetup
     red: SideSetup
 
+
+class ContributionRequest(V1Request):
+    side: Actor  # whose items are left out, one at a time
+
+    @root_validator(skip_on_failure=True)
+    def side_is_a_champion(cls, values: dict) -> dict:
+        if values["side"] != values["side"].team:
+            raise ValueError("The side is 'blue' or 'red', not a pet")
+        return values
+
+
+class RunError(BaseModel):
+    """Why one of several runs failed; the same fields as an error response's body."""
+    detail: str
+    code: ErrorCode
+    error_id: str
+
+
+class ContributionRun(BaseModel):
+    effect_list: list[TickEvent] = []  # empty when the run failed
+    actions: list[ActionTiming] = []  # when the combo ends, for the DPS
+    health_left: dict[Actor, float] = {}  # per champion: health and shields at the fight's end, negative after a death
+    error: RunError | None = None
+
+
+class ItemContribution(ContributionRun):
+    """The combo without one item and its actions."""
+    slot: ActionType  # the item's inventory slot, i1 to i7
+    item_id: str
+
+
+class ContributionResponse(BaseModel):
+    items: list[ItemContribution]  # in slot order, empty slots left out
+    without_items: ContributionRun | None = None  # the side without any item; None when it has none

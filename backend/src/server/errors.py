@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from src.server.models.enums import ErrorCode
+from src.server.models.request import RunError
 from src.server.simulation.exceptions import SimulationError, located
 from src.server.utils.logger import alert_logger, sim_logger
 
@@ -33,12 +34,22 @@ def error_response(code: ErrorCode, detail: str, error_id: str, location: dict |
 
 
 def simulation_failed(request: BaseModel, error: Exception) -> JSONResponse:
+    failure, error = _logged(request, error)
+    return error_response(failure.code, failure.detail, failure.error_id, _location(error))
+
+
+def run_failed(request: BaseModel, error: Exception) -> RunError:
+    """One failed run of several (the item contribution's runs), answered inside the response instead of as an error."""
+    return _logged(request, error)[0]
+
+
+def _logged(request: BaseModel, error: Exception) -> tuple[RunError, SimulationError]:
     """Logs the whole request with the traceback, so every failed simulation can be replayed as a test."""
     error = located(error)
     error_id = new_error_id()
     sim_logger.error(f"[{error_id}] [{error.code.value}] {error}\nRequest: {request.json()}", exc_info=error)
     detail = error.user_message(INTERNAL_DETAIL if error.code == ErrorCode.INTERNAL else None)
-    return error_response(error.code, detail, error_id, _location(error))
+    return RunError(detail=detail, code=error.code, error_id=error_id), error
 
 
 def _location(error: SimulationError) -> dict:

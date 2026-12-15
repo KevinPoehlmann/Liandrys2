@@ -10,8 +10,8 @@
         <button v-for="(label, mode) in MODES" :key="mode" :class="{ on: options.mode === mode }"
                 @click="options.mode = mode">{{ label }}</button>
       </span>
-      <span v-if="options.mode !== 'healing'" class="seg">
-        <button v-for="(label, group) in GROUPS" :key="group" :class="{ on: options.group === group }"
+      <span class="seg">
+        <button v-for="(label, group) in groups" :key="group" :class="{ on: options.group === group }"
                 @click="options.group = group">{{ label }}</button>
       </span>
       <label v-if="options.mode === 'taken'" class="note flex items-center gap-1">
@@ -28,14 +28,53 @@
 
     <!-- With the totals, the legend doubles as the chart's table. -->
     <div v-if="chart" class="legend">
-      <span v-for="(key, k) in chart.stack.keys" :key="key">
+      <span v-for="(key, k) in chart.stack.keys" :key="key" :class="{ pick: slotOf(key), on: slotOf(key) && slotOf(key) === withoutSlot }"
+            :title="slotOf(key) ? itemTitle(key) : undefined" @click="pickWithout(slotOf(key))">
         <svg width="10" height="10"><rect width="10" height="10" rx="2" :fill="chart.colors[key]" /></svg>
-        {{ key }} <b>{{ round(last(chart.stack.cumulative[k])) }}</b>
+        <template v-if="itemSplit">
+          {{ key }} <b>{{ round(itemSplit.rates[key]) }} {{ rateUnit }}</b>
+          <span v-if="perGold(key, itemSplit.rates[key]) !== null" class="pergold">
+            {{ signed(perGold(key, itemSplit.rates[key])!) }} / 1000 g</span>
+        </template>
+        <template v-else>{{ key }} <b>{{ round(last(chart.stack.cumulative[k])) }}</b></template>
       </span>
       <span v-if="healthPaths">
         <svg width="14" height="10"><line x1="0" x2="14" y1="5" y2="5" class="healthline" /></svg>
         {{ actorName(victim!, names) }} health{{ healthPaths.shield ? ' + shield' : '' }}
       </span>
+      <span v-if="withoutPath">
+        <svg width="14" height="10"><line x1="0" x2="14" y1="5" y2="5" class="withoutline" /></svg>
+        without {{ withoutName }} <b>{{ round(last(withoutLine!.totals)) }}</b>
+      </span>
+    </div>
+
+    <div v-if="options.group === 'item' && response" class="items">
+      <span v-if="contribution?.error" class="note">⚠ {{ contribution.error }}</span>
+      <span v-else-if="!itemRows" class="note">computing the item values…</span>
+      <span v-else-if="!itemRows.length" class="note">{{ names[side] }} has no items.</span>
+      <template v-else-if="options.mode === 'taken'">
+        <span class="note" title="Health and shields left at the fight's end, against the same fight without the item
+(and its active). Items that strengthen each other count that in each, so the values don't add up.">
+          Health left thanks to each item of {{ names[side] }}:</span>
+        <button v-for="row in itemRows" :key="row.slot" class="itemchip" :class="{ on: row.slot === withoutSlot }"
+                :disabled="row.value === null" :title="row.error ?? 'Click: the damage taken without it'"
+                @click="pickWithout(row.slot)">
+          <img v-if="row.icon" :src="row.icon" class="icon tiny" alt="">{{ row.name }}
+          <template v-if="row.value !== null">
+            <b>{{ signed(row.value) }}</b>
+            <span v-if="row.perThousandGold !== null" class="note">{{ signed(row.perThousandGold) }} / 1000 g</span>
+          </template>
+          <span v-else class="note">⚠ couldn't run</span>
+        </button>
+      </template>
+      <template v-else>
+        <span class="note" title="Per second of the combo (until its last action ends), so the time an item saves (attack
+speed, haste, mana, tenacity) counts too. What all items add (the whole build against none) is split in proportion to
+what each adds alone.">{{ rateUnit }} split by item · click an item for the total without it</span>
+        <span v-if="!itemSplit" class="note">⚠ The fight without items couldn't run: {{ contribution?.response?.without_items?.error?.detail }}</span>
+        <span v-for="row in itemRows.filter(r => r.error)" :key="row.slot" class="note" :title="row.error!">
+          ⚠ {{ row.name }} couldn't run without it</span>
+      </template>
     </div>
 
     <div class="plot" :class="{ stale }">
@@ -57,6 +96,7 @@
                     class="area" />
               <path v-if="healthPaths?.shield" :d="healthPaths.shield" class="shieldband" />
               <path v-if="healthPaths" :d="healthPaths.line" class="healthline" />
+              <path v-if="withoutPath" :d="withoutPath" class="withoutline" />
             </template>
             <template v-for="death in deaths" :key="death">
               <line :x1="x(death)" :x2="x(death)" :y1="TOP" :y2="HEIGHT" class="death" />
@@ -75,6 +115,7 @@
               <svg width="8" height="8"><rect width="8" height="8" rx="2" :fill="chart!.colors[row.key]" /></svg>
               {{ row.key }} {{ round(row.value) }}
             </div>
+            <div v-if="tooltip.without !== null" class="vitals">without {{ withoutName }} {{ round(tooltip.without) }}</div>
             <div v-for="row in tooltip.vitals" :key="row" class="vitals">{{ row }}</div>
           </div>
         </div>
@@ -84,10 +125,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, reactive, ref } from 'vue'
-import { type Actor, type Side, type SimulationResponse, SIDES, teamOf, toSeconds } from './api'
+import { computed, inject, reactive, ref, watch } from 'vue'
+import { type ActionType, type ContributionResponse, type Actor, type Side, type SimulationResponse, SIDES, teamOf, toSeconds } from './api'
 import { AXIS, useAxisScroller } from './axis'
-import { areaPaths, colorEntries, stepBand, stepLine, tiles, valueTicks } from './chart'
+import { type ItemEntry, imageUrl } from './catalog'
+import { areaPaths, colorEntries, itemColors, stepBand, stepLine, tiles, valueTicks } from './chart'
+import { itemStack, itemValues, totalLine } from './contribution'
 import { type ChartOptions, actorName, chartActors, chartEntries, chartVictim, deathsOf, indexAt, stack } from './series'
 import { tickToX } from './scale'
 import { healthLine, snapshotAt } from './stats'
@@ -96,10 +139,17 @@ const props = defineProps<{
   response: SimulationResponse | null
   champions: Record<Side, { name: string; icon: string | null }>
   stale: boolean
+  items: ItemEntry[]  // the patch's, for the names, icons and prices of the item values
+  contribution: { response: ContributionResponse | null; error: string | null } | null  // null: not computed yet
 }>()
 
+const emit = defineEmits<{ contribution: [side: Side | null] }>()
+
 const MODES = { dealt: 'damage dealt', taken: 'damage taken', healing: 'healing & shielding' } as const
-const GROUPS = { ability: 'by ability', type: 'by damage type' } as const
+const GROUPS = { ability: 'by ability', type: 'by damage type', item: 'by item' } as const
+// Healing has no damage type.
+const groups = computed(() =>
+  options.value.mode === 'healing' ? { ability: GROUPS.ability, item: GROUPS.item } : GROUPS)
 const TOP = 8
 const PLOT = 190
 const HEIGHT = TOP + PLOT + 4
@@ -136,12 +186,63 @@ const round = (value: number) => Math.round(value).toLocaleString('en-US')
 const names = computed(() => ({ blue: props.champions.blue.name, red: props.champions.red.name }))
 const shownTiles = computed(() => (props.response ? tiles(props.response, view.value, names.value) : []))
 
+// By item: the side of the chosen actor (a pet's are its champion's), asked only while it's shown.
+const side = computed(() => teamOf(shownActor.value))
+const itemsShown = computed(() => options.value.group === 'item')
+watch([itemsShown, side], () => emit('contribution', itemsShown.value ? side.value : null), { immediate: true })
+
+const itemsById = computed(() => new Map(props.items.map(item => [item._id, item])))
+const itemName = (slot: ActionType, id: string) => itemsById.value.get(id)?.name ?? slot
+const itemRows = computed(() => {
+  const contribution = props.contribution?.response
+  if (!props.response || !contribution) return null
+  return itemValues(props.response, contribution, view.value, id => itemsById.value.get(id)?.gold ?? 0).map(value => {
+    const item = itemsById.value.get(value.itemId)
+    return { ...value, name: itemName(value.slot, value.itemId), icon: item ? imageUrl(item.image) : null }
+  })
+})
+const itemSplit = computed(() => {
+  const contribution = props.contribution?.response
+  if (!itemsShown.value || options.value.mode === 'taken' || !props.response || !contribution) return null
+  return itemStack(props.response, contribution, view.value, itemName)
+})
+const rateUnit = computed(() => (options.value.mode === 'dealt' ? 'DPS' : 'per s'))
+const signed = (value: number) => (value > 0 ? '+' : '') + round(value)
+const slotOf = (key: string) => itemSplit.value?.slots[key] ?? null
+
+function perGold(key: string, value: number): number | null {
+  const slot = slotOf(key)
+  const gold = slot ? itemsById.value.get(itemRows.value?.find(row => row.slot === slot)?.itemId ?? '')?.gold ?? 0 : 0
+  return gold > 0 ? (value / gold) * 1000 : null
+}
+
+function itemTitle(key: string): string {
+  const alone = itemRows.value?.find(row => row.slot === slotOf(key))?.value
+  return `Alone (the fight without it against the whole build): ${alone == null ? '—' : `${signed(alone)} ${rateUnit.value}`}. Click: the total without it`
+}
+
+// The chosen item's run as a dashed total line; it goes with the item values.
+const withoutSlot = ref<ActionType | null>(null)
+const pickWithout = (slot: ActionType | null) => { if (slot) withoutSlot.value = withoutSlot.value === slot ? null : slot }
+const withoutRun = computed(() =>
+  itemsShown.value ? props.contribution?.response?.items.find(run => run.slot === withoutSlot.value && !run.error) ?? null : null)
+const withoutName = computed(() => itemRows.value?.find(row => row.slot === withoutSlot.value)?.name ?? '')
+const withoutLine = computed(() => (withoutRun.value ? totalLine(withoutRun.value, view.value) : null))
+
+// By item while its values are computed (and for damage taken, whose item values are health) colors by ability.
+function stackAndColors(response: SimulationResponse) {
+  if (itemSplit.value) return { stacked: itemSplit.value.stack, colors: itemColors(itemSplit.value.slots) }
+  const group = view.value.group === 'item' ? 'ability' : view.value.group
+  const { entries, colors } = colorEntries(chartEntries(response, { ...view.value, group }), group)
+  return entries.length ? { stacked: stack(entries), colors } : null
+}
+
 const chart = computed(() => {
   if (!props.response) return null
-  const { entries, colors } = colorEntries(chartEntries(props.response, view.value), view.value.group)
-  if (!entries.length) return null
-  const stacked = stack(entries)
-  const top = stacked.cumulative.reduce((sum, values) => sum + last(values), 0)
+  const shown = stackAndColors(props.response)
+  if (!shown) return null
+  const { stacked, colors } = shown
+  const top = Math.max(stacked.cumulative.reduce((sum, values) => sum + last(values), 0), ...(withoutLine.value?.totals ?? []))
   const healthTop = health.value ? Math.max(...health.value.shield) : 0
   const ticks = valueTicks(healthTop <= top * HEALTH_RANGE ? Math.max(top, healthTop) : top)
   return { stack: stacked, colors, ticks, max: last(ticks) }
@@ -152,6 +253,10 @@ const paths = computed(() => (chart.value ? areaPaths(chart.value.stack, scale.v
 const victim = computed(() => chartVictim(view.value))
 const deaths = computed(() => (props.response && victim.value ? deathsOf(props.response, victim.value) : []))
 const health = computed(() => (props.response && victim.value ? healthLine(props.response, victim.value) : null))
+const withoutPath = computed(() => {
+  const line = withoutLine.value
+  return line && chart.value ? stepLine(line.ticks, line.totals, scale.value.ticks, x, y) : null
+})
 const healthPaths = computed(() => {
   const line = health.value
   if (!line || !chart.value) return null
@@ -181,7 +286,9 @@ const tooltip = computed(() => {
   const rows = s.keys.map((key, k) => ({ key, value: s.cumulative[k][index] })).reverse()
   const right = axis.scrollLeft.value + scale.value.viewport
   const left = x(tick) + 10 + TOOLTIP_WIDTH > right ? x(tick) - 10 - TOOLTIP_WIDTH : x(tick) + 10
-  return { left, rows, total: s.totals[index], seconds: toSeconds(Math.round(tick)), vitals: vitals(props.response!, tick) }
+  const line = withoutLine.value
+  const without = line ? line.totals[line.ticks.filter(t => t <= tick).length - 1] : null
+  return { left, rows, total: s.totals[index], seconds: toSeconds(Math.round(tick)), vitals: vitals(props.response!, tick), without }
 })
 </script>
 
@@ -210,6 +317,15 @@ const tooltip = computed(() => {
 /* Shields are white on the game's health bar. */
 .shieldband { fill: var(--text); opacity: .18; }
 .vitals { margin-top: 3px; color: var(--muted); }
+.items { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; margin: 0 0 8px var(--label); }
+.itemchip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); }
+.itemchip.on { border-color: var(--accent); }
+.legend .pick { cursor: pointer; border-radius: 4px; padding: 0 3px; }
+.legend .pick.on { outline: 1px solid var(--accent); }
+.pergold { color: var(--muted); }
+.itemchip:disabled { cursor: default; opacity: .7; }
+.itemchip b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.withoutline { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .deathlabel { fill: var(--red); font-size: 11px; }
 .empty { position: absolute; top: 80px; text-align: center; }
 .vline { position: absolute; top: 0; bottom: 0; pointer-events: none; }

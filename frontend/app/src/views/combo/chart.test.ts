@@ -46,6 +46,8 @@ describe('tiles', () => {
   })
   const response = {
     tick_rate: 1 / 0.033, deaths: { red: 30 },
+    // Blue's combo ends at tick 20; its last hit lands after it (a burn) and still counts in the DPS.
+    actions: [{ actor: 'blue', end: 20, channel_end: null, dash_end: null }],
     effect_list: [{ tick: 10, result: [damage({})] }, { tick: 30, result: [damage({ value: 600 })] }],
     stats: [{ actor: 'blue', tick: 0, current_hp: 640.4, current_resource: 0, shield: 0, stats: { hp: 700 } }]
   } as unknown as SimulationResponse
@@ -53,7 +55,7 @@ describe('tiles', () => {
 
   it('sums the damage dealt and names the death', () => {
     const shown = tiles(response, { actor: 'blue', mode: 'dealt', group: 'ability', mitigated: false }, names)
-    expect(shown.map(t => t.value)).toEqual(['900', '909', '0.99 s', '0.99 s'])
+    expect(shown.map(t => t.value)).toEqual(['900', '1,364', '0.99 s', '0.99 s'])
     expect(shown[3].label).toBe('Aatrox dies')
   })
 

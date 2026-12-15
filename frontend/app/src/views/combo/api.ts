@@ -202,6 +202,24 @@ export interface SimulationResponse {
   stats: StatSnapshot[]  // per champion in tick order
 }
 
+/** The combo once per item of one side, without that item and its actions (POST /simulation/contribution). */
+export interface ContributionResponse {
+  items: ItemContribution[]  // in slot order, empty slots left out
+  without_items: ContributionRun | null  // the side without any item; null when it has none
+}
+
+export interface ContributionRun {
+  effect_list: TickEvent[]  // empty when the run failed
+  actions: ActionTiming[]
+  health_left: Record<Actor, number>  // per champion: health and shields at the fight's end, negative after a death
+  error: { detail: string; code: string; error_id: string } | null
+}
+
+export interface ItemContribution extends ContributionRun {
+  slot: ActionType
+  item_id: string
+}
+
 /** A declared input with its bounds evaluated for the build (null = open). */
 export interface ScenarioInput {
   name: string
