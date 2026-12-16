@@ -59,7 +59,7 @@ frontend/admin/     admin UI (Vue 3 + Vite + Tailwind, new code in TypeScript) :
 
 ```bash
 docker compose up                       # full stack (mongo :27017, mongo-express :8081, both APIs, both UIs)
-bash scripts/deploy-pi.sh code|data|all   # Raspberry Pi: pull + rebuild there / copy the local DB and images over
+bash scripts/deploy-pi.sh code|data|all   # Raspberry Pi: pull + rebuild there / copy the local DB and images over (Git Bash: PowerShell's `bash` is WSL, without the SSH key)
 
 cd backend && .venv/Scripts/python -m pytest -q        # all tests (Windows venv)
 cd backend && .venv/Scripts/python -m pytest -q src/tests/test_simulation.py

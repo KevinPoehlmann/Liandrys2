@@ -61,7 +61,7 @@ All steps done (decisions "UI design"). The mockups stay in `docs/mockups/` as t
 
 Node 26, the user API for the new UI and the role quests done (decisions "Node 26", "User API for the new UI", "Role quests").
 
-**Order** (decisions "UI design"): the backend changes the new UI needs come first, bundled, then the new UI's skeleton, so no UI work lands in the old layout. The pilot review starts once the skeleton and the scenario inputs work.
+**Order** (decisions "UI design"): the backend changes the new UI needs come first, bundled, then the new UI's skeleton, so no UI work lands in the old layout. The review of the reference set starts once the skeleton and the scenario inputs work.
 
 - [x] Skeleton of the new UI as in mockup B (decisions "UI design"): compact matchup, combo timeline (lanes with blocks as long as the action, delay by dragging/typing/"start at" with the preview line, CC/cooldown/buff layers, mouse wheel zooms), one chart on the same time axis with one crosshair. The UI state holds a **list of variants** from the start (see "Variants"). Charge time: slider and dragging the block's edge were both built in the mockup, keep whichever feels better. Request handling and old findings go in here, since the fetch layer is rebuilt anyway:
   - Progress (decisions "New UI skeleton"): done are the TS core (`frontend/app/src/views/combo/`: API types, variant state, lane layout, time axis, chart series, with tests), the timeline (lanes, palette, detail panel, dragging, "start at", wheel zoom), the chart (own SVG on the shared axis, crosshair with tooltip, tiles, legend with totals) and the matchup with the setup area (legacy pickers until "Setup panel"); the new view is `/`, the old one is gone, and the stat timeline (health line, stats at the crosshair)
@@ -71,7 +71,7 @@ Node 26, the user API for the new UI and the role quests done (decisions "Node 2
   - ✅ Remove the unused `axios` (with `chart.js`/`vue-chartjs`)
   - ✅ The stats at the crosshair's moment: stat timeline in the response (decisions "New UI skeleton")
 - [x] Scenario inputs in the UI: stack configuration (e.g. Veigar Q kills) and checkboxes like "wall behind the target" (Vayne E `terrain`), plus the per-cast inputs in the detail panel (decisions "Scenario inputs in the UI")
-- [ ] **Review the re-drafted pilot objects (owner)** with the UI in hand (test each one in a combo) and set `validated` where they're right; can start once the skeleton and the scenario inputs work, alongside the rest of 5c; some carry a gap in their `assumptions` (`Not entered: …`). Must be done before Phase 6 measures accuracy against this set. Waiting: Exhaust, Bone Plating, Liandry's Torment (lost its `validated` with the Suffering re-draft), Press the Attack, Zhonya's Hourglass, Banshee's Veil (decisions "Damage modifiers"); Aphelios' Infernum, Dark Harvest (decisions "Triggers"); Sylas' passive with Petricite Burst's `attack_damage` (decisions "Attacks"); Lux E, Ahri R, Aphelios' Gravitum Q and W, Sylas E (decisions "Casts, stages and locks"); Ignite, Liandry's Torment (decisions "Buffs, stats and formulas"); Lux W, Riven W (decisions "Effects before the end of the cast time"); Ahri Q, Lux E (decisions "Distance and hitboxes")
+- [ ] **Review the reference set (owner)**: test group, pilot and Smite, the set Phase 6 measures the drafts against and the draft skill copies as examples, so a wrong rule here gets copied in bulk. `validated` is no proof (some were validated without a full read), so every object gets checked, not only the unvalidated ones. Before 5d: the review is the heaviest use of the UI and feeds 5d's list, and what it finds in the backend must land before Phase 6 folds the format into the prompt. Pre-check with `scripts/check_reference.py` (validation state, literals no `assumptions` line names, runs against the dummy or a champion, simulated hits next to the tooltip's numbers). The checklist with what to test per object, in order: [docs/reference-review.md](docs/reference-review.md)
 - [x] Setup panel (decisions "Setup panel"): target dummy, champion picker, side marking, item search with stat filter, summoner spell and rune pickers, tooltips, stats panel
 - [x] Champion filter by position and class (decisions "Champion filter")
 - [x] Item and summoner spell picking (decisions "Item and summoner spell picking"): item groups, requirements, champion-bound items, role quest slot with the 7th slot, one summoner spell per build
@@ -90,7 +90,7 @@ Node 26, the user API for the new UI and the role quests done (decisions "Node 2
   - Distance: move it somewhere else (where is open)
   - Header: maybe the patch picker and "Use unvalidated drafts" up there
   - Chart: the "by ability / by damage type" switch to the right edge of the toolbar
-- [x] Raspberry Pi dev deploy (decisions "Raspberry Pi dev deploy"): `scripts/deploy-pi.sh code|data|all`; the production build after Phase 6
+- [x] Raspberry Pi dev deploy (decisions "Raspberry Pi dev deploy"): `scripts/deploy-pi.sh code|data|all`; the production build at the end of Phase 6
 
 ## Phase 6: AI drafts, improved and scaled
 
@@ -107,6 +107,7 @@ Builds on the Phase 4 pilot with what Phase 5 taught. Speeds up Phase 7.
   - Dark mode for the admin UI (an exception to "polish after V1": the editor is where the long data-entry hours go). Colors as CSS variables on `:root` with a dark set, Tailwind mapped to them, instead of `dark:` on every one of the ~170 hard-coded color classes; follows the system setting with a toggle. After the ergonomics rework, so the components are touched only once
 - [ ] Draft in bulk for everything that is still missing; a human reviews, and only a human sets `validated`
 - [ ] Per patch, draft only new or structurally changed abilities automatically (which ones changed is detected by the loader, Phase 3)
+- [ ] Security/production (last, so it is done before Phase 7's clock starts; it changes no data format): separate Mongo users (`read` for the user backend, `readWrite` for admin), `.env` instead of credentials in compose, no public Mongo/admin ports, production build + nginx, safer `eval`
 
 ## Phase 7: Data entry ⏱️
 
@@ -115,6 +116,19 @@ The clock starts here. Enter champions, items and runes, working from the "only 
 - Enter the free ranks (decisions "Ability points"): Yuumi W `free_rank_levels: [1]`, Aphelios R `[6, 11, 16]`, Nidalee R `[1]`; check Elise, Karma and Jayce R (also "R from 1" in CDragon) on the wiki
 - Forms (decisions "Forms"): Jayce, Elise, Gnar, Kayle (ranged from level 6, no choice) and Draven's attack missile; add `start_form` to Nidalee in the real DB (the test group fixture has it). Check each form's attack windup against the wiki; a different one needs a buff field
 - Re-test Aphelios' Sentry: its first attack came 0.733 / 0.367 / 0.400 s after the spawn at 0.67 / 1.11 / 2.02 AS (entered as 0.37; timelines in Crescendum's `assumptions`). Maybe a coarse target scan; more measurements at the same attack speed would show a spread
+
+### Public release
+
+Riot's rules (read 2026-12-14/16: developer.riotgames.com `/policies/general`, `/docs/lol`, `/docs/portal`, `/terms`, and "Legal Jibber Jabber" at riotgames.com/en/legal, the license for fan projects incl. websites): no API key is needed, but every product that serves players must be registered, and Riot rarely approves an unfinished site. So this comes once the data is in.
+
+- [ ] The production setup from Phase 6 runs on the Pi; check from outside that only the user UI and user API answer
+- [ ] Name and domain before buying one: Legal Jibber Jabber forbids domains, social accounts and search keywords with Riot's trademarks or character names, and Riot logos anywhere without a written license. "Liandrys" (an item name) is a gray area: ask Riot, or pick a neutral name
+- [ ] Footer, readily visible, with both notices (exact texts from the pages): the General Policies' "… isn't endorsed by Riot Games …" and Legal Jibber Jabber's "… was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project."
+- [ ] Credit the sources: Data Dragon, CommunityDragon, the League wiki (check its license, likely CC BY-SA: attribution and share-alike for copied text)
+- [ ] Register as a production product in the Developer Portal: a detailed description, the link to the running site; name CommunityDragon and the wiki openly (Riot asks for "supported services"), ask about the name and about donations (below)
+- [ ] Money only once the status is "Approved" or "Acknowledged", with a free tier that stays. Ads: allowed for an individual (not a company). Donations: the General Policies allow them for registered products, Legal Jibber Jabber forbids crowdfunding without a license (except a Riot API key granted for the project); the pages don't reconcile this, so ask
+
+Limits for features, also after V1: nothing that dictates decisions (a build suggester shows options, not "the" answer), no live game data, no Arena augment or item win rates, no MMR.
 
 ---
 
@@ -152,7 +166,6 @@ Ideas collected for later; mostly frontend.
 - Pydantic v2, only once everything else is polished
 - Validating across patches backward: also copy a save into older patches as long as the slot had no `changes` in between (a first entry in 26.30 also fills 26.29, … until the patch after which a change appears)
 - Mechanics per patch (decided: exact only for the previous live patch, the current one and the PBE preview; older patches run with current mechanics and are marked approximate, since hardly anyone looks further back). The simulation gets its patch; a frozen `GameRules` dataclass with one field per changed mechanic and a `rules_for(patch)` table of `(since_patch, changes)`. Add a field only when a change lands inside that window (e.g. damage dealt modifiers additive since 16.9), and remove its old branch once the old patch leaves it, so at most two versions of a mechanic live in the code. A full overhaul (e.g. New Dawn) gets an engine version on `Patch` and swappable parts (e.g. mitigation) instead of `if`s; decide when its details are known
-- Security/production: separate Mongo users (`read` for the user backend, `readWrite` for admin), `.env` instead of credentials in compose, no public Mongo/admin ports, production build + nginx, safer `eval`
 - Housekeeping: `requirements.txt` as UTF-8 with direct deps only, Python 3.11 locally too
 - Tests: replace hand-made fakes with real models or `Mock` (Pylance warnings)
 - Stopping dashes: airborne is built (decisions "CC during casts"). Left: Poppy W (knock-up, then grounded and slowed), knockdowns, and root/polymorph for the dashes the wiki lists (Akshan E, Camille W, Kalista's hop, Yasuo E, …; a `Dash` flag). Build it when Poppy, a knockdown or one of them is entered
