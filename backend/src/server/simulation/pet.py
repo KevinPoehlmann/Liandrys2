@@ -84,6 +84,7 @@ class PetCharacter(Character):
         self.passive = definition.passive
         self.expired: bool = False
         self.end: int | float = math.inf  # its expire tick; rules on it still run, new attacks don't start
+        self.attack_due: int | None = None  # the tick of its next PetAttackDue; older ones are stale
         self.extra_slots: dict = {}
         self.record: PetRecord | None = owner.champion.pet_records.get(definition.character or "")
         self.owner_view: Character | OwnerSnapshot = OwnerSnapshot(owner) if definition.snapshot_owner else owner

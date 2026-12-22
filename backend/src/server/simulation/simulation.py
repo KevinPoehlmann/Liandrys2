@@ -815,7 +815,10 @@ class Simulation():
                 duration = to_ticks(evaluate_formula(props.duration, self._context(event, event.target)))
                 owner.lock(tick + duration, set(props.exceptions))
             case ResetAttackAction():
-                owner.reset_attack(tick)
+                if isinstance(owner, PetCharacter):
+                    self._reset_pet_attack(event.owner, tick)
+                else:
+                    owner.reset_attack(tick)
             case ModifyCooldownAction(props=props):
                 context = self._context(event, event.target)
                 at_most = evaluate_formula(props.at_most, context) if props.at_most else None
@@ -1163,7 +1166,21 @@ class Simulation():
         # The pet's start rules (Tibbers' aura) belong to the summoning cast.
         self._fire(Trigger.ON_START, pet_id, self._enemy_of(pet_id), ActionType.PASSIVE, tick, cast=cast)
         first_attack = evaluate_formula(definition.attack.first_attack_delay, pet.formula_context(ActionType.PASSIVE))
-        self.queue.setdefault(tick + to_ticks(max(first_attack, 0)), []).append(PetAttackDue(pet=pet_id))
+        self._queue_pet_attack(pet_id, tick + to_ticks(max(first_attack, 0)))
+
+    def _reset_pet_attack(self, pet_id: Actor, tick: int) -> None:
+        # Tibbers' enrage: he attacks at once instead of after his running timer (practice tool). An attack that started
+        # on this tick (the summon's) keeps going: its timer starts now anyway.
+        pet = self._pet(pet_id)
+        if pet.attack_start == tick:
+            return
+        pet.reset_attack(tick)
+        self._queue_pet_attack(pet_id, tick)
+
+    def _queue_pet_attack(self, pet_id: Actor, tick: int) -> None:
+        # Only the newest due counts, so an attack reset doesn't leave the old timer's attack behind.
+        self._pet(pet_id).attack_due = tick
+        self.queue.setdefault(tick, []).append(PetAttackDue(pet=pet_id))
 
 
     def _new_pet_id(self, owner: Actor, name: str) -> Actor:
@@ -1177,11 +1194,11 @@ class Simulation():
 
     def _pet_attack(self, pet_id: Actor, tick: int) -> None:
         pet = self._pet(pet_id)
-        if pet.expired or tick >= pet.end:
+        if pet.expired or tick >= pet.end or tick != pet.attack_due:
             return
         ready = pet.check_action_delay(ActionType.BA, tick)
         if ready > tick:
-            self.queue.setdefault(ready, []).append(PetAttackDue(pet=pet_id))
+            self._queue_pet_attack(pet_id, ready)
             return
         target = self._enemy_of(pet_id)
         cast = self._new_cast()
@@ -1191,7 +1208,7 @@ class Simulation():
             rule_event.cast = cast
             self._queue_hit(rule_event, action_effect.tick)
         self._fire(Trigger.ON_ATTACK, pet_id, target, ActionType.BA, action_effect.tick, cast=cast)
-        self.queue.setdefault(pet.cooldowns[ActionType.BA], []).append(PetAttackDue(pet=pet_id))
+        self._queue_pet_attack(pet_id, pet.cooldowns[ActionType.BA])
 
 
     def _expire_pet(self, pet_id: Actor, tick: int) -> None:

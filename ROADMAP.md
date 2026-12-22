@@ -157,7 +157,7 @@ Ideas collected for later; mostly frontend.
 
 - Pilot format gaps left for later (no V1 need: Aphelios is an allowed oddball, takedowns only matter with more than one enemy):
   - `TriggerFilter` naming an extra ability by its key or leaving one slot out: extra abilities sit on positional `x1`…`x9`, and on `on_get_hit` the filter resolves homes with the bearer's extra abilities, not the attacker's (Calibrum marks: every attack but Onslaught's; today `stacks_onslaught == 0`, practically exact)
-  - `on_takedown`, together with 2v2 (docs/ability-system.md, "Deferred"): Lux R's refund, Ahri's passive and R extension, Jinx' passive, Dark Harvest's cooldown reset, Darius R's reset. A new trigger, not a format change, so only these abilities get re-entered then
+  - `on_takedown`, together with 2v2 (docs/ability-system.md, "Deferred"): Lux R's refund, Annie Q's refund, Ahri's passive and R extension, Jinx' passive, Dark Harvest's cooldown reset, Darius R's reset. A new trigger, not a format change, so only these abilities get re-entered then
   - Off-hand attacks: an ability attacking with another weapon's effects and missile (today Aphelios copies only marks, slows and chakrams)
 
 - From the `character.py` review, needs a design decision first: a stacking shield (`Shield.stack`) adds onto any shield of the same slot and actor, so an item's active and passive shields (both I1) or a buff rule's shield merge. Needs a shield identity (origin or rule), maybe a format change

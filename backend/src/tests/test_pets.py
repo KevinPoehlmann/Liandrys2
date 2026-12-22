@@ -296,6 +296,28 @@ class TestPetContext():
         assert pet.active_buffs["frenzy"].source is pet
         assert pet.get_stat(Stat.ATTACKSPEED_P) == pytest.approx(2)
 
+    FURY = {"name": "fury", "duration": "inf", "rules": [rule("on_stack", action("ResetAttack"))]}
+
+    def test_attack_reset_makes_the_pet_attack_at_once(self, annie_with_pet, darius):
+        # Tibbers' enrage from Annie's stun: he attacks at once instead of after his running 1 s timer.
+        fury = rule(None, action("ApplyBuff", buff="fury", target="pet"))
+        sim = Simulation(annie_with_pet(dummy_pet(buffs=[self.FURY]), e_rules=(fury,)), darius)
+        e_after_r = Action(actor=Actor.BLUE, target=Actor.RED, action_type=ActionType.E, delay=0.5)
+
+        sim.do_combo(combo(ActionType.R) + [e_after_r])
+
+        reset = SUMMON_TICK + to_ticks(0.5)
+        assert [tick for tick, _ in pet_hits(sim)] == [SUMMON_TICK + 7, reset + 7, reset + 31 + 7]
+
+    def test_attack_reset_on_the_summon_tick_keeps_the_first_attack(self, annie_with_pet, darius):
+        # Tibbers' enrage on the summon: his first attack starts on the same tick, its timer starts now anyway.
+        pet = dummy_pet(buffs=[self.FURY], rules=[rule("on_start", action("ApplyBuff", buff="fury", target="self"))])
+        sim = Simulation(annie_with_pet(pet), darius)
+
+        sim.do_combo(combo(ActionType.R))
+
+        assert [tick for tick, _ in pet_hits(sim)] == [SUMMON_TICK + 7, SUMMON_TICK + 31 + 7]
+
     def test_pet_buff_does_nothing_without_a_pet(self, annie_with_pet, darius):
         mark = rule(None, action("ApplyBuff", buff="frenzy", target="target"))
         sim = Simulation(annie_with_pet(dummy_pet(buffs=[self.FRENZY]), e_rules=(mark,)), darius)
