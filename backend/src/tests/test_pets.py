@@ -134,6 +134,17 @@ class TestSummon():
         assert sim.actors[DUMMY].expired
 
 
+    @pytest.mark.parametrize("windup_max, windup_ticks", [(0.099, 3), (0.5, 7)])
+    def test_windup_stops_growing_at_its_max(self, annie_with_pet, darius, windup_max, windup_ticks):
+        # Tibbers: 40 % of the attack time while enraged, but 0.4 s instead of 0.64 at his base 0.625 attack speed.
+        pet = dummy_pet()
+        pet["attack"] |= {"windup_max": windup_max}
+        sim = Simulation(annie_with_pet(pet), darius)
+
+        sim.do_combo(combo(ActionType.R))
+
+        assert [tick for tick, _ in pet_hits(sim)] == [SUMMON_TICK + windup_ticks, SUMMON_TICK + 31 + windup_ticks]
+
     def test_first_attack_waits_for_its_delay(self, annie_with_pet, darius):
         pet = dummy_pet()
         pet["attack"] |= {"first_attack_delay": "0.5"}
@@ -309,14 +320,17 @@ class TestPetContext():
         reset = SUMMON_TICK + to_ticks(0.5)
         assert [tick for tick, _ in pet_hits(sim)] == [SUMMON_TICK + 7, reset + 7, reset + 31 + 7]
 
-    def test_attack_reset_on_the_summon_tick_keeps_the_first_attack(self, annie_with_pet, darius):
-        # Tibbers' enrage on the summon: his first attack starts on the same tick, its timer starts now anyway.
+    @pytest.mark.parametrize("delay", ["0", "0.5"])
+    def test_attack_reset_on_the_summon_keeps_the_first_attack(self, annie_with_pet, darius, delay):
+        # Tibbers' enrage on the summon: no timer runs yet, so his first attack keeps its delay and comes once.
         pet = dummy_pet(buffs=[self.FURY], rules=[rule("on_start", action("ApplyBuff", buff="fury", target="self"))])
+        pet["attack"] |= {"first_attack_delay": delay}
         sim = Simulation(annie_with_pet(pet), darius)
 
         sim.do_combo(combo(ActionType.R))
 
-        assert [tick for tick, _ in pet_hits(sim)] == [SUMMON_TICK + 7, SUMMON_TICK + 31 + 7]
+        start = SUMMON_TICK + to_ticks(float(delay))
+        assert [tick for tick, _ in pet_hits(sim)] == [start + 7, start + 31 + 7]
 
     def test_pet_buff_does_nothing_without_a_pet(self, annie_with_pet, darius):
         mark = rule(None, action("ApplyBuff", buff="frenzy", target="target"))

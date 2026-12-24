@@ -1,7 +1,7 @@
 import pytest
 
-from src.server.models.enums import (ActionType, Actor, DamageSubType, EffectType, OriginKind, RuleActionType, Stat,
-                                     Trigger, to_ticks)
+from src.server.models.enums import (ActionType, Actor, DamageSubType, DamageType, EffectType, OriginKind, RuleActionType,
+                                     Stat, Trigger, to_ticks)
 from src.server.models.result import Origin
 from src.server.models.request import Action, Rank
 from src.server.models.rule import AttackDamage, Buff, DamageAction, DamageProps, Target
@@ -261,6 +261,24 @@ class TestReplacedAttackDamage():
         [result] = [result for event in sim.effect_list for result in event.result if result.type_ == EffectType.DAMAGE]
         assert result.value == pytest.approx(self.magic(factor * 1.3 * RIVEN_AD, darius))
         assert result.origin == Origin(kind=OriginKind.ATTACK, name="BA", buff="burst")
+
+
+    def test_replaced_damage_carries_its_extra_tags(self, load_champion, load_item, darius):
+        # Takedown's attack is basic and ability damage at once.
+        riven = self.riven_with_burst(load_champion, load_item, None)
+        riven.passive.buffs[-1].attack_damage.dmg_type = [DamageType.BASIC, DamageType.ABILITY]
+        riven.apply_buff("burst", riven, 1, 0)
+        sim = Simulation(riven, darius)
+
+        sim.do_combo([action(ActionType.BA, crit=False)])
+
+        [result] = [result for event in sim.effect_list for result in event.result if result.type_ == EffectType.DAMAGE]
+        assert set(result.dmg_tags) == {DamageType.BASIC, DamageType.ABILITY}
+
+
+    def test_replaced_damage_must_stay_basic(self):
+        with pytest.raises(ValueError, match="must keep"):
+            AttackDamage(amount="ad", dmg_type=[DamageType.ABILITY])
 
 
     def test_attack_without_the_buff_is_physical(self, load_champion, load_item, darius):

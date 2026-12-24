@@ -145,7 +145,9 @@ class FormulaContext:
     slot: ActionType | None = None
     scenario: dict[str, float] = field(default_factory=dict)
     event_values: dict[str, float] = field(default_factory=dict)
-    distance: float = 0  # between the two champions, from the Character (Javelin Toss)
+    distance: float = 0  # between the two champions, edge to edge like attack range
+    center_distance: float = 0  # center to center: unit-targeted spells, auras (Javelin Toss' damage)
+    flight_distance: float = 0  # caster's center to the target's hitbox: a missile's path (Jinx R, Ashe R)
     values: ValueSource | None = None
     ad_to_ap: bool = False  # the caster's AD reads as AP (AD_AS_AP)
     resolving: tuple[tuple[ActionType | None, str], ...] = ()  # named values being evaluated, to catch cycles
@@ -200,6 +202,8 @@ class FormulaNamespace(Mapping[str, float]):
             "elapsed": context.elapsed,
             "crit": context.crit,
             "distance": context.distance,
+            "center_distance": context.center_distance,
+            "flight_distance": context.flight_distance,
         } | ranks | context.scenario | context.event_values
 
     def __getitem__(self, name: str) -> float:
@@ -296,8 +300,8 @@ def _by_level(context: FormulaContext) -> Callable[..., float]:
 FUNCTION_NAMES = {"min", "max", "floor", "inf", "by_rank", "by_level"}
 # What simulation.py puts into a triggered rule's event values.
 EVENT_VALUES = {"damage", "health_damage", "dealer_champion", "physical", "magic", "true", "cc", "dot", "each", "channeled"}
-RESERVED_NAMES = {"level", "rank", "stacks", "elapsed", "crit", "distance", "cooldown", COOLDOWN_MULTIPLIER, *RANK_VARIABLES,
-                  *STAT_VARIABLES, *SLOT_PREFIXES, *FUNCTION_NAMES, *EVENT_VALUES}
+RESERVED_NAMES = {"level", "rank", "stacks", "elapsed", "crit", "distance", "center_distance", "flight_distance",
+                  "cooldown", COOLDOWN_MULTIPLIER, *RANK_VARIABLES, *STAT_VARIABLES, *SLOT_PREFIXES, *FUNCTION_NAMES, *EVENT_VALUES}
 RESERVED_PREFIXES = (TARGET_PREFIX, OWNER_PREFIX, *BUFF_PREFIXES, "tag_", "status_")
 
 

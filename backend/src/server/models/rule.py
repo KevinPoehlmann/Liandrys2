@@ -297,9 +297,17 @@ class SlowedWhile(StrictModel):
 class AttackDamage(StrictModel):
     """Replaces a basic attack's damage while its buff is active (Sylas' Petricite Burst); still basic damage."""
     amount: Formula
+    dmg_type: list[DamageType] = [DamageType.BASIC]  # more tags: Takedown's attack is also ability damage
     dmg_sub_type: DamageSubType = DamageSubType.PHYSIC
     can_crit: bool = True
     crit_damage: Formula | None = None  # the crit multiplier; None = the attacker's crit damage
+
+    @validator("dmg_type")
+    def stays_basic_damage(cls, dmg_type: list[DamageType]) -> list[DamageType]:
+        # The basic tag is what applies on-hit effects (Simulation's on-hit step).
+        if DamageType.BASIC not in dmg_type:
+            raise ValueError(f"'dmg_type' must keep '{DamageType.BASIC.value}': the attack stays basic damage")
+        return dmg_type
 
 
 class Buff(StrictModel):

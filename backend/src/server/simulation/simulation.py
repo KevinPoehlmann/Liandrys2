@@ -186,6 +186,8 @@ class Simulation():
         }
         for character in self.actors.values():
             character.distance = distance
+            character.center_distance = distance + blue.gameplay_radius + red.gameplay_radius
+            character.flight_distance = hit_distance(distance, character.gameplay_radius)
             character.recording_stats = record_stats  # off where only errors count: a snapshot reads every stat
 
 
@@ -1169,10 +1171,11 @@ class Simulation():
         self._queue_pet_attack(pet_id, tick + to_ticks(max(first_attack, 0)))
 
     def _reset_pet_attack(self, pet_id: Actor, tick: int) -> None:
-        # Tibbers' enrage: he attacks at once instead of after his running timer (practice tool). An attack that started
-        # on this tick (the summon's) keeps going: its timer starts now anyway.
+        # Tibbers' enrage: he attacks at once instead of after his running timer (practice tool). Without a running timer
+        # there is nothing to reset: the summon's enrage keeps his first attack delay, an attack started on this tick
+        # its timer.
         pet = self._pet(pet_id)
-        if pet.attack_start == tick:
+        if pet.attack_start in (None, tick):
             return
         pet.reset_attack(tick)
         self._queue_pet_attack(pet_id, tick)

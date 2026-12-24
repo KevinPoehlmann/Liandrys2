@@ -176,7 +176,7 @@
                 "type_": "Damage",
                 "props": {
                   "target": "target",
-                  "amount": "HumanMinimumDamage * (1 + 0.45 * min(5, floor(max(0, distance - RangeThreshold) / 155)))",
+                  "amount": "HumanMinimumDamage * (1 + (DamageMulti - 1) * min(1, max(0, center_distance - RangeThreshold) / 775))",
                   "dmg_type": [
                     "Ability damage"
                   ],
@@ -254,7 +254,7 @@
     "inputs": [],
     "pets": [],
     "assumptions": [
-      "+45 % per 155 units of distance (wiki), counted from 525 units (her attack range) up to 1300."
+      "Linear from RangeThreshold to 775 units beyond it, center to center (wiki: no steps, from her center to the target's; measured 16.24)."
     ],
     "raw_stats": {},
     "changes": []

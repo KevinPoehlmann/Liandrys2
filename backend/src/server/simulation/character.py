@@ -14,7 +14,6 @@ from src.server.models.enums import (
     RecastFrom,
     CostResource,
     DamageSubType,
-    DamageType,
     EffectType,
     OriginKind,
     RangeType,
@@ -165,7 +164,10 @@ class Character():
     def _setup(self, level: int, item_slots: dict[ActionType, Item], ability_dict: dict[ActionType, tuple[Ability, int]], scenario: dict[str, float],
                runes: list[Rune] = ()) -> None:
         self.current_tick: int = 0
-        self.distance: float = 0  # to the enemy, set by the simulation
+        # To the enemy, set by the simulation: edge to edge, center to center, and a missile's flight (center to hitbox).
+        self.distance: float = 0
+        self.center_distance: float = 0
+        self.flight_distance: float = 0
         self.level: int = level
         self.items: list[Item] = list(item_slots.values())
         self.shields: list[ShieldInstance] = []
@@ -503,7 +505,8 @@ class Character():
     def formula_context(self, slot: ActionType, target: "Character | None" = None, stacks: int = 0, elapsed: float = 0.0) -> FormulaContext:
         return FormulaContext(source=self, target=target, rank=self.get_rank(slot), max_rank=self.get_max_rank(slot),
                               stacks=stacks, elapsed=elapsed, slot=slot, scenario=self.scenario, values=self,
-                              distance=self.distance, ad_to_ap=slot in self.ad_to_ap_slots)
+                              distance=self.distance, center_distance=self.center_distance,
+                              flight_distance=self.flight_distance, ad_to_ap=slot in self.ad_to_ap_slots)
 
     def buff_elapsed(self, instance: BuffInstance) -> float:
         """`elapsed` in seconds, on the same clock as `elapsed_<buff>` (Annie E's speed decays anew on a recast)."""
@@ -1437,7 +1440,7 @@ class Character():
         damage = DamageAction(type_=RuleActionType.DAMAGE, props=DamageProps(
             target=Target.TARGET,
             amount=attack_damage.amount,
-            dmg_type=[DamageType.BASIC],
+            dmg_type=attack_damage.dmg_type,
             dmg_sub_type=attack_damage.dmg_sub_type,
             can_crit=attack_damage.can_crit
         ))

@@ -165,7 +165,8 @@ class PetCharacter(Character):
         windup = self.definition.attack.windup or (self.record and self.record.attack_windup)
         if not windup:
             raise DataError(f"Pet '{self.name}' needs a windup: enter one or a character whose record is loaded")
-        return attack_time * windup
+        windup_max = self.definition.attack.windup_max
+        return min(attack_time * windup, windup_max) if windup_max else attack_time * windup
 
     def _default_attack_rule(self) -> Rule:
         attack = self.definition.attack

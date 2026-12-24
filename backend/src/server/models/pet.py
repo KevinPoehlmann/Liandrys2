@@ -38,6 +38,7 @@ class PetAttack(StrictModel):
     dmg_sub_type: DamageSubType = DamageSubType.PHYSIC
     # Both come from the pet's record unless entered here.
     windup: float | None = Field(None, gt=0, lt=1)  # share of the attack time, like a champion's attack_windup
+    windup_max: float | None = Field(None, gt=0)  # seconds; a slow attack's windup stops growing here (Tibbers 0.4, measured)
     missile_speed: float | None = None
     can_crit: bool = False  # with the owner's crit chance and damage (Aphelios' Sentry; Yorick's ghouls and Maiden don't)
     first_attack_delay: Formula = "0"  # seconds from the summon to the first attack

@@ -5,6 +5,7 @@ from src.server.models.enums import ActionType, to_ticks
 from src.server.models.missile import Missile, missiles_named
 from src.server.models.rule import ReturnFlight, Rule
 from src.server.simulation.character import Character
+from src.server.simulation.formula import evaluate_formula
 from src.server.simulation.simulation import DEFAULT_DISTANCE, Simulation, hit_distance, return_distance
 from src.tests.test_group_veigar import CAST_TICKS, VEIGAR_RADIUS, combo, darius, hits, veigar  # noqa: F401 (fixture)
 
@@ -40,6 +41,20 @@ class TestGeometry():
 
     def test_a_target_reaching_past_the_turn_is_hit_as_the_missile_turns(self):
         assert return_distance(850, 65, 65, 900) == 0
+
+
+class TestFormulaDistances():
+
+    CENTERS = 300 + VEIGAR_RADIUS + DARIUS_RADIUS
+
+    @pytest.mark.parametrize("name, veigars, darius_", [("distance", 300, 300), ("center_distance", CENTERS, CENTERS),
+                                                        ("flight_distance", 300 + VEIGAR_RADIUS, 300 + DARIUS_RADIUS)])
+    def test_formulas_read_the_three_measures_from_their_side(self, load_champion, darius, name, veigars, darius_):
+        caster = veigar(load_champion)
+        Simulation(caster, darius, distance=300)
+
+        assert [evaluate_formula(name, character.formula_context(ActionType.Q)) for character in (caster, darius)] \
+            == [veigars, darius_]
 
 
 class TestFlight():

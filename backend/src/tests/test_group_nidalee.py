@@ -262,9 +262,10 @@ class TestHunt():
         assert "cougar" in caster.active_buffs
 
 
-    # +45 % per full 155 units beyond 525, at most 225 % (from 1300 on).
-    @pytest.mark.parametrize("distance, bonus", [(100, 0), (525, 0), (679, 0), (680, 0.45), (912.5, 0.9), (1300, 2.25), (1500, 2.25)])
-    def test_javelin_grows_in_steps_with_the_distance(self, load_champion, darius, distance, bonus):
+    # Up to +225 % over the 775 units beyond 525, center to center: both radii (65) add 130 to the edge distance.
+    @pytest.mark.parametrize("distance, bonus", [(100, 0), (395, 0), (525, 2.25 * 130 / 775), (782.5, 2.25 / 2),
+                                                 (1170, 2.25), (1500, 2.25)])
+    def test_javelin_grows_linearly_with_the_center_distance(self, load_champion, darius, distance, bonus):
         sim = Simulation(nidalee(load_champion), darius, distance=distance)
 
         sim.do_combo([blue(ActionType.Q)])
