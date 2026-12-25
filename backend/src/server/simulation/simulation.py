@@ -162,6 +162,8 @@ class Simulation():
         self.last_action_tick: int = 0
         # Per champion: the end of its previous action (its start if the windup can be cancelled); the next delay counts from it.
         self.lane_ticks: dict[Actor, int] = {Actor.BLUE: 0, Actor.RED: 0}
+        # The previous action's channel: slots it doesn't allow count from its end (or break) instead.
+        self.lane_channels: dict[Actor, ChannelEnd] = {}
         self.deaths: dict[Actor, int] = {}
         self.casts: int = 0
         # (owner, slot, cast instance, target) -> tick from which the slot's gated rules may trigger again for that cast (cast_cooldown)
@@ -346,9 +348,16 @@ class Simulation():
 
 
     def _new_turn(self, index: int | None, action: Action) -> Turn:
-        lane_tick = self.lane_ticks[action.actor]
+        lane_tick = self._lane_tick(action)
         earliest = lane_tick + to_ticks(action.delay)
         return Turn(index, action, earliest, horizon=lane_tick + to_ticks(MAX_WAIT_SECONDS), candidate=earliest)
+
+
+    def _lane_tick(self, action: Action) -> int:
+        character, channel = self.actors[action.actor], self.lane_channels.get(action.actor)
+        if channel is None or character.slot_matches(character.resolve_slot(action.action_type), channel.exceptions):
+            return self.lane_ticks[action.actor]
+        return channel.end
 
 
     def _check_actor(self, actor: Actor) -> None:
@@ -519,8 +528,10 @@ class Simulation():
         # The clock stays at the start: only the caster waits for its cast time or windup, the enemy acts meanwhile.
         # Slots that cancel the windup may start right away, and the next delay counts from the start then.
         character.lock(end, action_effect.windup_cancel)
-        lane_end = action_effect.channel.end if action_effect.channel else end
-        self.lane_ticks[action.actor] = start if action_effect.windup_cancel else lane_end
+        self.lane_ticks[action.actor] = start if action_effect.windup_cancel else end
+        self.lane_channels.pop(action.actor, None)
+        if action_effect.channel:
+            self.lane_channels[action.actor] = action_effect.channel
         timing = ActionTiming(index=requested[0] if requested else None, actor=action.actor, action_type=action.action_type,
                               cast=cast, earliest=start if earliest is None else earliest, start=start, end=end,
                               channel_end=action_effect.channel.end if action_effect.channel else None,
@@ -1357,8 +1368,8 @@ class Simulation():
             self._drop_from_queue(lambda entry: self._cast_of(entry) == channel.cast)
         self.actors[channel.owner].end_channel_early(channel, tick)
         self._interrupted(channel.cast, channel_end=tick)
-        if self.lane_ticks[channel.owner] == channel.end:
-            self.lane_ticks[channel.owner] = tick
+        if self.lane_channels.get(channel.owner) is channel:
+            self.lane_channels[channel.owner] = replace(channel, end=tick)
             self.lane_changes.add(channel.owner)
         channeled = {"channeled": (tick - channel.start) * TICK_SECONDS}
         for event in channel.interrupt_events:

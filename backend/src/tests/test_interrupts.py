@@ -141,6 +141,29 @@ class TestChannel:
         q_start = to_ticks(0.4) + to_ticks(0.1)  # once the knock-up is over, not at the channel's end
         assert [tick for tick, _ in results(sim, ActionType.Q, EffectType.DAMAGE)] == [q_start + CAST_TICKS]
 
+    @pytest.mark.parametrize("delay", [0, 0.5])
+    def test_an_allowed_slot_starts_during_the_channel(self, load_champion, delay):
+        sim = Simulation(character(load_champion("vladimir")), character(load_champion("darius")))
+
+        sim.do_combo([blue(ActionType.E), blue(ActionType.W, delay=delay)])
+
+        assert results(sim, ActionType.W, EffectType.COST)[0][0] == to_ticks(delay)  # counted from the channel's start
+        assert results(sim, ActionType.E, EffectType.DAMAGE) == [(to_ticks(1) + E_TRAVEL_TICKS, pytest.approx(magic(E_RANK_1_MAX)))]
+
+    def test_other_slots_wait_for_the_channels_end(self, load_champion):
+        sim = Simulation(character(load_champion("vladimir")), character(load_champion("darius")))
+
+        sim.do_combo([blue(ActionType.E), blue(ActionType.Q, delay=0.5)])
+
+        assert results(sim, ActionType.Q, EffectType.DAMAGE)[0][0] == to_ticks(1) + to_ticks(0.5) + CAST_TICKS
+
+    def test_a_break_doesnt_move_the_delay_of_an_allowed_slot(self, load_champion):
+        sim, _ = self.vladimir_against_cc(load_champion, 0.2, duration=0.1)
+
+        sim.do_combo([blue(ActionType.E), blue(ActionType.W, delay=0.5)])
+
+        assert results(sim, ActionType.W, EffectType.COST)[0][0] == to_ticks(0.5)
+
     def test_a_cooldown_counted_from_the_channels_end_starts_at_the_break(self, load_champion):
         sim, vladimir = self.vladimir_against_cc(load_champion, 0.4, cooldown_on_cast=False)
 

@@ -87,11 +87,22 @@ Phase 2 fixtures: written before missiles, CDragon cast times and hitboxes, with
   - Measured (16.24, level 1, 63 AD, W rank 1): BA 63, with the shotgun 108 (simulated 108.2), the shotgun lands with the BA; 30 s per leg. W cast (HUD timer) to the first hit 0.300 s a bit inside max range, projectile visible after 0.133 (simulated hit 0.264 at 350 units, 0.297 at 450). Rank 5: off to on 0.260 s, on to off 0.500 s (simulated 0.264, 0.528)
   - [x] Finding (format): **Purge doesn't halve the shotgun.** Shot 24, with the shotgun 69 = 24.6 + 45.2. Real on-hits are halved, also those that skip hits (measured, bonus from a BA / from a shot): Sheen 63 / 31, Kraken Slayer 210 / 105, BotRK 60 / 30; Press the Attack is full (40 / 40, as simulated). New optional `Damage.ignores_on_hit_factor` (no migration: a default), set on the passive. Rejected: deriving it from the "Ability damage" tag (the default tag, so an on-hit with a forgotten tag would count fully unnoticed)
   - [x] Validate passive and W
-- [ ] **Vladimir** (29 unsourced, likely a rework or a re-draft)
-  - [ ] E: still the old lock form in the real DB (the fixture has the channel with `release`, decisions "CC during casts"); speed `4000`, the `2 %` max health at `12 %`, input max `1.5`
-  - [ ] W: `2` s, slow `0.4`, ticks every `0.5` s with `/ 4`
-  - [ ] Q: heal `30 + 10 * (level - 1)`, movement speed decay over `0.5` s
-  - [ ] R: delays `4` / `4.4`, amplification `0.1`
+- [ ] **Vladimir**
+  - [x] E: the fixture's channel with `release` now flies `VladimirEMissile`, `MaxChannelTime`, `TimetoRampMaxDamage`, `MaxHealthCost / 100 / 4`; the 12 % sourced (wiki). The real DB still has the lock form
+  - [x] W: slow `-MoveSpeedMod`, damage tagged as area DoT (wiki); `2` s, `0.5` s and `/ 4` sourced (tooltip, wiki)
+  - [x] Q: heal `EmpoweredHealTooltip` (by level), surge `FrenzyDuration`; the `0.5` s sourced (tooltip)
+  - [x] R: `Duration`, `DamageAmp / 100`, the heal flies `VladimirRHealMissile` (0.4 s) instead of the delay `4.4`
+  - Not a re-draft: no damage or heal value changed, only R's heal lands one tick later (burst and flight round up separately). Saved (unvalidated)
+  - [x] Finding (simulation): **a channel's `exceptions` never applied**, so W waited out the charge. Fixed (decisions "One lane per champion", tests in `test_interrupts.py`)
+  - [x] Finding (simulation): Crimson Pact's health raised current health (6 Conqueror stacks at level 6: 500 → 523), the wiki says it doesn't. Fixed: health from a `conversion` raises only the maximum (`follow_max_hp`; only Vladimir has conversions). Rejected: a field of its own on the modifier, until a conversion needs the other behavior
+  - Measured (16.24): a Q whose cast outlasts the surge isn't empowered (one run, as simulated); the empowered Q gives a point (owner: known)
+  - Measured, E: full charge 1.533 s; release to damage 0.150 (three runs: tap, 1.05 s, 1.53 s; simulated 0.132 at 450 units); a tap charges 0.050 (simulated 0.033)
+  - Measured, E then Q 0.033 s later (one run): Q's damage 0.300 and heal 0.333 after its start, E's release 0.367 (wiki 0.25), E's damage 0.533. Not modelled (ROADMAP "Channels")
+  - Measured, W (one run, after the cooldown start): cost and untargetable 0.033, ticks 0.067, 0.600, 1.133, 1.783, targetable again 2.233 (simulated 0, 0.528, 1.023, 1.518, 2.013). Late by up to 0.27 s, like the wait for the next 0.264 s buff update, which the simulation doesn't model. Kept at the nominal 0.5 s and 2 s
+  - Measured, R: damage 4.067, heal 4.534 (simulated 4.026, 4.455)
+  - Measured: a spell shield blocks Q, E and R completely, R's amplification too. The data blocked nothing of R: now `blocked_by_spell_shield`, burst and heal `cancelled_by_block`. The wiki's "does not negate the detonation" is read as a shield that comes later
+  - Measured: a spell-shielded Q gives no heal either, but the Crimson Rush point. The heals are rules of their own now (`cancelled_by_block`); a surge is used up by a blocked cast (assumed)
+  - [ ] Validate everything
 
 ## 3. Test group items, runes and summoner spells
 

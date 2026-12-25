@@ -16,11 +16,13 @@ from src.server.models.enums import (
 from src.server.simulation.components import ProcessedDamageProperties
 from src.server.models.item import Item
 from src.server.models.request import Action, Rank
+from src.server.models.rule import Buff, StatModifier
 from src.server.simulation.character import REGEN_TICKS, Character, soft_cap_movespeed
 from src.server.simulation.exceptions import SimulationError
 from src.server.simulation.simulation import DEFAULT_DISTANCE, hit_distance, Simulation
 from src.tests.helpers import regenerated_health
 from src.tests.test_runes import load_rune
+from src.tests.test_spell_shields import shielded
 
 
 # Expected values are calculated by hand from the patch 16.23.1 fixtures (live wiki values), not by the simulation.
@@ -128,6 +130,19 @@ class TestTransfusion():
         assert vlad.get_buff_stacks("crimson_rush_full") == 0
 
 
+    @pytest.mark.parametrize("crimson_rush_start", [0, 2])
+    def test_a_spell_shield_blocks_damage_and_heal_but_not_the_stack(self, load_champion, crimson_rush_start):
+        vlad = vladimir(load_champion, crimson_rush_start=crimson_rush_start)
+        defender = Character(shielded(load_champion("darius")), 6, Rank(q=1, w=1, e=1, r=1), [])
+        sim = Simulation(vlad, defender)
+
+        sim.do_combo(combo(ActionType.Q))
+
+        assert results(sim, ActionType.Q, EffectType.DAMAGE) == results(sim, ActionType.Q, EffectType.HEAL) == []
+        assert defender.get_buff_stacks("veil") == vlad.get_buff_stacks("crimson_rush_full") == 0
+        assert vlad.get_buff_stacks("crimson_rush") == 1
+
+
     def test_every_second_cast_on_cooldown_is_empowered(self, load_champion, darius):
         vlad = vladimir(load_champion)
         sim = Simulation(vlad, darius)
@@ -173,7 +188,7 @@ class TestHemoplague():
         sim.do_combo(combo(ActionType.R))
 
         assert results(sim, ActionType.R, EffectType.DAMAGE) == [(to_ticks(4), pytest.approx(magic(R_RANK_1) * (1 + HEMOPLAGUE)))]
-        assert results(sim, ActionType.R, EffectType.HEAL) == [(to_ticks(4.4), pytest.approx(R_RANK_1))]
+        assert results(sim, ActionType.R, EffectType.HEAL) == [(to_ticks(4) + to_ticks(0.4), pytest.approx(R_RANK_1))]  # the heal flies 0.4 s
 
 
     def test_amplifies_other_damage_while_infected(self, load_champion, darius):
@@ -182,6 +197,28 @@ class TestHemoplague():
         sim.do_combo(combo(ActionType.R, ActionType.Q))
 
         assert results(sim, ActionType.Q, EffectType.DAMAGE) == [(CAST_TICKS, pytest.approx(magic(Q_RANK_3_DAMAGE) * (1 + HEMOPLAGUE)))]
+
+
+    def test_a_spell_shield_blocks_plague_burst_and_heal(self, load_champion):
+        defender = Character(shielded(load_champion("darius")), 6, Rank(q=1, w=1, e=1, r=1), [])
+        sim = Simulation(vladimir(load_champion), defender)
+
+        sim.do_combo(combo(ActionType.R))
+
+        assert results(sim, ActionType.R, EffectType.DAMAGE) == results(sim, ActionType.R, EffectType.HEAL) == []
+        assert defender.get_buff_stacks("hemoplague") == defender.get_buff_stacks("veil") == 0
+
+
+    def test_a_later_spell_shield_doesnt_stop_the_burst(self, load_champion):
+        champion = shielded(load_champion("darius"))
+        champion.passive.rules[-1].delay = "1"  # up after the plague, before the burst
+        defender = Character(champion, 6, Rank(q=1, w=1, e=1, r=1), [])
+        sim = Simulation(vladimir(load_champion), defender)
+
+        sim.do_combo(combo(ActionType.R))
+
+        assert len(results(sim, ActionType.R, EffectType.DAMAGE)) == len(results(sim, ActionType.R, EffectType.HEAL)) == 1
+        assert defender.get_buff_stacks("veil") == 1
 
 
     def test_true_damage_is_not_amplified(self, load_champion, darius):
@@ -383,6 +420,29 @@ class TestCosts():
 
 
 class TestMaxHealth():
+
+    def test_crimson_pact_raises_only_the_maximum(self, load_champion):
+        vlad = Character(load_champion("vladimir"), 6, Rank(q=3, w=1, e=1, r=1), [], runes=[load_rune("conqueror")])
+        vlad.current_hp = 500
+        max_hp = vlad.get_stat(Stat.HP)
+
+        vlad.apply_buff("conqueror", vlad, 6, 0)
+
+        assert vlad.max_hp == vlad.get_stat(Stat.HP) > max_hp
+        assert vlad.current_hp == 500
+
+
+    def test_other_bonus_health_still_raises_current_health(self, load_champion):
+        champion = load_champion("vladimir")
+        champion.passive.buffs.append(Buff(name="giant", stats=[StatModifier(stat=Stat.HP, formula="100")]))
+        vlad = Character(champion, 6, Rank(q=3, w=1, e=1, r=1), [])
+        vlad.current_hp = 500
+
+        vlad.apply_buff("giant", vlad, 1, 0)
+
+        assert vlad.current_hp == pytest.approx(600)
+
+
 
     def test_current_health_follows_the_bonus_health_of_conqueror(self, load_champion, darius):
         # Conqueror's AP gives Vladimir bonus health; once it is gone his health must not stay above the maximum.

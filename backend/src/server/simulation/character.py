@@ -215,6 +215,7 @@ class Character():
         self.recasts: dict[ActionType, Recast] = {}  # while a recast is possible
         self.single_use_ends: dict[str, int | None] = {}  # a single-use buff's own end, while a recast window cuts it short
         self.max_hp: float = self.get_stat(Stat.HP)  # the maximum `current_hp` last followed (follow_max_hp)
+        self.converted_hp: float = self._converted_hp()  # the part of it from conversions
         self.current_hp: float = self.max_hp
         self.hp_at_tick_start: tuple[int, float] = (-1, self.current_hp)  # (tick, health before its first effect)
         self.resource: CostResource = self._casting_resource()
@@ -720,12 +721,24 @@ class Character():
 
     def follow_max_hp(self) -> None:
         # A higher maximum raises current health by as much; a lower one only caps it (wiki, Health). Not a heal.
+        # Health converted from another stat raises only the maximum (Crimson Pact, wiki).
         # Called when buffs change and when the clock moves (stat formulas over time).
         max_hp = self.get_stat(Stat.HP)
-        if max_hp > self.max_hp and not self.is_dead:
-            self.current_hp += max_hp - self.max_hp
+        converted_hp = self._converted_hp()
+        gain = (max_hp - converted_hp) - (self.max_hp - self.converted_hp)
+        if gain > 0 and not self.is_dead:
+            self.current_hp += gain
         self.current_hp = min(self.current_hp, max_hp)
         self.max_hp = max_hp
+        self.converted_hp = converted_hp
+
+    def _converted_hp(self) -> float:
+        max_hp = self.get_stat(Stat.HP)
+        self.ignoring_conversions = True
+        try:
+            return max_hp - self.get_stat(Stat.HP)
+        finally:
+            self.ignoring_conversions = False
 
     def _healing_factor(self, tick: int) -> float:
         # Grievous Wounds doesn't stack, the strongest counts. It reduces heals and health regeneration, not shields.
@@ -1506,7 +1519,7 @@ class Character():
         end = start + to_ticks(seconds)
         self.lock(end, set(stage.channel.exceptions))
         return ChannelEnd(owner=action.actor, target=action.target, slot=action.action_type, start=start, end=end,
-                          duration=seconds, release=stage.channel.release,
+                          duration=seconds, release=stage.channel.release, exceptions=set(stage.channel.exceptions),
                           rule_events=[event for event in events if event.rule.trigger == Trigger.ON_CHANNEL_END],
                           interrupt_events=[event for event in events if event.rule.trigger == Trigger.ON_CHANNEL_INTERRUPT],
                           cooldown_from_end=cooldown_from_end)

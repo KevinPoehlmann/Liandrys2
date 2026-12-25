@@ -77,6 +77,7 @@ class ChannelEnd:
     end: int
     duration: float  # seconds, what `channeled` reads when it isn't broken
     release: bool
+    exceptions: set[ActionType]  # slots usable meanwhile
     rule_events: list[RuleEvent] = field(default_factory=list)
     interrupt_events: list[RuleEvent] = field(default_factory=list)
     cooldown_from_end: bool = False  # the cooldown counts from the channel's end, so a break moves it forward

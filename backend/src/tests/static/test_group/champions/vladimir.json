@@ -102,7 +102,10 @@
         "conversion": true
       }
     ],
-    "buffs": []
+    "buffs": [],
+    "assumptions": [
+      "Crimson Rush holds 2 points (wiki); the input is the state at the combo's start, 2 = the surge has just begun"
+    ]
   },
   "q": {
     "name": "Transfusion",
@@ -181,7 +184,24 @@
                   "dmg_sub_type": "Magic",
                   "vamp": 0.0
                 }
-              },
+              }
+            ],
+            "delay": "0",
+            "speed": "0"
+          },
+          {
+            "trigger": null,
+            "filter": null,
+            "outcome": null,
+            "conditions": [
+              {
+                "actor": "self",
+                "key": "stacks_crimson_rush_full",
+                "comparison": "Equal",
+                "value": "0"
+              }
+            ],
+            "actions": [
               {
                 "type_": "Heal",
                 "props": {
@@ -191,7 +211,8 @@
               }
             ],
             "delay": "0",
-            "speed": "0"
+            "speed": "0",
+            "cancelled_by_block": true
           },
           {
             "trigger": null,
@@ -217,14 +238,49 @@
                   "dmg_sub_type": "Magic",
                   "vamp": 0.0
                 }
-              },
+              }
+            ],
+            "delay": "0",
+            "speed": "0"
+          },
+          {
+            "trigger": null,
+            "filter": null,
+            "outcome": null,
+            "conditions": [
+              {
+                "actor": "self",
+                "key": "stacks_crimson_rush_full",
+                "comparison": "Equal",
+                "value": "1"
+              }
+            ],
+            "actions": [
               {
                 "type_": "Heal",
                 "props": {
                   "target": "self",
-                  "amount": "BaseHealTooltip + 30 + 10 * (level - 1) + EmpoweredHealPercent * missing_hp"
+                  "amount": "BaseHealTooltip + EmpoweredHealTooltip + EmpoweredHealPercent * missing_hp"
                 }
-              },
+              }
+            ],
+            "delay": "0",
+            "speed": "0",
+            "cancelled_by_block": true
+          },
+          {
+            "trigger": null,
+            "filter": null,
+            "outcome": null,
+            "conditions": [
+              {
+                "actor": "self",
+                "key": "stacks_crimson_rush_full",
+                "comparison": "Equal",
+                "value": "1"
+              }
+            ],
+            "actions": [
               {
                 "type_": "RemoveBuff",
                 "props": {
@@ -311,7 +367,7 @@
       },
       {
         "name": "crimson_rush_full",
-        "duration": "2.5",
+        "duration": "FrenzyDuration",
         "max_stacks": 1,
         "refresh": true,
         "interval": "0",
@@ -339,7 +395,16 @@
         "rules": []
       }
     ],
-    "cooldown_starts_after": null
+    "cooldown_starts_after": null,
+    "blocked_by_spell_shield": true,
+    "assumptions": [
+      "Crimson Rush: 1 point at the end of each cooldown, at 2 points the surge starts (wiki); the empowered cast gives a point too (owner)",
+      "The surge's movement speed decays linearly over 0.5 s (tooltip, wiki '0.5 seconds'; the curve is assumed)",
+      "The surge drains 75 % slower in Sanguine Pool and Tides of Blood (wiki); not modelled: also in stasis",
+      "The cast is empowered only if the surge still runs at the end of the cast time (measured 16.24, one run)",
+      "Not modelled: W and R during the cast time (wiki notes)",
+      "A spell shield blocks the damage and the heal, the Crimson Rush point still comes (measured 16.24); a surge is used up as well (assumed)"
+    ]
   },
   "w": {
     "name": "Sanguine Pool",
@@ -443,7 +508,7 @@
                   "target": "target",
                   "status": "Slow",
                   "duration": "2",
-                  "strength": "0.4"
+                  "strength": "-MoveSpeedMod"
                 }
               }
             ],
@@ -495,7 +560,7 @@
                   "amount": "TotalDamage / 4",
                   "dmg_type": [
                     "Ability damage",
-                    "Area damage"
+                    "AOE DOT damage"
                   ],
                   "dmg_sub_type": "Magic",
                   "vamp": 0.0
@@ -515,7 +580,12 @@
         ]
       }
     ],
-    "cooldown_starts_after": null
+    "cooldown_starts_after": null,
+    "assumptions": [
+      "2 s untargetable (tooltip), 4 ticks 0.5 s apart, the first on the cast (wiki), so the last after 1.5 s; each deals 1 / 4 of the total",
+      "The enemy stays in the pool for the whole 2 s",
+      "Not modelled: HasteBoost decaying over HasteDuration, and the extra tick for 0 damage at the end that triggers spell effects (wiki notes)"
+    ]
   },
   "e": {
     "name": "Tides of Blood",
@@ -568,7 +638,7 @@
         "name": "tides_charge",
         "default": 1,
         "min": "0",
-        "max": "1.5",
+        "max": "MaxChannelTime",
         "description": "Seconds Tides of Blood is charged (full damage after 1 s, 1.5 s at most)",
         "per_cast": true
       }
@@ -614,7 +684,7 @@
                 "type_": "Damage",
                 "props": {
                   "target": "target",
-                  "amount": "MinDamageTooltip + (MaxDamageTooltip - MinDamageTooltip) * min(channeled, 1)",
+                  "amount": "MinDamageTooltip + (MaxDamageTooltip - MinDamageTooltip) * min(channeled / TimetoRampMaxDamage, 1)",
                   "dmg_type": [
                     "Ability damage",
                     "Area damage"
@@ -625,7 +695,8 @@
               }
             ],
             "delay": "0",
-            "speed": "4000"
+            "speed": "0",
+            "missile": "VladimirEMissile"
           },
           {
             "trigger": "on_channel_end",
@@ -634,7 +705,7 @@
             "conditions": [
               {
                 "actor": "self",
-                "key": "channeled >= 1",
+                "key": "channeled >= TimetoRampMaxDamage",
                 "comparison": "Equal",
                 "value": "1"
               }
@@ -651,7 +722,8 @@
               }
             ],
             "delay": "0",
-            "speed": "4000"
+            "speed": "0",
+            "missile": "VladimirEMissile"
           },
           {
             "trigger": "on_channel_interrupt",
@@ -735,7 +807,7 @@
                 "type_": "PayCost",
                 "props": {
                   "resource": "health",
-                  "amount": "0.02 * max_hp * (current_hp >= 0.12 * max_hp)"
+                  "amount": "MaxHealthCost / 100 / 4 * max_hp * (current_hp >= 0.12 * max_hp)"
                 }
               }
             ],
@@ -745,7 +817,15 @@
         ]
       }
     ],
-    "cooldown_starts_after": null
+    "cooldown_starts_after": null,
+    "blocked_by_spell_shield": true,
+    "assumptions": [
+      "Charge of at least 0.033 s: one server tick, so a tap still releases",
+      "Health cost in 4 parts at 0, 0.25, 0.5 and 0.75 s of the charge, none below 0.12 of maximum health (12 %), checked at each part (wiki)",
+      "The damage grows linearly over TimetoRampMaxDamage (the curve is assumed)",
+      "Slow 0.5 s from a charge of 1 s (tooltip)",
+      "Not modelled: Q and R release the charge early (measured 16.24 for Q, one run: 0.37 s after its cast start; wiki 0.25 s, also most item actives). Here they wait for its end, so set the charge time instead. Also his own 20 % slow after 1 s"
+    ]
   },
   "r": {
     "name": "Hemoplague",
@@ -829,8 +909,10 @@
                 }
               }
             ],
-            "delay": "4",
-            "speed": "0"
+            "delay": "Duration",
+            "speed": "0",
+            "cancelled_by_block": true,
+            "blocked_by_spell_shield": false
           },
           {
             "trigger": null,
@@ -846,8 +928,11 @@
                 }
               }
             ],
-            "delay": "4.4",
-            "speed": "0"
+            "delay": "Duration",
+            "speed": "0",
+            "missile": "VladimirRHealMissile",
+            "cancelled_by_block": true,
+            "blocked_by_spell_shield": false
           }
         ]
       }
@@ -858,7 +943,7 @@
     "buffs": [
       {
         "name": "hemoplague",
-        "duration": "4",
+        "duration": "Duration",
         "max_stacks": 1,
         "refresh": true,
         "interval": "0",
@@ -869,7 +954,7 @@
         "stats": [
           {
             "stat": "damage taken percent",
-            "formula": "0.1",
+            "formula": "DamageAmp / 100",
             "mode": "flat",
             "conversion": false
           }
@@ -877,7 +962,12 @@
         "rules": []
       }
     ],
-    "cooldown_starts_after": null
+    "cooldown_starts_after": null,
+    "assumptions": [
+      "Heals one champion's worth (1v1); the heal is the damage before resistances and the amplification",
+      "A spell shield blocks the plague and with it the burst and the heal (measured 16.24); one that comes later doesn't stop the burst (wiki 'does not negate the detonation')"
+    ],
+    "blocked_by_spell_shield": true
   },
   "validated": true,
   "changes": [],
@@ -890,5 +980,29 @@
     "h": 48,
     "w": 48
   },
-  "_id": "6859619d7de6da37b9ad9177"
+  "_id": "6859619d7de6da37b9ad9177",
+  "missiles": {
+    "VladimirEMissile": {
+      "movement": "FixedSpeedMovement",
+      "speed": 4000.0,
+      "acceleration": 0.0,
+      "min_speed": 0.0,
+      "max_speed": 0.0,
+      "travel_time": null,
+      "range": 1200.0,
+      "width": 60.0,
+      "other": {}
+    },
+    "VladimirRHealMissile": {
+      "movement": "FixedTimeMovement",
+      "speed": 0.0,
+      "acceleration": 0.0,
+      "min_speed": 0.0,
+      "max_speed": 0.0,
+      "travel_time": 0.4,
+      "range": 80000.0,
+      "width": 0.0,
+      "other": {}
+    }
+  }
 }
