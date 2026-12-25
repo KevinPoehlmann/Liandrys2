@@ -97,7 +97,6 @@ Node 26, the user API for the new UI and the role quests done (decisions "Node 2
 Builds on the Phase 4 pilot with what Phase 5 taught. Speeds up Phase 7.
 
 - [ ] Fold the format changes from Phase 5 into the prompt and schema
-- [ ] Remove the dead `Rule.cooldown` once it's certain nothing needs it (the simulation never reads it; internal cooldowns are a cooldown buff, decisions "Damage modifiers"). Needs a migration that drops the field from the stored rules
 - [ ] Measure accuracy: draft the hand-checked set (test group + pilot) again and compare with the stored rules (method tried in Phase 4: normalize both through the models before diffing, decisions "AI drafts pilot")
 - [ ] Claude API from the admin backend (API key, billed per token: a few dollars to tens of dollars for the initial load, cents per patch)
 - [ ] Admin editor: a "Draft with AI" button fills the form
@@ -114,9 +113,11 @@ Builds on the Phase 4 pilot with what Phase 5 taught. Speeds up Phase 7.
 
 The clock starts here. Enter champions, items and runes, working from the "only show invalid" list.
 
+- [ ] Before the mass entry: the data checks warn about a buff duration that is 0 at some rank, not only about the literal `"0"` (evaluate it per rank in the dry run). Urgot's rank 5 Purge (`by_rank(4, 4, 4, 4, 0)`) fired one shot unnoticed
 - Enter the free ranks (decisions "Ability points"): Yuumi W `free_rank_levels: [1]`, Aphelios R `[6, 11, 16]`, Nidalee R `[1]`; check Elise, Karma and Jayce R (also "R from 1" in CDragon) on the wiki
 - Forms (decisions "Forms"): Jayce, Elise, Gnar, Kayle (ranged from level 6, no choice) and Draven's attack missile; add `start_form` to Nidalee in the real DB (the test group fixture has it). Check each form's attack windup against the wiki; a different one needs a buff field
 - Re-test Aphelios' Sentry: its first attack came 0.733 / 0.367 / 0.400 s after the spawn at 0.67 / 1.11 / 2.02 AS (entered as 0.37; timelines in Crescendum's `assumptions`). Maybe a coarse target scan; more measurements at the same attack speed would show a spread
+- Kraken Slayer: a Purge shot halves its proc (measured 16.24: 210 from a BA, 105 from a shot). Don't copy Press the Attack's pattern (the damage in the stack buff's `on_stack` rule): the attack's `on_hit_factor` doesn't reach that rule, which is right for Press the Attack (full damage, measured) but would make Kraken's proc full too. Put the damage into an `on_hit` rule with a condition on the stacks, or pass the factor on through the stacks; check it with Urgot's W. The same goes for other on-hits that count hits
 
 ### Public release
 

@@ -70,6 +70,8 @@ class DamageProps(StrictModel):
     dmg_sub_type: DamageSubType = DamageSubType.PHYSIC
     vamp: float = 0.0
     can_crit: bool = False  # crits with the attack it belongs to (Crippling Strike yes, Tumble no)
+    # Set off by a hit, but no on-hit damage: full even from a Purge shot, which halves on-hits (Echoing Flames).
+    ignores_on_hit_factor: bool = False
 
 class ExecuteProps(StrictModel):
     target: Target
@@ -258,7 +260,6 @@ class Rule(StrictModel):
     min_speed: Formula = "0"
     max_speed: Formula = "0"  # 0 = no cap
     returning: ReturnFlight | None = None  # needs `missile`, the outgoing one, which flies all the way to the turn
-    cooldown: Formula = "0"
     # Seconds before the same cast instance can trigger this rule again on the same target; "inf" = once (Electrocute).
     cast_cooldown: Formula | None = None
     for_each: str | None = None  # a `many` input: the rule runs once per value, which formulas read as `each`

@@ -180,6 +180,13 @@ def _damage_block_against_trigger(buff: dict) -> bool:
     return True
 
 
+def _drop_rule_cooldowns(container: dict) -> bool:
+    rules = [rule for rule in container.get("rules") or [] if "cooldown" in rule]
+    for rule in rules:
+        del rule["cooldown"]
+    return bool(rules)
+
+
 async def _input_bounds_as_formulas(document: dict) -> dict:
     return _fixed_everywhere(document, _bounds_to_formulas)
 
@@ -188,10 +195,16 @@ async def _damage_blocks_against_trigger(document: dict) -> dict:
     return _fixed_everywhere(document, _damage_block_against_trigger)
 
 
+async def _without_rule_cooldowns(document: dict) -> dict:
+    return _fixed_everywhere(document, _drop_rule_cooldowns)
+
+
 INPUT_BOUNDS = Migration("`Input.min`/`max` as formulas (decisions \"Buffs, stats and formulas\")",
                          per_document=_input_bounds_as_formulas)
 DAMAGE_BLOCK_AGAINST = Migration("`Buff.against_trigger` for the damage blocks entered before it (decisions \"Review of "
                                  "simulation.py\")", per_document=_damage_blocks_against_trigger)
+RULE_COOLDOWNS = Migration("Drop the unused `Rule.cooldown` (decisions \"Damage modifiers\")",
+                           per_document=_without_rule_cooldowns)
 
 # The raw documents of older loads lack the shared texts (Item_Cooldown); those come with the next patch.
 TOOLTIP_STRINGS = "`tooltip_strings` from the raw data (decisions \"Setup panel\")"
@@ -214,6 +227,7 @@ MIGRATIONS: dict[str, list[Migration]] = {
         Migration(TOOLTIP_STRINGS, per_document=_champion_tooltip_strings),
         Migration("`positions` and `classes` from the raw data (decisions \"Champion filter\")",
                   per_document=_champion_positions_and_classes),
+        RULE_COOLDOWNS,
     ],
     "item": [
         INPUT_BOUNDS,
@@ -224,12 +238,15 @@ MIGRATIONS: dict[str, list[Migration]] = {
         Migration("`requirements` as a structure, `limit_groups`, names without markup (decisions \"Item and summoner "
                   "spell picking\")", per_document=_item_requirements_and_groups),
         Migration("`pet` for the jungle rewards (decisions \"Item and summoner spell picking\")", per_document=_item_pet),
+        RULE_COOLDOWNS,
     ],
-    "rune": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST, Migration(TOOLTIP_STRINGS, per_document=_rune_tooltip_strings)],
+    "rune": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST, Migration(TOOLTIP_STRINGS, per_document=_rune_tooltip_strings),
+             RULE_COOLDOWNS],
     "summonerspell": [INPUT_BOUNDS, DAMAGE_BLOCK_AGAINST,
                       Migration(TOOLTIP_STRINGS, per_document=_summonerspell_tooltip_strings),
                       Migration("`upgrade_of` and `pet` for Smite's upgrades, none before them (decisions \"Smite "
-                                "upgrades\")", update={"$set": {"upgrade_of": None, "pet": None}})],
+                                "upgrades\")", update={"$set": {"upgrade_of": None, "pet": None}}),
+                      RULE_COOLDOWNS],
 }
 
 

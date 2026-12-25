@@ -977,7 +977,7 @@ class Simulation():
         target, context = self._target_and_context(props.target, event)
         sub_type = self.actors[event.owner].resolve_damage_sub_type(props.dmg_sub_type)
         flat_pen, percent_pen = self.actors[event.owner].get_penetration(sub_type)
-        value = evaluate_formula(props.amount, context) * event.damage_factor
+        value = evaluate_formula(props.amount, context) * (1 if props.ignores_on_hit_factor else event.damage_factor)
         if props.can_crit:
             value *= self._crit_factor(event, context)
         processed = ProcessedDamageProperties(

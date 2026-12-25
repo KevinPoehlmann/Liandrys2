@@ -104,8 +104,7 @@
         "delay": "0",
         "speed": "0",
         "acceleration": "0",
-        "max_speed": "0",
-        "cooldown": "0"
+        "max_speed": "0"
       }
     ],
     "stats": [],
@@ -212,8 +211,7 @@
             "missile": "VeigarBalefulStrikeMis",
             "speed": "0",
             "acceleration": "0",
-            "max_speed": "0",
-            "cooldown": "0"
+            "max_speed": "0"
           }
         ]
       }
@@ -302,8 +300,7 @@
             "delay": "1.221 - 0.25",
             "speed": "0",
             "acceleration": "0",
-            "max_speed": "0",
-            "cooldown": "0"
+            "max_speed": "0"
           }
         ]
       }
@@ -390,8 +387,7 @@
             "delay": "CageDelay",
             "speed": "0",
             "acceleration": "0",
-            "max_speed": "0",
-            "cooldown": "0"
+            "max_speed": "0"
           }
         ]
       }
@@ -478,8 +474,7 @@
             "missile": "VeigarR",
             "speed": "0",
             "acceleration": "0",
-            "max_speed": "0",
-            "cooldown": "0"
+            "max_speed": "0"
           }
         ]
       }

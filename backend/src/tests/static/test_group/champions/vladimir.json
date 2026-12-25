@@ -85,8 +85,7 @@
           }
         ],
         "delay": "0",
-        "speed": "0",
-        "cooldown": "0"
+        "speed": "0"
       }
     ],
     "stats": [
@@ -192,8 +191,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           },
           {
             "trigger": null,
@@ -237,8 +235,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           },
           {
             "trigger": null,
@@ -256,8 +253,7 @@
               }
             ],
             "delay": "cooldown",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       }
@@ -309,8 +305,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       },
@@ -453,8 +448,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       }
@@ -516,8 +510,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       }
@@ -609,8 +602,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           },
           {
             "trigger": "on_channel_end",
@@ -633,8 +625,7 @@
               }
             ],
             "delay": "0",
-            "speed": "4000",
-            "cooldown": "0"
+            "speed": "4000"
           },
           {
             "trigger": "on_channel_end",
@@ -660,8 +651,7 @@
               }
             ],
             "delay": "0",
-            "speed": "4000",
-            "cooldown": "0"
+            "speed": "4000"
           },
           {
             "trigger": "on_channel_interrupt",
@@ -687,8 +677,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ],
         "channel": {
@@ -751,8 +740,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       }
@@ -819,8 +807,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           },
           {
             "trigger": null,
@@ -843,8 +830,7 @@
               }
             ],
             "delay": "4",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           },
           {
             "trigger": null,
@@ -861,8 +847,7 @@
               }
             ],
             "delay": "4.4",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       }

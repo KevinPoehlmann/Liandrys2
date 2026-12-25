@@ -49,7 +49,6 @@
           "speed": "0",
           "acceleration": "0",
           "max_speed": "0",
-          "cooldown": "0",
           "cast_cooldown": null,
           "for_each": null
         },
@@ -80,7 +79,6 @@
           "speed": "0",
           "acceleration": "0",
           "max_speed": "0",
-          "cooldown": "0",
           "cast_cooldown": null,
           "for_each": null
         }

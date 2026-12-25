@@ -126,8 +126,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       }
@@ -169,8 +168,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       }
@@ -230,8 +228,7 @@
           }
         ],
         "delay": "0",
-        "speed": "0",
-        "cooldown": "0"
+        "speed": "0"
       }
     ],
     "buffs": [
@@ -276,8 +273,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       }
@@ -356,8 +352,7 @@
               }
             ],
             "delay": "0",
-            "speed": "2200",
-            "cooldown": "0"
+            "speed": "2200"
           },
           {
             "trigger": null,
@@ -394,8 +389,7 @@
               }
             ],
             "delay": "KnockbackDistance / 2000",
-            "speed": "2200",
-            "cooldown": "0"
+            "speed": "2200"
           },
           {
             "trigger": null,
@@ -419,8 +413,7 @@
               }
             ],
             "delay": "0",
-            "speed": "2200",
-            "cooldown": "0"
+            "speed": "2200"
           }
         ]
       }
@@ -494,8 +487,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       }
@@ -542,8 +534,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       },
@@ -569,8 +560,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           },
           {
             "trigger": "on_cast",
@@ -586,8 +576,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       }

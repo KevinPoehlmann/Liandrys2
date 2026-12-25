@@ -79,8 +79,7 @@
           }
         ],
         "delay": "0",
-        "speed": "0",
-        "cooldown": "0"
+        "speed": "0"
       },
       {
         "trigger": "on_hit",
@@ -125,8 +124,7 @@
           }
         ],
         "delay": "0",
-        "speed": "0",
-        "cooldown": "0"
+        "speed": "0"
       }
     ],
     "buffs": [
@@ -221,8 +219,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       },
@@ -263,8 +260,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       },
@@ -314,8 +310,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       }
@@ -420,8 +415,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       }
@@ -494,8 +488,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       }
@@ -573,8 +566,7 @@
               }
             ],
             "delay": "0.25",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       },
@@ -604,8 +596,7 @@
               }
             ],
             "delay": "0",
-            "speed": "1600",
-            "cooldown": "0"
+            "speed": "1600"
           }
         ]
       }

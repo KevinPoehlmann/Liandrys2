@@ -189,6 +189,20 @@ async def test_damage_blocks_keep_working_only_against_their_trigger():
                                              {"name": "cooldown", "damage_block": None}]}}
 
 
+async def test_rule_cooldowns_go_but_the_abilities_keep_theirs():
+    document = {
+        "_id": ObjectId(), "name": "Urgot",
+        "passive": {"rules": [{"trigger": "on_hit"}]},
+        "w": {"cooldown": "12", "rules": [], "stages": [{"rules": [{"delay": "0", "cooldown": "0"}]}],
+              "buffs": [{"rules": [{"trigger": "on_interval", "cooldown": "0"}]}]},
+    }
+
+    changes = await MIGRATIONS["champion"][9].per_document(document)
+
+    assert changes == {"w": {"cooldown": "12", "rules": [], "stages": [{"rules": [{"delay": "0"}]}],
+                             "buffs": [{"rules": [{"trigger": "on_interval"}]}]}}
+
+
 class TestMigrate():
 
     @pytest.fixture(autouse=True)

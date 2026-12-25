@@ -86,8 +86,7 @@
           }
         ],
         "delay": "0",
-        "speed": "0",
-        "cooldown": "0"
+        "speed": "0"
       }
     ],
     "stats": [],
@@ -134,8 +133,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       },
@@ -217,8 +215,7 @@
               }
             ],
             "delay": "0",
-            "speed": "1400",
-            "cooldown": "0"
+            "speed": "1400"
           },
           {
             "trigger": null,
@@ -260,8 +257,7 @@
               }
             ],
             "delay": "0",
-            "speed": "1400",
-            "cooldown": "0"
+            "speed": "1400"
           },
           {
             "trigger": null,
@@ -283,8 +279,7 @@
               }
             ],
             "delay": "0",
-            "speed": "1400",
-            "cooldown": "0"
+            "speed": "1400"
           }
         ]
       }
@@ -361,8 +356,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           },
           {
             "trigger": null,
@@ -404,8 +398,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           },
           {
             "trigger": null,
@@ -428,8 +421,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       }
@@ -512,8 +504,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           },
           {
             "trigger": null,
@@ -557,8 +548,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       }
@@ -612,8 +602,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       },
@@ -730,8 +719,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           },
           {
             "trigger": null,
@@ -773,8 +761,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           },
           {
             "trigger": null,
@@ -797,8 +784,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           },
           {
             "trigger": null,
@@ -814,8 +800,7 @@
               }
             ],
             "delay": "0",
-            "speed": "0",
-            "cooldown": "0"
+            "speed": "0"
           }
         ]
       }
@@ -881,8 +866,7 @@
                 }
               ],
               "delay": "0",
-              "speed": "0",
-              "cooldown": "0"
+              "speed": "0"
             }
           ],
           "stats": [],
@@ -914,8 +898,7 @@
                     }
                   ],
                   "delay": "0",
-                  "speed": "0",
-                  "cooldown": "0"
+                  "speed": "0"
                 }
               ]
             },
@@ -951,8 +934,7 @@
                     }
                   ],
                   "delay": "0",
-                  "speed": "0",
-                  "cooldown": "0"
+                  "speed": "0"
                 }
               ]
             }

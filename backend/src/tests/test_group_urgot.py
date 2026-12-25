@@ -141,6 +141,22 @@ class TestShotsAreAttacks():
         assert hits(sim, sheen) == [(SHOT_FLIGHT, pytest.approx(physical(0.5 * URGOT_AD_LVL_6)))]
 
 
+    @pytest.mark.parametrize("ignores, share", [(False, 0.5), (True, 1)])
+    def test_the_shotgun_can_ignore_the_50_percent(self, load_champion, darius, ignores, share):
+        # Measured: a Purge shot halves Sheen, Kraken Slayer and BotRK, but not Echoing Flames.
+        champion = load_champion("urgot")
+        champion.passive.validated = True
+        champion.passive.rules = [Rule(trigger="on_hit", actions=[{"type_": "Damage", "props": {
+            "target": "target", "amount": "100", "ignores_on_hit_factor": ignores}}])]
+        sim = Simulation(Character(champion, 6, Rank(q=1, w=1, e=1, r=0), []), darius)
+
+        sim.do_combo([blue(ActionType.W)])
+
+        shotguns = [result.value for event in sim.effect_list for result in event.result
+                    if result.origin.kind == OriginKind.PASSIVE and result.type_ == EffectType.DAMAGE]
+        assert shotguns == [pytest.approx(physical(100 * share))] * 13
+
+
     def test_blinded_shots_miss_and_dont_apply_on_hit(self, load_champion, load_item, darius):
         caster = urgot(load_champion, items=[load_item("sheen")])
         caster.status_effects[StatusType.BLIND] = [(PURGE_TICKS + SHOT_FLIGHT, 0)]  # until the last shot has launched
