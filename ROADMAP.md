@@ -118,6 +118,7 @@ The clock starts here. Enter champions, items and runes, working from the "only 
 - Enter the free ranks (decisions "Ability points"): Yuumi W `free_rank_levels: [1]`, Aphelios R `[6, 11, 16]`, Nidalee R `[1]`; check Elise, Karma and Jayce R (also "R from 1" in CDragon) on the wiki
 - Forms (decisions "Forms"): Jayce, Elise, Gnar, Kayle (ranged from level 6, no choice) and Draven's attack missile; add `start_form` to Nidalee in the real DB (the test group fixture has it). Check each form's attack windup against the wiki; a different one needs a buff field
 - Re-test Aphelios' Sentry: its first attack came 0.733 / 0.367 / 0.400 s after the spawn at 0.67 / 1.11 / 2.02 AS (entered as 0.37; timelines in Crescendum's `assumptions`). Maybe a coarse target scan; more measurements at the same attack speed would show a spread
+- Aurora Q: both hits give 2 Conqueror stacks each (measured 16.24), unlike Ahri Q's return. So the second hit is a cast instance of its own: enter it as a recast stage, not as a `returning` missile
 - Kraken Slayer: a Purge shot halves its proc (measured 16.24: 210 from a BA, 105 from a shot). Don't copy Press the Attack's pattern (the damage in the stack buff's `on_stack` rule): the attack's `on_hit_factor` doesn't reach that rule, which is right for Press the Attack (full damage, measured) but would make Kraken's proc full too. Put the damage into an `on_hit` rule with a condition on the stacks, or pass the factor on through the stacks; check it with Urgot's W. The same goes for other on-hits that count hits
 
 ### Public release

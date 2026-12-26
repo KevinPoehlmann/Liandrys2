@@ -199,6 +199,34 @@ class TestConquerorStacks():
         assert damage_values(sim, "Q") == [pytest.approx(magic(170 + 0.8 * 2 * CONQUEROR_FORCE_LVL_6))]
 
 
+    # Practice tool 16.24: Ignite gives 2 stacks on the cast, its ticks neither add stacks nor refresh them.
+    def test_ignite_stacks_on_the_cast_and_its_ticks_dont_refresh(self, load_champion):
+        with open("src/tests/static/test_group/summonerspells/ignite.json", encoding="utf-8") as f:
+            ignite = Summonerspell.parse_obj(json.load(f))
+        riven = Character(load_champion("riven"), 6, Rank(q=0, w=0, e=0, r=0), [], runes=[load_rune("conqueror")],
+                          summonerspells=[ignite])
+        sim = Simulation(riven, character(load_champion, "darius"))
+
+        response = sim.do_combo([blue(ActionType.S1)])
+
+        conqueror = [record for record in response.buffs if record.name == "conqueror"]
+        assert [(record.start, record.end, record.stacks) for record in conqueror] == [(0, to_ticks(5), [(0, 2)])]
+
+
+    # Practice tool 16.24, Malzahar E: the ticks of a cast that already gave its stacks don't refresh them.
+    def test_later_ticks_of_the_same_cast_dont_refresh(self, load_champion):
+        nidalee = Character(load_champion("nidalee"), 6, Rank(q=0, w=1, e=0, r=1), [], runes=[load_rune("conqueror")])
+        sim = Simulation(nidalee, character(load_champion, "darius"))
+
+        response = sim.do_combo([blue(ActionType.W)])
+
+        [conqueror] = [record for record in response.buffs if record.name == "conqueror"]
+        ticks = [event.tick for event in sim.effect_list for result in event.result
+                 if result.origin.name == "W" and result.type_ == EffectType.DAMAGE]
+        assert len(ticks) == 4
+        assert (conqueror.start, conqueror.end, conqueror.stacks) == (ticks[0], ticks[0] + to_ticks(5), [(ticks[0], 2)])
+
+
     def test_heals_from_the_hit_after_the_12th_stack(self, load_champion):
         riven = Character(load_champion("riven"), 6, Rank(q=0, w=0, e=0, r=0), [], runes=[load_rune("conqueror")])
         riven.apply_buff("conqueror", riven, 10, 0)

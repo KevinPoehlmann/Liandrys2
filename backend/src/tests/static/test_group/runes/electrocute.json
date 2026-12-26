@@ -14,7 +14,10 @@
     "raw_stats": {},
     "changes": [],
     "validated": true,
-    "assumptions": [],
+    "assumptions": [
+      "Struck on the 3rd stack: tooltip and wiki (no named value; also the buff's max_stacks)",
+      "Strike 0.25 s after the 3rd stack: wiki (no named value); duration and interval of electrocute_strike"
+    ],
     "rules": [
       {
         "trigger": "on_damage_dealt",

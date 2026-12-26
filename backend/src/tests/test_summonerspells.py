@@ -39,7 +39,7 @@ def results(sim: Simulation, type_: EffectType, target: Actor = Actor.RED) -> li
 
 class TestIgnite():
 
-    def test_five_ticks_every_1_056_seconds_the_first_right_away(self, load_champion, ignite):
+    def test_five_ticks_1_second_apart_the_first_right_away(self, load_champion, ignite):
         darius = Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), [])
         sim = Simulation(vayne(load_champion, ignite), darius)
 

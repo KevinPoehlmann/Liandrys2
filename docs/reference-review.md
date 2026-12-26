@@ -123,10 +123,21 @@ Phase 2 fixtures: written before missiles, CDragon cast times and hitboxes, with
   - [x] Found: a spell shield didn't block it (wiki: it does): now `blocked_by_spell_shield`. The loader sets the flag only for champion abilities and the draft brief lacks the item page's notes (ROADMAP Phase 6)
   - Measured (16.24, about 500 units): damage in the frame of the activation, so no missile (wiki; CDragon's `missileSpeed` 1600 is unused). The slow's icon comes 0.233 s later, within one 0.264 s buff update. Pressed during Lux R's cast time it comes at the end, together with R (as simulated). A spell shield blocks it
   - [x] Validate
-- [ ] **Conqueror**: stacks `1 if ranged else 2` and `2`; the draft skill says Conqueror still has a level cap, but the stored formula has none: fix the skill's line
-- [ ] **Electrocute**: 3 hits, the `0.25` s buff
-- [ ] **Ignite**: also re-drafted (ticks without the measured literals, decisions "Buffs, stats and formulas")
+- [ ] **Conqueror**
+  - [x] Stacks `1 if ranged else 2` and `2`: sourced (tooltip, wiki); the level curve past 18 was measured before (Aatrox). `CHECK` harmless (heal in percent of the damage). The draft skill's outdated line about a level cap is gone
+  - [x] Found: Ignite gave no stacks (its damage is tagged as proc), and its ticks refreshed them. Measured (16.24, owner): 2 stacks on the cast, the ticks don't extend them. Saved (unvalidated): a rule on Ignite's Grievous Wounds from a summoner slot. Tests in `test_runes.py`
+  - [x] Measured (16.24, owner): Malzahar E gives 2 stacks, its ticks don't refresh them; sometimes the last tick gives 2 more and restarts the timer (4 s of ticks against the 4 s per cast). Liandry's burn doesn't refresh, Smite and Challenging Smite's burn give nothing. Saved (unvalidated): the refresh rule is gone, only gaining stacks refreshes (the wiki says any damage does)
+  - [x] Measured (16.24, owner): Ahri Q's stacks end 5 s after the first hit, so its return doesn't refresh either. Liandry's burn gives no stacks of its own, item actives give 2, both as simulated (Lux Q with Liandry's; Hextech Gunblade)
+  - [ ] Validate
+- [x] **Electrocute**
+  - [x] 3 hits, the `0.25` s delay: sourced (tooltip, wiki). Against the wiki's notes nothing else to change (window from the first stack, one stack per cast, Ignite gives one)
+  - [x] Validate
+- [x] **Ignite**
+  - [x] Read against the wiki's notes: 5 ticks 1 s apart (measured before), Cleanse removes the damage but not Grievous Wounds, not amplified. Its Conqueror stacks: see Conqueror
+  - [x] Validate
 - [ ] **Cleanse**
+  - [x] Found: **the DB's list lacked Charm, Flee, Polymorph and Root** (added only to the fixture), so Ahri's Charm ran its full time through a Cleanse. Saved (unvalidated); simulated: Charm and Root end with the cast. Compared all test group fixtures with the DB: the other items, runes and summoner spells are equal; the champions differ by their reviews
+  - [ ] Validate
 
 ## 4. Pilot re-drafts (changed after their first review)
 

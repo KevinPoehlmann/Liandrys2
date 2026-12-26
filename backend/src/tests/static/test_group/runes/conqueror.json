@@ -124,8 +124,13 @@
         "cast_cooldown": "TimeUntilNextStackFromSameSpell"
       },
       {
-        "trigger": "on_damage_dealt",
-        "filter": null,
+        "trigger": "on_debuff_dealt",
+        "filter": {
+          "source": [
+            "s1",
+            "s2"
+          ]
+        },
         "outcome": null,
         "conditions": [
           {
@@ -136,15 +141,9 @@
           },
           {
             "actor": "self",
-            "key": "stacks_conqueror",
-            "comparison": "Greater than",
-            "value": "0"
-          },
-          {
-            "actor": "self",
-            "key": "tag_basic * tag_pet",
+            "key": "status_grievous_wounds",
             "comparison": "Equal",
-            "value": "0"
+            "value": "1"
           }
         ],
         "actions": [
@@ -153,7 +152,7 @@
             "props": {
               "buff": "conqueror",
               "target": "self",
-              "stacks": "0"
+              "stacks": "2"
             }
           }
         ],
@@ -190,7 +189,14 @@
       }
     ],
     "inputs": [],
-    "assumptions": [],
+    "assumptions": [
+      "Stacks 2 (melee) / 1 (ranged) per basic hit, 2 per other cast instance: tooltip and wiki",
+      "Adaptive force per stack grows linearly over 17 levels and keeps growing past 18: measured with Aatrox at levels 1 to 20",
+      "Buff max_stacks 12 is MaxStacks (the field takes no formula)",
+      "Measured 16.24 (owner): Ignite gives 2 stacks on the cast although its damage is proc damage (Ignite's wiki page), its ticks don't. Smite and Challenging Smite's burn give none. The rule recognizes Ignite by a summoner spell applying Grievous Wounds",
+      "Only gaining stacks refreshes them (the wiki says any damage does). Measured 16.24 (owner): Ignite's and Malzahar E's ticks, Liandry's burn and Ahri Q's return don't refresh",
+      "Measured 16.24 (owner): the last tick of Malzahar E (4 s) sometimes gives 2 stacks again, when it lands after the 4 s per cast; the simulation has no such spread"
+    ],
     "raw_stats": {},
     "changes": [],
     "validated": true,
