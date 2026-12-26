@@ -145,13 +145,13 @@ Phase 2 fixtures: written before missiles, CDragon cast times and hitboxes, with
   - [x] 160 at level 18 is right (wiki 40–160; the tooltip's `?` is a value only the client knows). Simulated: the third attack, its on-hits (Blade of the Ruined King) and the proc aren't amplified, everything after is ×1.08; the 6 s cooldown starts on the proc
   - [x] Measured (16.24, owner): Darius' bleed keeps the amplification up, as simulated (every tick refreshes the 5 s, unlike Conqueror's stacks)
 - [x] **Exhaust**: nothing to change. Simulated: Darius' attacks and bleed ticks 35 % lower for 3 s, both debuffs gone with a Cleanse
-- [ ] **Bone Plating**
+- [x] **Bone Plating**
   - [x] Simulated: the triggering hit is full, the next 3 cast instances are reduced within 1.5 s (true damage too). The cooldown from the end of the window was measured (16.23, 56.7 s); its `assumptions` line still calls it open, remove it in the final pass
-  - [ ] Check: DoTs. The simulation reduces only the first tick of a DoT (its ticks share a cast instance, the wiki's "once per cast instance"), docs/league-mechanics.md says per tick, both unverified
-- [ ] **Liandry's Torment**
+  - [x] Measured (16.24, owner): of Ignite and Malzahar E only the second tick is reduced, as simulated (once per cast instance, wiki). The `assumptions` line on DoTs still says unverified, remove it in the final pass too
+- [x] **Liandry's Torment**
   - [x] Simulated: 6 burn ticks per hit, a refresh keeps the rhythm; Suffering 1, 2, 3 stacks a second apart, ending 3 s after the last damage. Hextech Gunblade's active triggers the burn, an attack doesn't. `CHECK` harmless (percent of health, Suffering's bonus)
   - [x] The cap against monsters (`MonsterDamageCap`, 40 per second, wiki: 20 per tick) was missing: saved (unvalidated)
-  - [ ] Validate
+  - [x] Validate
 - [x] **Zhonya's Hourglass**: nothing to change (`Stasis` alone). Simulated: a running bleed and a missile already in the air deal nothing for 2.5 s, the bleed's later ticks count again; usable while rooted, not while stunned
 - [x] **Banshee's Veil**: nothing to change. Simulated: blocks one ability (Hextech Gunblade's active too), attacks and Ignite go through; back 40 s after the last champion damage, DoT ticks restart it, a pet's don't
 - [x] **Dark Harvest**: nothing to change. Simulated: the hit that crosses 50 % doesn't trigger, the next one does; Liandry's burn doesn't; a soul after 1.75 s, +11 on the next proc after the 35 s cooldown; magic for Lux, physical for Garen with AD. The script's "no damage or heal" is harmless (its runs stay above 50 %)
@@ -161,7 +161,10 @@ Phase 2 fixtures: written before missiles, CDragon cast times and hitboxes, with
 - [ ] **Sylas**: passive refresh (`on_attack_start`, `remaining_`), Petricite Burst's `attack_damage` and crit formula, E's chains and cancellable pull, R (Hijack)
 - [ ] **Lux**: E's recast (`counts_as_cast: false`, stage condition), W's stacking return shield and `from_cast_start`
 - [ ] **Ahri**: Q's returning missile (`turn_at 900`), R's `recast_window_from: first`
-  - [ ] Found: Q goes through a spell shield completely (the wiki says "Special", so the loader set no flag). Expected: the first pass is blocked, the return hits; measure
+  - [x] Found: Q went through a spell shield completely (the wiki says "Special", so the loader set no flag). Measured (16.24, owner): the shield blocks only the first pass, the return hits. Saved (unvalidated): `blocked_by_spell_shield` on Q; the return lands after the 0.1 s window. Only near the turning point (simulated at 800 units) both passes land within it and both are blocked, as the wiki's rule says; not measured
+  - [x] Simulated: Q's return 1.22 s after the cast start at 550 units (`turn_at` measured before, 16.23). R's three dashes cost mana once; a recast 14.0 s after the first cast still dashes, one after more than 15 s waits for the cooldown, which counts from the first cast. A spell shield blocks Charm with its CC and only the first of R's three bolts
+  - [x] Found: W's second and third flame were always reduced. Measured (16.24, owner): a spell shield blocks only the first flame, then the second deals the full damage and the third the reduced, so only a flame that hit reduces the next ones. Saved (unvalidated): each hit marks the target with the buff `fox_fire_hit`, the later flames read it. Simulated at rank 5: 120 / 48 / 48 without a shield, blocked / 120 / 48 with one
+  - [ ] Validate Q and W
 - [ ] **Jinx**: Q (Fishbones' percent modifier, Rev'd up's `stack_decay`), E's input bounds
   - [ ] Check: E and R have no spell shield flag (wiki: "special")
 
@@ -169,9 +172,9 @@ Phase 2 fixtures: written before missiles, CDragon cast times and hitboxes, with
 
 Lower risk, but validated without a full read is possible.
 
-- [ ] **Arcane Comet**
+- [x] **Arcane Comet**
   - [x] Found: **it never dealt damage.** Its delayed damage rules asked for "not on cooldown", but conditions are checked at the impact, 0.8 s after the cooldown started. Saved (unvalidated): the falling comet is a buff on the target like Electrocute's strike; lands 0.825 s after the hit (measured 0.85), blocked by a spell shield. `check_reference.py` now reports objects whose rules never deal damage or heal
-  - [ ] Validate
+  - [x] Validate
 - [ ] **Heal**
 - [ ] **Barrier**
 

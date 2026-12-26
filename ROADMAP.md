@@ -97,6 +97,7 @@ Node 26, the user API for the new UI and the role quests done (decisions "Node 2
 Builds on the Phase 4 pilot with what Phase 5 taught. Speeds up Phase 7.
 
 - [ ] Fold the format changes from Phase 5 into the prompt and schema
+- [ ] Data checks: the admin PUT warns when a rule with `Damage` or `Heal` never has an effect in the dry run. Arcane Comet never dealt damage and nobody noticed (its delayed rule asked for "not on cooldown" at the impact); today only `scripts/check_reference.py` reports it, per object and afterwards. Rules whose condition the dry run can't meet (Dark Harvest's 50 %, monsters) need a quieter hint, or the warning gets ignored
 - [ ] Measure accuracy: draft the hand-checked set (test group + pilot) again and compare with the stored rules (method tried in Phase 4: normalize both through the models before diffing, decisions "AI drafts pilot")
 - [ ] Claude API from the admin backend (API key, billed per token: a few dollars to tens of dollars for the initial load, cents per patch)
 - [ ] Admin editor: a "Draft with AI" button fills the form
