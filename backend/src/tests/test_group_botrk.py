@@ -1,6 +1,6 @@
 import pytest
 
-from src.server.models.enums import ActionType, Actor, EffectType, OriginKind, StatusType, to_ticks
+from src.server.models.enums import ActionType, Actor, EffectType, OriginKind, StatusType, UnitKind, to_ticks
 from src.server.models.result import Origin
 from src.server.models.request import Action, Rank
 from src.server.simulation.character import Character
@@ -82,6 +82,19 @@ class TestMistsEdge():
         sim.do_combo([blue(ActionType.BA)])
 
         assert [value for _, value in results(sim, MISTS_EDGE, EffectType.DAMAGE)] == [pytest.approx(physical(0.06 * DARIUS_MAX_HP))]
+
+
+    @pytest.mark.parametrize("kind, capped", [(UnitKind.MONSTER, True), (UnitKind.MINION, True), (UnitKind.CHAMPION, False)])
+    def test_is_capped_against_monsters_and_minions(self, load_champion, load_item, darius, kind, capped):
+        item = load_item("blade_of_the_ruined_king")
+        item.values["MonsterDamageCap"] = "50"  # the real 100 is just above what this target's health gives
+        darius.kind = kind
+        sim = Simulation(Character(load_champion("riven"), 6, Rank(q=3, w=1, e=1, r=1), [item]), darius)
+
+        sim.do_combo([blue(ActionType.BA)])
+
+        raw = 50 if capped else 0.09 * DARIUS_MAX_HP
+        assert results(sim, MISTS_EDGE, EffectType.DAMAGE) == [(FIRST_HIT, pytest.approx(physical(raw)))]
 
 
     def test_deals_nothing_below_0_health(self, riven, darius):

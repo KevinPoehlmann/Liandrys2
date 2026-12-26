@@ -146,7 +146,9 @@
         }
       ],
       "inputs": [],
-      "assumptions": [],
+      "assumptions": [
+        "Spellblade lasts 10 s: wiki (no named value, the tooltip leaves it out)"
+      ],
       "values": {},
       "tooltip": "",
       "raw_stats": {},

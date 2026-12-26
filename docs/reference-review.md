@@ -56,7 +56,7 @@ Phase 2 fixtures: written before missiles, CDragon cast times and hitboxes, with
   - E with the dummy at a wall: damage 0.534 after the cast start, stun shown 0.100 after the damage, ends 1.533 later; the data waited the full knockback (0.264). Saved (owner, unvalidated): input `wall_distance` (0 to `KnockbackDistance`, default 0) next to `terrain`; stun and wall damage `wall_distance / 2000` after the hit, airborne until the wall. Simulated: stun with the hit at 0, 0.132 later at 200 units
   - Tumble's duration, without R (4 runs: Q start, buff icon, icon gone, Q ready): the buff appears 0–0.116 s after the Q start (the dash takes 0.36), so it starts with the cast; it ended 2.767 / 2.934 / 3.000 / 2.767 s after the Q start (2.784 in R), and Q was ready 6.0 s after the icon disappeared (where the timer ran out earlier than the icon, the icon counts). The spread fits one 0.264 s buff update below `Duration` (3 s), which the simulation doesn't model. Saved (unvalidated): the buff on the cast, the reset on arrival; simulated Q ready 9.009 s after the Q start without an attack (measured 8.78–9.0)
   - Earlier plan (simulated at 550 units, Vayne's attack range; level 1 unless noted): Q start to the empowered hit 0.990 (dash 0.363, windup 0.297, flight 0.330); Night Hunter in the stats panel, 360 moving toward the dummy, 330 away (the dash is 11 ticks either way); E start to damage 0.561 (cast 0.264), airborne 0.264; E with the dummy at a wall: stun 0.264 after the hit as entered, or at once; spell shield blocks E and its W stack; level 2 BA, BA, E: W procs with E's hit; level 6 R, Q: Q ready 4.2 s after the empowered hit (rank 1, 6 s − 30 %), 7.26 s after Q without a hit (the buff runs its 3 s)
-- [ ] **Annie**
+- [x] **Annie**
   - [x] Q: speed `1400` instead of the missile: now `missile: Disintegrate`
   - [x] Passive: stun after `5` stacks (input max `4`): the stun comes after `MaxStacks` (4); the `5` are Tibbers' enrage stacks (wiki: his next 5 attacks). Input max is now `MaxStacks`
   - [x] Tibbers: armor/MR `5 * level` → `TibbersTotalResists` (equal from level 6, wiki 30–90); enrage `3.036` → `EnrageDuration` (3, wiki; 3.036 had no source since Phase 2); attack speed list, `350 + …` and the aura's `0.25` / `/ 4` sourced from the wiki (Annie: Pets) in R's `assumptions` (`CHECK` per second, harmless)
@@ -69,13 +69,13 @@ Phase 2 fixtures: written before missiles, CDragon cast times and hitboxes, with
     - [x] Finding (format): **Tibbers' windup stops growing at 0.4 s.** Measured animation start to damage (owner): 0.417 s at 0.625 attack speed (4 attacks; the data gave 0.64), 0.25 / 0.22 / 0.30 / 0.35 s while enraged (40 % of the attack time: 0.23 / 0.26 / 0.31 / 0.38). CDragon has only the 40 % (`mAttackDelayCastOffsetPercent` 0.1) and `castFrame` 11 (0.367 s at 30 fps, a hint, not used). New optional `PetAttack.windup_max` (seconds, no migration: absent = no cap), Tibbers 0.4; his first attack starts 0.15 s after the summon (`first_attack_delay`, animation start 0.134 after it). Rejected: the windup in seconds (doesn't fit the enrage), a formula with the attack time (more than needed)
     - Simulated now (after R's cast start): 0.660, 1.353, 2.211, 3.267, 4.917, 6.534 (measured 0.667, 1.333, 2.150, 3.133, 4.817, 6.417); after the stun 0.231, 0.924, 1.782, 2.838, 4.488, 6.105 (measured 0.283, 0.950, 1.750, 2.767, 4.433, 6.033). The summon series drifts up to 0.13 s because every timer rounds up to whole ticks (0.651 → 0.660, 0.765 → 0.792, 0.959 → 0.990)
   - [x] Loader run (2026-12-22): the hotfix of 16.24.1 was wiki-only and hotfixed only Sion, so 16.24.1 still has no `annietibbers` record; the 17.1.1 preview has it (windup 0.4, range 150, movement 350, as entered). No effect on the results: every stat the simulation reads has a formula or the windup override. The record reaches the live data with 17.1
-  - [ ] Validate passive, Q, W, R and Tibbers' passive
-- [ ] **Nidalee**
+  - [x] Validate passive, Q, W, R and Tibbers' passive
+- [x] **Nidalee**
   - [x] Q: speed `1300` instead of the missile: now `missile: JavelinToss`; distance scaling `0.45` per `155` units, max `5`: now linear over 775 units beyond `RangeThreshold`, center to center (new formula variables `center_distance`, `flight_distance`, decisions "Distance and hitboxes"). Measured (rank 1, 0 AP): 92 at attack range, 172 after flashing 400 back, 227 at max range; simulated 96 / 178 / 227.5 (edge to edge would give 70 at attack range, so center it is)
   - Measured and saved (unvalidated): W 4 ticks 0.8 s apart, the first 0.8 s after springing, springs 1.45 s after the cast end (simulated 2.508 / 3.300 / 4.092 / 4.884 after the cast start, measured 2.500 / 3.317 / 4.100 / 4.900). Pounce lands 0.367 / 0.383 s after the cast (now a dash, from the fixture: simulated 0.363; lock to the 0.433 s animation). Takedown at level 3 (AD 63.16, rank 1): 52 / 116 crit, with 25 AD or 45 AP more 71 / 159, 70 / 134, 89 / 177, all as simulated (crit adds 1 × AD, unamplified). A spell shield doesn't block Takedown (wiki says it does), Pounce and Swipe yes. Start form (`start_form`) and R's `free_rank_levels: [1]` taken from the fixture (decisions "Ability points", "Forms")
   - [x] Hunted Pounce from 750: 0.466 / 0.500 s, fits 1650 (14 ticks)
   - [x] Takedown at a Hunted target: 72 at 930/1000 HP and 98 at 552/1000 HP (63 AD) fit ×1.3 (72.85 / 98.58), not an additive +30 % (71.75 / 91.54)
-  - [ ] Validate everything
+  - [x] Validate everything
   - [x] Hunt `4` s (passive, W), E `7` s, W input min `1.5`, Takedown `10` s and its `0.3`: `DotDuration`, `ASDuration`, `BuffDuration`, the rest sourced in `assumptions`
   - Found and saved (unvalidated): **Takedown replaced nothing**: the basic attack plus a critting on-hit Damage, about one AD too much and a crit over the whole Takedown. Now the buff's `attack_damage` (magic, `can_crit: false`, crit adds `(crit_damage - 1) * ad` unamplified, wiki) with the new `AttackDamage.dmg_type` (basic + ability damage, format change, no migration: optional with a default), `uncancellable_windup`. E reached its maximum at 100 % missing health instead of 95 % (`MaxHealThreshold`). Pounce and Swipe weren't blocked by spell shields (wiki: yes). Pounce at a Hunted target extends Hunted (and an unused Takedown bonus) by 1.5 s up to 4 s (wiki)
 - [x] **Urgot** (only W and the passive; Q, E and R are not entered, they come in Phase 7)
@@ -87,12 +87,12 @@ Phase 2 fixtures: written before missiles, CDragon cast times and hitboxes, with
   - Measured (16.24, level 1, 63 AD, W rank 1): BA 63, with the shotgun 108 (simulated 108.2), the shotgun lands with the BA; 30 s per leg. W cast (HUD timer) to the first hit 0.300 s a bit inside max range, projectile visible after 0.133 (simulated hit 0.264 at 350 units, 0.297 at 450). Rank 5: off to on 0.260 s, on to off 0.500 s (simulated 0.264, 0.528)
   - [x] Finding (format): **Purge doesn't halve the shotgun.** Shot 24, with the shotgun 69 = 24.6 + 45.2. Real on-hits are halved, also those that skip hits (measured, bonus from a BA / from a shot): Sheen 63 / 31, Kraken Slayer 210 / 105, BotRK 60 / 30; Press the Attack is full (40 / 40, as simulated). New optional `Damage.ignores_on_hit_factor` (no migration: a default), set on the passive. Rejected: deriving it from the "Ability damage" tag (the default tag, so an on-hit with a forgotten tag would count fully unnoticed)
   - [x] Validate passive and W
-- [ ] **Vladimir**
-  - [x] E: the fixture's channel with `release` now flies `VladimirEMissile`, `MaxChannelTime`, `TimetoRampMaxDamage`, `MaxHealthCost / 100 / 4`; the 12 % sourced (wiki). The real DB still has the lock form
+- [x] **Vladimir**
+  - [x] E: the fixture's channel with `release` now flies `VladimirEMissile`, `MaxChannelTime`, `TimetoRampMaxDamage`, `MaxHealthCost / 100 / 4`; the 12 % sourced (wiki). The real DB has the channel now too
   - [x] W: slow `-MoveSpeedMod`, damage tagged as area DoT (wiki); `2` s, `0.5` s and `/ 4` sourced (tooltip, wiki)
   - [x] Q: heal `EmpoweredHealTooltip` (by level), surge `FrenzyDuration`; the `0.5` s sourced (tooltip)
   - [x] R: `Duration`, `DamageAmp / 100`, the heal flies `VladimirRHealMissile` (0.4 s) instead of the delay `4.4`
-  - Not a re-draft: no damage or heal value changed, only R's heal lands one tick later (burst and flight round up separately). Saved (unvalidated)
+  - Not a re-draft: no damage or heal value changed, only R's heal lands one tick later (burst and flight round up separately). Saved and validated
   - [x] Finding (simulation): **a channel's `exceptions` never applied**, so W waited out the charge. Fixed (decisions "One lane per champion", tests in `test_interrupts.py`)
   - [x] Finding (simulation): Crimson Pact's health raised current health (6 Conqueror stacks at level 6: 500 → 523), the wiki says it doesn't. Fixed: health from a `conversion` raises only the maximum (`follow_max_hp`; only Vladimir has conversions). Rejected: a field of its own on the modifier, until a conversion needs the other behavior
   - Measured (16.24): a Q whose cast outlasts the surge isn't empowered (one run, as simulated); the empowered Q gives a point (owner: known)
@@ -102,15 +102,27 @@ Phase 2 fixtures: written before missiles, CDragon cast times and hitboxes, with
   - Measured, R: damage 4.067, heal 4.534 (simulated 4.026, 4.455)
   - Measured: a spell shield blocks Q, E and R completely, R's amplification too. The data blocked nothing of R: now `blocked_by_spell_shield`, burst and heal `cancelled_by_block`. The wiki's "does not negate the detonation" is read as a shield that comes later
   - Measured: a spell-shielded Q gives no heal either, but the Crimson Rush point. The heals are rules of their own now (`cancelled_by_block`); a surge is used up by a blocked cast (assumed)
-  - [ ] Validate everything
+  - [x] Validate everything
 
 ## 3. Test group items, runes and summoner spells
 
-- [ ] **Sheen**: Spellblade buff `10` s
-- [ ] **Thornmail**
-- [ ] **Blade of the Ruined King**: 3rd hit (`3`)
-- [ ] **The Collector**
-- [ ] **Hextech Gunblade**
+- [x] **Sheen**
+  - [x] Spellblade buff `10` s: sourced (wiki). Against the wiki's Spellblade notes nothing else to change (granted at the cast start, a cast refreshes it, cooldown from the empowered hit, life steal).
+  - [x] Validate
+- [x] **Thornmail**: read against the wiki's notes, nothing to change (reactive damage, not blocked by a spell shield, also through shields and invulnerability, Grievous Wounds before the attack's heals)
+- [x] **Blade of the Ruined King**
+  - [x] 3rd hit (`3`): sourced (tooltip, wiki); slow duration `1` → `MoveSpeedDuration`; the 100 cap against minions and monsters entered (`MonsterDamageCap`, wiki). `CHECK` harmless (percent of current health). The 30 % slow for ranged champions was measured before (decisions, Sivir)
+  - Simulated (Garen level 1 against the dummy): Mist's Edge 90, 72.1, 55.8; the slow with the 3rd hit.
+  - [x] Validate
+- [x] **The Collector**
+  - [x] Finding (simulation): **against the target dummy it broke the simulation** ("rules keep triggering each other"): the dummy stays at 1 health, so below 5 %, and each execute triggered the next. Fixed: an execute takes the health only down to `min_health` (test in `test_target_dummy.py`)
+  - Not entered, in `assumptions`: Energized bonus damage doesn't trigger it, mounted Kled (wiki); Taxes is gold only
+  - Measured (16.24): below 50 health the dummy gets an extra 999 true damage on every hit. The 999 is only the display (wiki); the simulation shows the health the execute really takes, and 0 once the dummy is at 1
+  - [x] Validate
+- [x] **Hextech Gunblade**
+  - [x] Found: a spell shield didn't block it (wiki: it does): now `blocked_by_spell_shield`. The loader sets the flag only for champion abilities and the draft brief lacks the item page's notes (ROADMAP Phase 6)
+  - Measured (16.24, about 500 units): damage in the frame of the activation, so no missile (wiki; CDragon's `missileSpeed` 1600 is unused). The slow's icon comes 0.233 s later, within one 0.264 s buff update. Pressed during Lux R's cast time it comes at the end, together with R (as simulated). A spell shield blocks it
+  - [x] Validate
 - [ ] **Conqueror**: stacks `1 if ranged else 2` and `2`; the draft skill says Conqueror still has a level cap, but the stored formula has none: fix the skill's line
 - [ ] **Electrocute**: 3 hits, the `0.25` s buff
 - [ ] **Ignite**: also re-drafted (ticks without the measured literals, decisions "Buffs, stats and formulas")

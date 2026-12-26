@@ -1226,7 +1226,8 @@ class Character():
             try:
                 assert isinstance(component.props, ProcessedDamageProperties), "Damage component must have ProcessedDamageProperties"
                 if component.props.execute:
-                    damage = raw_dmg = health_damage = max(self.current_hp - total_damage, 0)
+                    # Only down to `min_health`: a dummy at 1 HP would stay below The Collector's threshold forever.
+                    damage = raw_dmg = health_damage = max(self.current_hp - total_damage - max(self.min_health, 0), 0)
                     mitigated, shield_results = 0, []
                 else:
                     damage, raw_dmg, mitigated = self._calculate_damage(component.props)

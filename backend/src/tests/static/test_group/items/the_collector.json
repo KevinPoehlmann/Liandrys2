@@ -74,7 +74,9 @@
       "stats": [],
       "buffs": [],
       "inputs": [],
-      "assumptions": [],
+      "assumptions": [
+        "Not entered: the bonus damage of Energized effects doesn't trigger it, and it doesn't affect mounted Kled (wiki)"
+      ],
       "values": {},
       "tooltip": "",
       "raw_stats": {},
@@ -88,7 +90,9 @@
       "stats": [],
       "buffs": [],
       "inputs": [],
-      "assumptions": [],
+      "assumptions": [
+        "Not entered: gold only, no effect on the fight"
+      ],
       "values": {},
       "tooltip": "",
       "raw_stats": {},

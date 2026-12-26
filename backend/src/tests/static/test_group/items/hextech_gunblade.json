@@ -33,6 +33,7 @@
     "cooldown_starts_on_cast": false,
     "usable_during_cc": false,
     "counts_as_cast": true,
+    "blocked_by_spell_shield": true,
     "stages": [
       {
         "recast_window": "0",
@@ -83,7 +84,9 @@
     "buffs": [],
     "inputs": [],
     "pets": [],
-    "assumptions": [],
+    "assumptions": [
+      "Blocked by a spell shield, no cast time and not a projectile, so it hits at once: wiki. CDragon's missileSpeed 1600 is not used"
+    ],
     "values": {},
     "tooltip": "",
     "raw_stats": {

@@ -9,6 +9,7 @@ from src.server.models.summonerspell import Summonerspell
 from src.server.simulation.character import Character
 from src.server.simulation.exceptions import SimulationError
 from src.server.simulation.simulation import Simulation
+from src.tests.test_spell_shields import shielded
 
 
 # Expected values are calculated by hand from the fixtures (live wiki values, V26.01).
@@ -64,6 +65,17 @@ class TestLightningBolt():
 
         assert results(sim, LIGHTNING_BOLT, EffectType.DAMAGE) == [(0, pytest.approx(magic(LIGHTNING_BOLT_LVL_6)))]
         assert darius.status_effects[StatusType.SLOW] == [(to_ticks(1.5), 0.25)]
+
+
+    def test_a_spell_shield_blocks_damage_and_slow(self, load_champion, load_item):
+        defender = Character(shielded(load_champion("darius")), 6, Rank(q=1, w=1, e=1, r=1), [])
+        sim = Simulation(riven(load_champion, [load_item("hextech_gunblade")]), defender)
+
+        sim.do_combo([blue(ActionType.I1)])
+
+        assert results(sim, LIGHTNING_BOLT, EffectType.DAMAGE) == []
+        assert not defender.status_effects.get(StatusType.SLOW)
+        assert defender.get_buff_stacks("veil") == 0
 
 
     def test_the_slot_follows_the_item_order(self, load_champion, load_item, darius):

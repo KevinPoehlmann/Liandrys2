@@ -36,7 +36,7 @@
               "type_": "Damage",
               "props": {
                 "target": "target",
-                "amount": "(RangedValue if ranged else MeleeValue) * target_current_hp",
+                "amount": "min((RangedValue if ranged else MeleeValue) * target_current_hp, MonsterDamageCap) if target_is_monster + target_is_minion else (RangedValue if ranged else MeleeValue) * target_current_hp",
                 "dmg_type": [
                   "Proc damage",
                   "On-hit damage"
@@ -58,7 +58,9 @@
       "stats": [],
       "buffs": [],
       "inputs": [],
-      "assumptions": [],
+      "assumptions": [
+        "MonsterDamageCap applies to minions and monsters: wiki (the tooltip leaves it out)"
+      ],
       "values": {},
       "tooltip": "",
       "raw_stats": {},
@@ -141,7 +143,7 @@
                   "props": {
                     "target": "bearer",
                     "status": "Slow",
-                    "duration": "1",
+                    "duration": "MoveSpeedDuration",
                     "strength": "-MoveSpeedMod"
                   }
                 },
@@ -190,7 +192,10 @@
         }
       ],
       "inputs": [],
-      "assumptions": [],
+      "assumptions": [
+        "The 3rd hit slows: tooltip and wiki (no named value)",
+        "The slow is 30 % for ranged champions too (wiki, measured with Sivir): RangedMoveSpeedMod (15 %) is unused"
+      ],
       "values": {},
       "tooltip": "",
       "raw_stats": {},
