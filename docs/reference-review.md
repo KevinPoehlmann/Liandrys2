@@ -123,43 +123,55 @@ Phase 2 fixtures: written before missiles, CDragon cast times and hitboxes, with
   - [x] Found: a spell shield didn't block it (wiki: it does): now `blocked_by_spell_shield`. The loader sets the flag only for champion abilities and the draft brief lacks the item page's notes (ROADMAP Phase 6)
   - Measured (16.24, about 500 units): damage in the frame of the activation, so no missile (wiki; CDragon's `missileSpeed` 1600 is unused). The slow's icon comes 0.233 s later, within one 0.264 s buff update. Pressed during Lux R's cast time it comes at the end, together with R (as simulated). A spell shield blocks it
   - [x] Validate
-- [ ] **Conqueror**
+- [x] **Conqueror**
   - [x] Stacks `1 if ranged else 2` and `2`: sourced (tooltip, wiki); the level curve past 18 was measured before (Aatrox). `CHECK` harmless (heal in percent of the damage). The draft skill's outdated line about a level cap is gone
   - [x] Found: Ignite gave no stacks (its damage is tagged as proc), and its ticks refreshed them. Measured (16.24, owner): 2 stacks on the cast, the ticks don't extend them. Saved (unvalidated): a rule on Ignite's Grievous Wounds from a summoner slot. Tests in `test_runes.py`
   - [x] Measured (16.24, owner): Malzahar E gives 2 stacks, its ticks don't refresh them; sometimes the last tick gives 2 more and restarts the timer (4 s of ticks against the 4 s per cast). Liandry's burn doesn't refresh, Smite and Challenging Smite's burn give nothing. Saved (unvalidated): the refresh rule is gone, only gaining stacks refreshes (the wiki says any damage does)
   - [x] Measured (16.24, owner): Ahri Q's stacks end 5 s after the first hit, so its return doesn't refresh either. Liandry's burn gives no stacks of its own, item actives give 2, both as simulated (Lux Q with Liandry's; Hextech Gunblade)
-  - [ ] Validate
+  - [x] Validate
 - [x] **Electrocute**
   - [x] 3 hits, the `0.25` s delay: sourced (tooltip, wiki). Against the wiki's notes nothing else to change (window from the first stack, one stack per cast, Ignite gives one)
   - [x] Validate
 - [x] **Ignite**
   - [x] Read against the wiki's notes: 5 ticks 1 s apart (measured before), Cleanse removes the damage but not Grievous Wounds, not amplified. Its Conqueror stacks: see Conqueror
   - [x] Validate
-- [ ] **Cleanse**
+- [x] **Cleanse**
   - [x] Found: **the DB's list lacked Charm, Flee, Polymorph and Root** (added only to the fixture), so Ahri's Charm ran its full time through a Cleanse. Saved (unvalidated); simulated: Charm and Root end with the cast. Compared all test group fixtures with the DB: the other items, runes and summoner spells are equal; the champions differ by their reviews
-  - [ ] Validate
+  - [x] Validate
 
 ## 4. Pilot re-drafts (changed after their first review)
 
-- [ ] **Press the Attack**: simulated 160 at level 18, the tooltip shows `?`: check against the wiki; the amplification starts after the proc
-- [ ] **Exhaust**: damage reduction as a `summoner_debuff` buff (Cleanse removes it)
-- [ ] **Bone Plating**: `damage_block`, cooldown counts from the end of the window
-- [ ] **Liandry's Torment**: Suffering's combat buff; burn ticks without literals (6 ticks)
-- [ ] **Zhonya's Hourglass**: `Stasis` alone
-- [ ] **Banshee's Veil**: recharge only on champion damage
-- [ ] **Dark Harvest**: `target_hp_before_hit`
-- [ ] **Lich Bane**: `SheenASBuff` shortens the windup
+- [x] **Press the Attack**
+  - [x] 160 at level 18 is right (wiki 40–160; the tooltip's `?` is a value only the client knows). Simulated: the third attack, its on-hits (Blade of the Ruined King) and the proc aren't amplified, everything after is ×1.08; the 6 s cooldown starts on the proc
+  - [x] Measured (16.24, owner): Darius' bleed keeps the amplification up, as simulated (every tick refreshes the 5 s, unlike Conqueror's stacks)
+- [x] **Exhaust**: nothing to change. Simulated: Darius' attacks and bleed ticks 35 % lower for 3 s, both debuffs gone with a Cleanse
+- [ ] **Bone Plating**
+  - [x] Simulated: the triggering hit is full, the next 3 cast instances are reduced within 1.5 s (true damage too). The cooldown from the end of the window was measured (16.23, 56.7 s); its `assumptions` line still calls it open, remove it in the final pass
+  - [ ] Check: DoTs. The simulation reduces only the first tick of a DoT (its ticks share a cast instance, the wiki's "once per cast instance"), docs/league-mechanics.md says per tick, both unverified
+- [ ] **Liandry's Torment**
+  - [x] Simulated: 6 burn ticks per hit, a refresh keeps the rhythm; Suffering 1, 2, 3 stacks a second apart, ending 3 s after the last damage. Hextech Gunblade's active triggers the burn, an attack doesn't. `CHECK` harmless (percent of health, Suffering's bonus)
+  - [x] The cap against monsters (`MonsterDamageCap`, 40 per second, wiki: 20 per tick) was missing: saved (unvalidated)
+  - [ ] Validate
+- [x] **Zhonya's Hourglass**: nothing to change (`Stasis` alone). Simulated: a running bleed and a missile already in the air deal nothing for 2.5 s, the bleed's later ticks count again; usable while rooted, not while stunned
+- [x] **Banshee's Veil**: nothing to change. Simulated: blocks one ability (Hextech Gunblade's active too), attacks and Ignite go through; back 40 s after the last champion damage, DoT ticks restart it, a pet's don't
+- [x] **Dark Harvest**: nothing to change. Simulated: the hit that crosses 50 % doesn't trigger, the next one does; Liandry's burn doesn't; a soul after 1.75 s, +11 on the next proc after the 35 s cooldown; magic for Lux, physical for Garen with AD. The script's "no damage or heal" is harmless (its runs stay above 50 %)
+- [x] **Lich Bane**: nothing to change. Simulated: only the empowered attack's windup is shorter (4 instead of 5 ticks for Lux), the next attack keeps its time; one proc per attack, the cooldown from the hit, a cast during it gives nothing; no Conqueror stacks of its own
 - [ ] **Aphelios**: Infernum's `[ba, r]` filter, Gravitum Q's stage condition, W's 0.25 s swap, the Sentry (`first_attack_delay 0.37`, `can_crit`), Severum's stacking shield, R's `on_attack: false`; unsourced `0.7` in x2 and x4
+  - [ ] Found: Calibrum's Q (x1) isn't blocked by a spell shield (wiki: yes); R's weapon conditions are checked at the impact, so a W during the flight would change R's weapon
 - [ ] **Sylas**: passive refresh (`on_attack_start`, `remaining_`), Petricite Burst's `attack_damage` and crit formula, E's chains and cancellable pull, R (Hijack)
 - [ ] **Lux**: E's recast (`counts_as_cast: false`, stage condition), W's stacking return shield and `from_cast_start`
 - [ ] **Ahri**: Q's returning missile (`turn_at 900`), R's `recast_window_from: first`
+  - [ ] Found: Q goes through a spell shield completely (the wiki says "Special", so the loader set no flag). Expected: the first pass is blocked, the return hits; measure
 - [ ] **Jinx**: Q (Fishbones' percent modifier, Rev'd up's `stack_decay`), E's input bounds
+  - [ ] Check: E and R have no spell shield flag (wiki: "special")
 
 ## 5. Pilot, unchanged since its review
 
 Lower risk, but validated without a full read is possible.
 
 - [ ] **Arcane Comet**
+  - [x] Found: **it never dealt damage.** Its delayed damage rules asked for "not on cooldown", but conditions are checked at the impact, 0.8 s after the cooldown started. Saved (unvalidated): the falling comet is a buff on the target like Electrocute's strike; lands 0.825 s after the hit (measured 0.85), blocked by a spell shield. `check_reference.py` now reports objects whose rules never deal damage or heal
+  - [ ] Validate
 - [ ] **Heal**
 - [ ] **Barrier**
 

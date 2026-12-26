@@ -13,6 +13,7 @@ A CHECK is harmless when the tooltip can't hold the number: a hit split into the
 Darius W), percentages of health (Vayne W, Liandry's, BotRK, Conqueror's heal), values per second (Tibbers' aura),
 the nearest enemy's bonus (Garen E), the state during a combo (missing health, own buffs: Riven R, Takedown) or a
 value only the game knows (`?` in the tooltip: Press the Attack). Everything else is a lead.
+"no damage or heal" is harmless when the runs never meet the object's condition (an execute's threshold).
 
 A match only says the formula agrees with Riot's data. Timings, interactions and hidden mechanics still need the
 Practice Tool. Needs both APIs (`docker compose up`):
@@ -108,8 +109,15 @@ def check_object(context: Context, type_: str, document: dict) -> list[str]:
         lines += [f"      unsourced {literal}" for literal in unsourced_literals(container)]
     seen = set()  # origins a single-ability run compared already; the full run's stacks and buffs only blur them
     for label, request, main in runs(context, type_, document):
-        lines += run_report(context, label, request, main, document["name"] if type_ != "champion" else None, seen)
+        report = run_report(context, label, request, main, document["name"] if type_ != "champion" else None, seen)
+        if type_ != "champion" and has_direct_effect(document) and not any(document["name"] in line for line in report):
+            report.append("     CHECK      no damage or heal, though its rules have one")
+        lines += report
     return lines
+
+
+def has_direct_effect(document: dict) -> bool:
+    return any(f'"type_": "{kind}"' in json.dumps(document) for kind in ("Damage", "Heal"))
 
 
 def container_state(type_: str, key: str, container: dict) -> str:
