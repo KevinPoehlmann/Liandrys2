@@ -4,6 +4,7 @@ from src.server.models.ability import ChampionAbility
 from src.server.models.champion import Champion
 from src.server.models.enums import ActionType, Actor, EffectType, Stat, to_ticks
 from src.server.models.request import Action, Rank
+from src.server.models.rule import StatModifier
 from src.server.simulation.character import Character
 from src.server.simulation.data_checks import dry_run
 from src.server.simulation.exceptions import NotEnteredError, NotSupportedError
@@ -48,6 +49,10 @@ def q_after(seconds: float) -> Action:
 def stolen_damage(sim: Simulation) -> list[tuple[int, float]]:
     return [(event.tick, result.value) for event in sim.effect_list for result in event.result
             if result.type_ == EffectType.DAMAGE and result.actor == Actor.BLUE and result.source == STOLEN]
+
+
+def magic_penetration(caster: Character, tick: int) -> float:
+    return [snapshot for snapshot in caster.stat_log if snapshot.tick <= tick][-1].stats.magic_pen_percent
 
 
 class TestHijack:
@@ -137,6 +142,51 @@ class TestHijack:
 
         assert stolen_damage(sim)  # Tibbers' burst; Pyromania's stack is left out
         assert "pyromania" not in caster.active_buffs
+
+
+    def test_the_stolen_ults_passive_part_counts_only_while_held_or_its_pet_lives(self, sylas_champion, load_champion):
+        """Annie R's passive magic penetration (practice tool 16.24, rank 1): 0 % before the steal, 10 % while Sylas
+        holds Tibbers and while he lives, 0 % after him."""
+        annie = opponent(load_champion, "annie")
+        caster = sylas(sylas_champion, annie.champion)
+        sim = Simulation(caster, annie)
+        assert caster.get_stat(Stat.MAGIC_PEN_P) == 0
+
+        sim.do_combo([r(), r()])
+
+        summoned = next(event.tick for event in sim.effect_list for result in event.result if result.source == STOLEN)
+        tibbers_end = summoned + to_ticks(45)
+        assert magic_penetration(caster, HIJACK_CAST - 1) == 0
+        assert magic_penetration(caster, HIJACK_CAST) == pytest.approx(0.1)
+        assert magic_penetration(caster, summoned) == pytest.approx(0.1)  # Hijack is back on R, Tibbers lives
+        assert magic_penetration(caster, tibbers_end - 1) == pytest.approx(0.1)
+        assert magic_penetration(caster, tibbers_end) == 0
+
+
+    def test_the_stolen_ults_passive_part_ends_when_the_hold_runs_out(self, sylas_champion, load_champion):
+        annie = opponent(load_champion, "annie")
+        caster = sylas(sylas_champion, annie.champion)
+        sim = Simulation(caster, annie)
+
+        sim.do_combo([r(), q_after(95)])
+
+        hold_end = HIJACK_CAST + to_ticks(90)
+        assert magic_penetration(caster, hold_end - 1) == pytest.approx(0.1)
+        assert magic_penetration(caster, hold_end) == 0
+
+
+    def test_the_stolen_ults_passive_part_counts_while_its_own_buff_runs(self, sylas_champion, load_champion):
+        """Jax' and Master Yi's ults keep their passive part while they are active (wiki); here Riven's gets one."""
+        riven = opponent(load_champion, "riven")
+        ultimate = riven.champion.r.copy(update={"stats": [StatModifier(stat=Stat.MAGIC_PEN_P, formula="0.1")]})
+        caster = sylas(sylas_champion, riven.champion.copy(update={"r": ultimate}))
+        sim = Simulation(caster, riven)
+
+        sim.do_combo([r(), r(), r()])
+
+        hold_end = HIJACK_CAST + to_ticks(0.5) + to_ticks(0.25)  # Wind Slash's cast end; the blade itself lasts longer
+        assert "hijacked" not in caster.active_buffs
+        assert magic_penetration(caster, hold_end) == pytest.approx(0.1)
 
 
     def test_shape_shifting_ults_are_not_supported(self, sylas_champion, load_champion):

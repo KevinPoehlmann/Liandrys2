@@ -83,6 +83,10 @@ Node 26, the user API for the new UI and the role quests done (decisions "Node 2
 
 ### 5d: Close
 
+- [ ] **Clean up the docs**, once the reference review is finished (every chat loads or reads them, so shorter files save context):
+  - `CLAUDE.md`: cut the long paragraphs ("Patch versioning" first) to a few sentences with a link; before cutting, make sure the details are in `docs/decisions.md`
+  - `docs/reference-review.md`: finished entries down to two or three lines; general findings go to `docs/league-mechanics.md`, fixes to `docs/decisions.md`
+  - A fixed template for Practice Tool measurements: level, attack speed, distance, when to click, a control run, and a table to fill in
 - [ ] **UI polish to the owner's taste:** the look (colors, spacing, sizes, order) once all parts of 5c are in, so nothing gets polished twice; handling and behavior get fixed right away in the step that built them. Collect here what comes up while using it:
   - Champion picker: the owner's notes (written in that step's chat)
   - Scrollbars in the page's style (they stand out today): thin, in the theme's colors (`scrollbar-width`/`scrollbar-color`, `::-webkit-scrollbar` for older browsers), for light and dark
@@ -116,7 +120,7 @@ Builds on the Phase 4 pilot with what Phase 5 taught. Speeds up Phase 7.
 The clock starts here. Enter champions, items and runes, working from the "only show invalid" list.
 
 - [ ] Before the mass entry: the data checks warn about a buff duration that is 0 at some rank, not only about the literal `"0"` (evaluate it per rank in the dry run). Urgot's rank 5 Purge (`by_rank(4, 4, 4, 4, 0)`) fired one shot unnoticed
-- Enter the free ranks (decisions "Ability points"): Yuumi W `free_rank_levels: [1]`, Aphelios R `[6, 11, 16]`, Nidalee R `[1]`; check Elise, Karma and Jayce R (also "R from 1" in CDragon) on the wiki
+- Enter the free ranks (decisions "Ability points"): Yuumi W `free_rank_levels: [1]`, Nidalee R `[1]`; check Elise, Karma and Jayce R (also "R from 1" in CDragon) on the wiki
 - Forms (decisions "Forms"): Jayce, Elise, Gnar, Kayle (ranged from level 6, no choice) and Draven's attack missile; add `start_form` to Nidalee in the real DB (the test group fixture has it). Check each form's attack windup against the wiki; a different one needs a buff field
 - Re-test Aphelios' Sentry: its first attack came 0.733 / 0.367 / 0.400 s after the spawn at 0.67 / 1.11 / 2.02 AS (entered as 0.37; timelines in Crescendum's `assumptions`). Maybe a coarse target scan; more measurements at the same attack speed would show a spread
 - Aurora Q: both hits give 2 Conqueror stacks each (measured 16.24), unlike Ahri Q's return. So the second hit is a cast instance of its own: enter it as a recast stage, not as a `returning` missile

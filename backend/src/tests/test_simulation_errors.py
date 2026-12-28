@@ -121,7 +121,7 @@ def test_an_attack_launch_error_says_where_it_came_from(load_champion, darius):
     # The travel time is computed at the launch: a missile missing in this patch fails there.
     vayne = with_passive_rule(load_champion, "vayne", {"missile": "unknown_missile", "actions": []})
     sim = Simulation(vayne, darius)
-    hit = RuleEvent(rule=vayne.passive.rules[-1], slot=ActionType.BA, owner=Actor.BLUE, target=Actor.RED)
+    hit = RuleEvent(rule=vayne.passive.rules[-1], slot=ActionType.PASSIVE, owner=Actor.BLUE, target=Actor.RED)
 
     with pytest.raises(DataError) as error:
         sim._launch(AttackLaunch(hit=hit), 7)

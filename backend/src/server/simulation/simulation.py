@@ -670,7 +670,10 @@ class Simulation():
 
     def _launch(self, launch: AttackLaunch, q_tick: int) -> list[RuleEvent]:
         # Like on-attack, blind counts at the launch: one landing during the windup makes the attack miss.
+        # So does the missile: a weapon swapped during the windup already fires (measured, Aphelios W).
         hit = launch.hit
+        if hit.slot == ActionType.BA:
+            hit = replace(hit, rule=self.actors[hit.owner].attack_rule(hit.rule.actions))
         if hit.owner in self.windups and self.windups[hit.owner].cast == hit.cast:
             del self.windups[hit.owner]
         if self.actors[hit.owner].is_blinded(q_tick):
@@ -1173,6 +1176,7 @@ class Simulation():
         pet.current_tick = pet.last_regen_tick = tick  # its regeneration starts with it, not with the fight
         pet_id = self._new_pet_id(owner, name)
         self.actors[pet_id] = pet
+        owner_character.pets.append(pet)
         pet.end = tick + to_ticks(max(evaluate_formula(definition.duration, pet.formula_context(ActionType.PASSIVE)), 0))
         if not math.isinf(pet.end):
             self.queue.setdefault(pet.end, []).append(PetExpire(pet=pet_id))

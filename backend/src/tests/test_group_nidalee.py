@@ -91,6 +91,21 @@ class TestAspectOfTheCougar():
         assert attack_ticks(sim) == [WINDUP_TICKS + flight]
 
 
+    def test_a_missile_swapped_during_the_windup_already_flies(self, load_champion, darius):
+        caster = nidalee(load_champion)
+        caster.champion.missiles["Rocket"] = Missile(movement="FixedTimeMovement", travel_time=0.5)
+        cougar = next(buff for buff in caster.champion.r.buffs if buff.name == "cougar")
+        cougar.range_type, cougar.attack_missile = None, "Rocket"
+        for rule in caster.champion.r.stages[0].rules:
+            rule.delay = "0.1"
+        sim = Simulation(caster, darius)
+
+        sim.do_combo([blue(ActionType.R), blue(ActionType.BA)])
+
+        assert WINDUP_TICKS > to_ticks(0.1)
+        assert attack_ticks(sim) == [WINDUP_TICKS + to_ticks(0.5)]
+
+
     @pytest.mark.parametrize("rank", [1, 2])
     def test_q_becomes_takedown_ranked_by_r(self, load_champion, darius, rank):
         sim = Simulation(nidalee(load_champion, r=rank), darius)

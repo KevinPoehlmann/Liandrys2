@@ -209,7 +209,9 @@ class Character():
         self.buff_definitions: dict[str, tuple[BuffDefinition, ActionType]] = self._collect_buff_definitions()
         self.blockable_rules: set[int] = self._collect_blockable_rules()
         self.extra_homes: dict[ActionType, ActionType] = self._extra_homes()
+        self.single_use_slots: dict[ActionType, str] = self._single_use_slots()
         self.active_buffs: dict[str, BuffInstance] = {}
+        self.pets: list[Character] = []  # every pet it summoned, also expired ones
         self.pending_cooldowns: dict[str, ActionType] = {}  # buff -> slot whose cooldown starts when the buff ends
         self.locks: list[tuple[int, set[ActionType]]] = []  # (until, slots that may start anyway)
         self.recasts: dict[ActionType, Recast] = {}  # while a recast is possible
@@ -308,6 +310,18 @@ class Character():
         # Without drafts an unvalidated container stays out; its buffs stay defined, validated parts may apply them.
         return container.validated or not self.require_validated
 
+    def _acting_containers(self) -> Iterator[tuple[Ability | Passive, ActionType]]:
+        for container, slot in self.running_containers:
+            if slot not in self.single_use_slots or self._is_held_or_active(slot):
+                yield container, slot
+
+    def _is_held_or_active(self, slot: ActionType) -> bool:
+        """A stolen ult's passive part counts while Sylas holds it and while it is active (wiki; Annie's penetration
+        measured): one of its buffs runs on him or its pet lives."""
+        return (self.single_use_slots[slot] in self.active_buffs
+                or any(buff.slot == slot and buff.source is self for buff in self.active_buffs.values())
+                or any(pet.summon_slot == slot and not pet.expired for pet in self.pets))
+
     def unvalidated_parts(self) -> list[Origin]:
         """What acts without a cast but isn't validated (left out, or run as a draft). An unvalidated ability without
         own rules or stats needs no warning: casting it fails."""
@@ -336,6 +350,11 @@ class Character():
                 definitions[buff.name], items[buff.name] = (buff, slot), item
         return definitions
 
+
+    def _single_use_slots(self) -> dict[ActionType, str]:
+        """The extra abilities a single-use buff puts on a key (Hijack's stolen ult) -> that buff."""
+        return {self.extra_slots[key]: name for name, (definition, _) in self.buff_definitions.items()
+                if definition.single_use for key in definition.replaces.values()}
 
     def _extra_homes(self) -> dict[ActionType, ActionType]:
         """The key an extra ability sits on (Takedown on Q), for its origin."""
@@ -673,7 +692,7 @@ class Character():
 
 
     def triggered_rules(self, trigger: Trigger, source: ActionType) -> list[tuple[Rule, ActionType, "Character", str | None]]:
-        candidates = [(rule, slot, self, None) for container, slot in self.running_containers for rule in container.rules]
+        candidates = [(rule, slot, self, None) for container, slot in self._acting_containers() for rule in container.rules]
         candidates += [
             (rule, instance.slot, instance.source, name)
             for name, instance in self.active_buffs.items()
@@ -1016,7 +1035,7 @@ class Character():
 
     def _active_modifiers(self) -> Iterator[tuple[StatModifier, FormulaContext | None, float | None, ActionType]]:
         """Modifier, the context to evaluate it in, or its fixed value (snapshot), and the slot it belongs to."""
-        for container, slot in self.running_containers:
+        for container, slot in self._acting_containers():
             for modifier in container.stats:
                 yield modifier, self.formula_context(slot), None, slot
         for instance in self.active_buffs.values():
@@ -1431,7 +1450,7 @@ class Character():
         }
 
     def _basic_attack_event(self, action: Action) -> RuleEvent:
-        # The damage is chosen at the start, blind at the launch (Simulation._launch).
+        # The damage is chosen at the start, blind and the missile at the launch (Simulation._launch).
         event = RuleEvent(rule=self._default_attack_rule(), slot=ActionType.BA, owner=action.actor, target=action.target,
                           crit=action.crit, attack=True)
         replaced = self._attack_damage_override()
