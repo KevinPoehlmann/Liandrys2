@@ -3,7 +3,7 @@
     <div class="flex items-center gap-2">
       <span class="note">Summoner spell for slot {{ slot + 1 }}; one from the other slot swaps places.</span>
       <button type="button" class="btn ml-auto" :disabled="!selected[slot] || !!blocker(null)" :title="blocker(null) ?? undefined"
-              @click="emit('clear')">Clear slot</button>
+              @click="emit('clear')">Clear Slot</button>
       <button type="button" class="btn" @click="emit('close')">Close</button>
     </div>
     <div class="body">

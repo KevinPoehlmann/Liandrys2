@@ -27,7 +27,7 @@
           <input type="number" min="0" :step="TICK_SECONDS" :value="action.delay" @change="onDelay"> s
         </label>
         <span class="startat">
-          <button class="btn" :disabled="!block || block.anchor === null" @click="listOpen = !listOpen">Start at an event ▾</button>
+          <button class="btn" :disabled="!block || block.anchor === null" @click="listOpen = !listOpen">Start at an Event ▾</button>
           <div v-if="listOpen" class="list" @mouseleave="axis.previewTick.value = null">
             <div v-for="(event, i) in laterEvents" :key="i" class="opt" @mouseenter="axis.previewTick.value = event.tick"
                  @click="startAt(event.tick)">
@@ -90,9 +90,9 @@ const listOpen = ref(false)
 
 // Expected or picked holds for every attack of the combo; picking one picks the others by their crit chance.
 const CRIT: [boolean | null, string, string][] = [
-  [null, 'expected', 'Every attack of the combo deals its average: damage × (1 + crit chance × (crit damage − 1))'],
-  [true, 'crit', 'Pick every attack of the combo; the others crit by their crit chance (every 4th at 25 %)'],
-  [false, 'no crit', 'Pick every attack of the combo; the others crit by their crit chance (every 4th at 25 %)']
+  [null, 'Expected', 'Every attack of the combo deals its average: damage × (1 + crit chance × (crit damage − 1))'],
+  [true, 'Crit', 'Pick every attack of the combo; the others crit by their crit chance (every 4th at 25 %)'],
+  [false, 'No Crit', 'Pick every attack of the combo; the others crit by their crit chance (every 4th at 25 %)']
 ]
 const WAIT_TEXT: Record<GapKind, string> = { delay: 'delay', cooldown: 'waits for its cooldown', cc: 'waits out CC', waiting: 'waits' }
 

@@ -3,7 +3,7 @@
     <div class="flex items-center gap-2">
       <span class="note">A primary tree with four runes, a second tree with two of different rows, and three stat shards.</span>
       <button type="button" class="btn ml-auto" :disabled="!selection.refs.length && !selection.trees.primary" @click="emit('clear')">
-        Clear page
+        Clear Page
       </button>
       <button type="button" class="btn" @click="emit('close')">Close</button>
     </div>

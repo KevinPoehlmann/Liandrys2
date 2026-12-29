@@ -3,7 +3,7 @@
     <img v-if="unit" :src="unit.icon" class="portrait" alt="">
     <div v-else class="portrait" />
     <div class="summary">
-      <div class="name">{{ unit ? label ?? unit.name : `Pick the ${side} champion` }}
+      <div class="name">{{ unit ? label ?? unit.name : `Pick the ${side === 'blue' ? 'Blue' : 'Red'} Champion` }}
         <span v-if="unit && !build.dummy" class="level">lvl {{ build.level }}</span>
         <span v-if="dummyNote" class="level">{{ dummyNote }}</span>
       </div>
@@ -14,7 +14,7 @@
         <img v-for="icon in questIcon" :key="icon" :src="icon" class="small quest" alt=""
              :title="build.roleQuest ? 'role quest completed' : 'role'">
       </div>
-      <div class="note">{{ keystone ? `${keystone} · ` : '' }}{{ open ? 'close setup ▴' : 'edit setup ▾' }}</div>
+      <div class="note">{{ keystone ? `${keystone} · ` : '' }}{{ open ? 'Close Setup ▴' : 'Edit Setup ▾' }}</div>
     </div>
   </button>
 </template>

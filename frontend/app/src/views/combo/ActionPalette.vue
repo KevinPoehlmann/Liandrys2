@@ -12,7 +12,7 @@
       <kbd v-if="hotkeyOf(info.slot)">{{ hotkeyOf(info.slot) }}</kbd>
     </button>
     <span class="grow" />
-    <button class="btn" :disabled="!count" @click="emit('clear')">Clear lane</button>
+    <button class="btn" :disabled="!count" @click="emit('clear')">Clear Lane</button>
   </div>
 </template>
 

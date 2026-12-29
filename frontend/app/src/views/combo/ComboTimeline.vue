@@ -9,7 +9,7 @@
       <span class="note">mouse wheel zooms</span>
       <span class="seg">
         <button @click="axis.zoomAt(1 / 1.5, axis.viewport.value / 2)">−</button>
-        <button @click="axis.fit()">fit</button>
+        <button @click="axis.fit()">Fit</button>
         <button @click="axis.zoomAt(1.5, axis.viewport.value / 2)">+</button>
       </span>
     </div>

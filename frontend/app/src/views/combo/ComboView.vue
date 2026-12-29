@@ -9,7 +9,7 @@
           </select>
         </label>
         <label class="flex items-center gap-2">
-          <input v-model="state.allowDrafts" type="checkbox"> Use unvalidated drafts
+          <input v-model="state.allowDrafts" type="checkbox"> Use Unvalidated Drafts
         </label>
       </div>
     </Teleport>
@@ -162,7 +162,7 @@ watchEffect(() => {
 
 const champions = computed(() => Object.fromEntries(SIDES.map(side => {
   const unit = unitOf(fight.value.builds[side], data.value)
-  return [side, { name: unit?.name ?? side, icon: unit?.icon ?? null }]
+  return [side, { name: unit?.name ?? (side === 'blue' ? 'Blue' : 'Red'), icon: unit?.icon ?? null }]
 })) as Record<Side, { name: string; icon: string | null }>)
 
 // The dummy never acts, and the simulation refuses its actions.

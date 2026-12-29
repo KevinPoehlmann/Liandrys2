@@ -9,16 +9,16 @@
           <button ref="unitArea" type="button" class="unit" :title="picking ? 'close the picker' : 'change'" @click="toggleChampions">
             <img v-if="unit" :src="unit.icon" class="portrait" alt="">
             <span v-else class="portrait" />
-            <span>{{ unit?.name ?? 'Pick a champion' }} <span class="note">{{ picking ? '▴' : '▾' }}</span></span>
+            <span>{{ unit?.name ?? 'Pick a Champion' }} <span class="note">{{ picking ? '▴' : '▾' }}</span></span>
           </button>
           <div v-if="build.dummy" class="flex flex-col gap-2">
-            <span class="stepper">Bonus health
+            <span class="stepper">Bonus Health
               <button class="btn" :disabled="!build.dummy.bonusHealth" @click="stepDummy('bonusHealth', -HEALTH_STEP)">−</button>
               <input type="number" :value="build.dummy.bonusHealth" min="0" :step="HEALTH_STEP" class="w-20"
                      @change="setDummy('bonusHealth', $event)">
               <button class="btn" @click="stepDummy('bonusHealth', HEALTH_STEP)">+</button>
             </span>
-            <span class="stepper">Bonus armor and magic resist
+            <span class="stepper">Bonus Armor and Magic Resist
               <button class="btn" :disabled="!build.dummy.bonusResistances" @click="stepDummy('bonusResistances', -RESIST_STEP)">−</button>
               <input type="number" :value="build.dummy.bonusResistances" min="0" :step="RESIST_STEP" class="w-16"
                      @change="setDummy('bonusResistances', $event)">
@@ -32,7 +32,7 @@
               <b>{{ build.level }}</b>
               <button class="btn" :disabled="build.level >= levelCap(roleQuest)" @click="setLevel(build.level + 1)">+</button>
             </span>
-            <span class="stepper">Role quest
+            <span class="stepper">Role Quest
               <span class="flex gap-0.5">
                 <button v-for="role in POSITIONS" :key="role" type="button" class="role" :class="{ on: build.role === role }"
                         :title="roleTitle(role)" @click="pickRole(role)">
@@ -95,7 +95,7 @@
             <img v-for="(rune, row) in page.shards" :key="row" :src="rune ? imageUrl(rune.image) : undefined" class="rune shard"
                  :class="{ empty: !rune }" :title="rune?.name" alt="">
           </span>
-          <span v-if="!build.runes.length && !build.runeTrees.primary" class="note">Pick runes</span>
+          <span v-if="!build.runes.length && !build.runeTrees.primary" class="note">Pick Runes</span>
         </div>
       </div>
     </div>

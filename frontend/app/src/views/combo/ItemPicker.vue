@@ -3,7 +3,7 @@
     <div class="flex items-center gap-2">
       <input ref="field" v-model="query" class="query" type="search" :placeholder="`Search an item for slot ${slot + 1}…`"
              @keydown.enter="pickBest" @keydown.esc="emit('close')">
-      <button type="button" class="btn" :disabled="!selected" @click="emit('clear')">Clear slot</button>
+      <button type="button" class="btn" :disabled="!selected" @click="emit('clear')">Clear Slot</button>
       <button type="button" class="btn ml-auto" @click="emit('close')">Close</button>
     </div>
     <div class="body">
