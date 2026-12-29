@@ -301,15 +301,17 @@ def measured_value(effect: dict) -> float | None:
 def tooltip_numbers(context: Context, tooltips: dict, origin: tuple) -> list[float] | None:
     kind, name = origin[0], origin[1]
     if kind in ("ability", "passive"):
-        found = tooltips["abilities"].get(name, tooltips["abilities"].get(name.lower()))
+        ability = tooltips["abilities"].get(name, tooltips["abilities"].get(name.lower()))
+        found = [ability] if ability is not None else []
     else:
         type_ = {"item": "item", "rune": "rune", "summoner": "summonerspell"}.get(kind)
         ids = [entry["_id"] for entry in context.listings.get(type_, []) if entry["name"] == name]
         group = {"item": "items", "rune": "runes", "summonerspell": "summonerspells"}.get(type_)
-        found = next((tooltips[group][id_] for id_ in ids if id_ in tooltips.get(group, {})), None)
-    if found is None:
+        # The three Primal Smites share their name, and an origin has no id
+        found = [tooltips[group][id_] for id_ in ids if id_ in tooltips.get(group, {})]
+    if not found:
         return None
-    text = " ".join(segment["text"] for line in found["lines"] for segment in line)
+    text = " ".join(segment["text"] for tooltip in found for line in tooltip["lines"] for segment in line)
     return [float(number) for number in re.findall(r"\d+(?:\.\d+)?", text.replace(",", ""))]
 
 

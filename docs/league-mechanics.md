@@ -347,7 +347,7 @@ Page: Practice Tool (section "Dummy"; there is no page of its own)
 Pages: Champion_summoned_units (wiki marks it outdated, last updated V14.22)
 
 - Kinds: clones (Shaco, LeBlanc, Wukong, Neeko: inherit item stats and passives, their attacks are not ability damage), minions (Tibbers, Yorick ghouls, Zyra plants, Heimerdinger turrets, Malzahar voidlings, …; own stats, sometimes scaling with the owner), traps (Teemo, Caitlyn, Jhin, Nidalee, Shaco boxes; ability damage), structures/terrain (Anivia W, Azir sun disc), and "markers" (Zed shadows, Syndra spheres, Azir soldiers) that are not real units.
-- Damage is credited to the owner. Tibbers' aura and Heimerdinger's turrets deal ability damage. Control: commanded (Tibbers, Daisy, clones), autonomous (most minions), uncontrollable (Fiddlesticks effigy, Lissandra R clones).
+- Damage is credited to the owner. Tibbers' aura and Heimerdinger's turrets deal ability damage. Tibbers also triggers Scorchclaw's burn (measured 16.24). Control: commanded (Tibbers, Daisy, clones), autonomous (most minions), uncontrollable (Fiddlesticks effigy, Lissandra R clones).
 - Some pet attacks apply life steal (Tibbers, Daisy, Voidlings — the wiki marks this unexpected).
 - Most pets don't crit (Yorick's ghouls and Maiden deal the same damage at 0 % and 60 % crit chance, owner 2026-12-07); Aphelios' Sentry does (checked in game 2026-12-04). A pet's displayed attack speed isn't necessarily its real one (the Sentry's 0.64 vs. its measured shot gaps).
 

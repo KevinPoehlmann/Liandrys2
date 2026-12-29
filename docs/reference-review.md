@@ -248,9 +248,19 @@ Lower risk, but validated without a full read is possible.
   - [x] Measured (16.24, owner, E's tooltip at level 18 with the attack speed shard): 9 spins with 1 Dagger (1.138), 10 with 2 (1.200), so the shard doesn't count (wiki: only item stats and level growth). New formula variable `item_growth_attackspeed` (decisions), saved in E (unvalidated); simulated 9 and 10
   - [x] Measured (16.24, owner): every spin gives 2 Conqueror stacks (ours only once per cast), but E alone doesn't trigger Electrocute. So the spins share one cast instance and Conqueror makes an exception. Saved (unvalidated) in Conqueror, with its fixture: `cast_cooldown` is 0 while `judgment` runs. The data check knows `judgment` as a buff read from outside its object (`data_checks.FOREIGN_BUFFS`), so it doesn't warn
   - [x] Validate Q, W, E and Conqueror
-- All Smites that get entered need `usable_during_cc` and probably `usable_during_casts` too: all five measured summoner spells have it (see Heal and Barrier)
-- [ ] **Smite**: not entered (base Smite can't hit champions): confirm and write the reason into `assumptions`
-- [ ] **Unleashed Smite**
-- [ ] **Primal Smite** (Scorchclaw, 1101): burn 4 × 32.4
-- [ ] **Primal Smite** (Gustwalker, 1102)
-- [ ] **Primal Smite** (Mosstomper, 1103): shield 360
+- **All Smites**, read against the wiki's notes (Smite and the pets' buffs) and simulated
+  - [x] Found: all four upgrades waited for the end of a stun and of Lux R's cast time (wiki: usable during cast times and channels). Saved (unvalidated): `usable_during_cc`, `usable_during_casts`
+  - [x] The damage to monsters and minions entered with the unit-kind flags; the slow only for champions and pets
+- [x] **Smite**: not entered on purpose (it can't target champions), the reason is in `assumptions`
+- [x] **Unleashed Smite**: 40 true damage, 20 % slow for 2 s, blocked by a spell shield
+  - [x] Validate
+- [x] **Primal Smite** (Scorchclaw, 1101): the script's `CHECK` (burn 4 × 32.4) is harmless: 1.25 % max health per tick, 4 ticks (wiki)
+  - [x] Found: an attack with full Ember against a spell shield lost its burn and used up the shield, so the next Smite went through. The spell's `blocked_by_spell_shield` also covered its Ember rule; the wiki names only Smite itself as blocked. Saved (unvalidated): the flag is off on that rule
+  - [x] Measured (16.24, owner), nothing to change: the first burn tick lands with the hit, the slow lasts 3 s (CDragon, tooltip; the wiki says 2)
+  - [x] Measured (16.24, owner): Tibbers' damage triggers the burn, again about 17 s later (ours excluded pet damage). Saved (unvalidated): the trigger takes pet damage like Liandry's; simulated 16.8 s
+  - [x] Measured (16.24, owner): the spell shield stays up after an attack with full Ember and the burn still comes, as now simulated
+  - [x] Validate
+- [x] **Primal Smite** (Gustwalker, 1102): only the active counts, the movement speed needs brush
+  - [x] Validate
+- [x] **Primal Smite** (Mosstomper, 1103): shield 200 up to level 10, 220 at 11, 360 at 18, as in the wiki and the tooltip. The script's `CHECK` was its own bug (it read the first Primal Smite's tooltip), fixed
+  - [x] Validate
