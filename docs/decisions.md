@@ -1018,3 +1018,9 @@ The owner checked the whole reference set (test group, pilot, Smite: 14 champion
 - ✅ **New optional fields, no migration:** `Stage.usable_during_casts`, `PetAttack.windup_max` (Tibbers' windup stops growing at 0.4 s; rejected: the windup in seconds, which doesn't fit the enrage), `Damage.ignores_on_hit_factor` (Purge doesn't halve Urgot's shotgun; rejected: deriving it from the "Ability damage" tag, since a forgotten tag would count fully unnoticed), `AttackDamage.dmg_type` (Takedown is basic and ability damage)
 - ✅ **`assumptions` hold only what we assumed, added or read differently** (owner): sources of literals, deviations from tooltip or wiki, readings of unclear texts, `Not entered`, `Unverified`. The final pass removed 14 lines and shortened 45 in 18 objects that only confirmed the data or were outdated; the objects stayed validated, since no rule changed and the check gave the same results before and after
 - Accepted differences: effects that wait for the next 0.264 s buff update come up to 0.27 s later in game (Vladimir W's ticks), and Tibbers' first aura hit comes 0.18 s earlier in game (one sample), decisions "DoT intervals stay nominal". Open points are in the ROADMAP backlog ("Locks after the cast time", "Positions", rules that run only when blocked)
+
+### Docs cleanup
+
+- ✅ **`CLAUDE.md` is an overview with pointers** (every chat loads it): the long paragraphs (patches, ability system, simulation) are a few sentences now that name the section with the details. All of those details were already in this file or in `ability-system.md`
+- ✅ **Measurements have their own file with a template** (`docs/measuring.md`): protocol, what each result would mean, control run, table. Out of `league-mechanics.md`, so a chat that plans a measurement reads one short file; the measured cast timings stay there
+- This file stays whole (~300 KB): chats list its headings and read one section, so its length costs nothing

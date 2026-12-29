@@ -299,7 +299,7 @@ An attack speed buff given at the end of a cast doesn't speed up the attack star
 
 **Animation locks:** the wiki's cast time is the lock for most abilities. Some abilities lock longer than their cast time unless the animation is canceled (Riven's Q with a move command), and the wiki has no numbers for that; CommunityDragon's `spellTotalTime` looks like a default value. Riven's Q has measured locks without a cancel (16.24: 0.462 s after Q1/Q2, 0.297 s after Q3's hit); move cancels showed no measurable gain by hand, so there is no cancel input.
 
-**Measuring protocol** (for every timing measurement): Practice Tool, recorded at 60 fps (or a replay in slow motion), stepped frame by frame. Note the frame the cast animation starts and the frame the effect shows (damage number, debuff icon, missile leaving the hand); the difference is the time. The cast bar (shown for many abilities) disappears at the end of the lock, which is what CommunityDragon's record holds; note it too, since the effect can come earlier. ±1 frame ≈ 0.017 s, finer than a server tick (0.033 s), and the game lands an effect on the first tick at or after its time, so 0.25 s shows as 0.264 s. A target dummy close by keeps travel time out unless travel is what is measured.
+**Measuring:** the protocol and the template for measurements are in [measuring.md](measuring.md).
 
 **Measured cast timings** (16.23, times from the cast start). The `CDragon` column says which field held the measured value; InstantCast means the slot spell itself has no lock.
 

@@ -45,10 +45,6 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-complete). Th
 
 ## Phase 5: User side V1
 
-Passing the build into the simulation and the error display moved before the Phase 4 pilot.
-
-**Order:** simulation and format changes first (they change what gets stored and what the UI has to show, and the Phase 6 drafts should learn the final format), then the UI design, then the Vue work. The pilot review needs the format changes and the scenario inputs, then runs alongside the rest.
-
 ### 5a: Simulation and formats (backend)
 
 All steps done (decisions "Timeline" to "What the user sees when something can't run"), incl. the Practice Tool check of Hijack.
@@ -59,33 +55,10 @@ All steps done (decisions "UI design"). The mockups stay in `docs/mockups/` as t
 
 ### 5c: User UI (Vue, TypeScript)
 
-Node 26, the user API for the new UI and the role quests done (decisions "Node 26", "User API for the new UI", "Role quests").
-
-**Order** (decisions "UI design"): the backend changes the new UI needs come first, bundled, then the new UI's skeleton, so no UI work lands in the old layout. The review of the reference set starts once the skeleton and the scenario inputs work.
-
-- [x] Skeleton of the new UI as in mockup B (decisions "UI design"): compact matchup, combo timeline (lanes with blocks as long as the action, delay by dragging/typing/"start at" with the preview line, CC/cooldown/buff layers, mouse wheel zooms), one chart on the same time axis with one crosshair. The UI state holds a **list of variants** from the start (see "Variants"). Charge time: slider and dragging the block's edge were both built in the mockup, keep whichever feels better. Request handling and old findings go in here, since the fetch layer is rebuilt anyway:
-  - Progress (decisions "New UI skeleton"): done are the TS core (`frontend/app/src/views/combo/`: API types, variant state, lane layout, time axis, chart series, with tests), the timeline (lanes, palette, detail panel, dragging, "start at", wheel zoom), the chart (own SVG on the shared axis, crosshair with tooltip, tiles, legend with totals) and the matchup with the setup area (legacy pickers until "Setup panel"); the new view is `/`, the old one is gone, and the stat timeline (health line, stats at the crosshair)
-  - ✅ Show the response's `warnings` and mark the failing combo action from the error's `action_index`
-  - ✅ Ignore outdated simulation responses (`keepLatest` in `utils/fetch.ts`)
-  - ✅ Re-check the 2026-10 review of the user app (gone with the old view)
-  - ✅ Remove the unused `axios` (with `chart.js`/`vue-chartjs`)
-  - ✅ The stats at the crosshair's moment: stat timeline in the response (decisions "New UI skeleton")
-- [x] Scenario inputs in the UI: stack configuration (e.g. Veigar Q kills) and checkboxes like "wall behind the target" (Vayne E `terrain`), plus the per-cast inputs in the detail panel (decisions "Scenario inputs in the UI")
-- [x] Review of the reference set (decisions "Reference review"): test group, pilot and Smite, 39 objects, all validated; the set Phase 6 measures the drafts against and the draft skill copies as examples. `scripts/check_reference.py` stays as its check
-- [x] Setup panel (decisions "Setup panel"): target dummy, champion picker, side marking, item search with stat filter, summoner spell and rune pickers, tooltips, stats panel
-- [x] Champion filter by position and class (decisions "Champion filter")
-- [x] Item and summoner spell picking (decisions "Item and summoner spell picking"): item groups, requirements, champion-bound items, role quest slot with the 7th slot, one summoner spell per build
-- [x] Smite upgrades (decisions "Smite upgrades"): Unleashed Smite and the three Primal Smites, reviewed and validated with the reference set
-- [x] Crits (decisions "Crits"): formula variable `crit`, Garen Q's partial crit, the odds of k crits in the detail panel
-- [x] Charts per actor (decisions "Charts per actor"): pets as actors, damage taken and healing per actor, damage dealt only to the other champion
-- [x] Item contribution (decisions "Item contribution"): leave-one-out as DPS per 1000 gold (per second until the combo's last action ends; damage taken: health left), the coloring "by item" split in proportion, the "without" line; exact Shapley in the backlog
-- [x] Variants in the UI (decisions "Variants"): one side compares two variants (build, combo, own patch) against the other side's one: a second card in the matchup, a lane each, a chart pill each, the other fight as a total line and a table
+All steps done (decisions "Node 26" to "Reference review").
 
 ### 5d: Close
 
-- [ ] **Clean up the docs** (every chat loads or reads them, so shorter files save context):
-  - `CLAUDE.md`: cut the long paragraphs ("Patch versioning" first) to a few sentences with a link; before cutting, make sure the details are in `docs/decisions.md`
-  - A fixed template for Practice Tool measurements: level, attack speed, distance, when to click, a control run, and a table to fill in
 - [ ] **UI polish to the owner's taste:** the look (colors, spacing, sizes, order) once all parts of 5c are in, so nothing gets polished twice; handling and behavior get fixed right away in the step that built them. Collect here what comes up while using it:
   - Champion picker: the owner's notes (written in that step's chat)
   - Combo timeline: an action during another cast (Lux E's detonation during R) is drawn after that cast, because blocks never cover each other (`placedBlocks`); its times are right
