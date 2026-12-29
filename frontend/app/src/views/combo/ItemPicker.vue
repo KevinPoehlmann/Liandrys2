@@ -111,7 +111,8 @@ function pickBest() {
 .filter.on { border-color: var(--accent); background: var(--panel2); color: var(--text); }
 .filter img { width: 20px; height: 20px; }
 .reset { font-size: 11px; }
-.list { flex: 0 1 620px; min-width: 0; max-height: 440px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+/* The right padding takes a long name in the last column (Morellonomicon), which would bring a horizontal scrollbar. */
+.list { flex: 0 1 620px; min-width: 0; padding-right: 8px; max-height: 440px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 h5 { margin: 0 0 4px; font-size: 11px; color: var(--muted); }
 .detail { flex: 1 1 240px; min-width: 200px; max-height: 440px; overflow-y: auto; display: flex; flex-direction: column;
   gap: 8px; padding-left: 12px; border-left: 1px solid var(--line); font-size: 13px; }

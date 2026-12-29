@@ -1,3 +1,13 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Thin scrollbars in the theme's colors, for the page and every list. The page's own background shows through its
+   transparent track, so <html> needs the theme's too. */
+:root { --scroll-thumb: #94a3b8; background: theme('colors.white'); }
+:root.dark { --scroll-thumb: #475569; background: theme('colors.gray.900'); }
+* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+@supports not (scrollbar-color: auto) {
+  *::-webkit-scrollbar { width: 8px; height: 8px; }
+  *::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 4px; }
+}

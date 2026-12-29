@@ -1,5 +1,5 @@
 <template>
-  <div class="picker">
+  <div class="picker" @keydown.esc="emit('close')">
     <div class="flex flex-wrap items-center gap-3">
       <input ref="field" v-model="query" class="query" type="search" placeholder="Search a champion…" @keydown.enter="pickFirst">
       <div class="filter-row">
@@ -41,7 +41,7 @@ import { type ChampionFilter, CLASSES, CLASS_ICONS, POSITIONS, POSITION_ICONS, P
 import { normalize, search } from './search'
 
 const props = defineProps<{ champions: ChampionEntry[]; selected: string | null; dummy: boolean }>()
-const emit = defineEmits<{ pick: [champion: ChampionEntry]; dummy: [] }>()
+const emit = defineEmits<{ pick: [champion: ChampionEntry]; dummy: []; close: [] }>()
 
 const query = ref('')
 const filter = reactive<ChampionFilter>({ position: null, championClass: null })
@@ -60,8 +60,9 @@ function pickFirst() {
 </script>
 
 <style scoped>
-.picker { display: flex; flex-direction: column; gap: 8px; }
-.query { width: 100%; max-width: 280px; }
+/* As wide and high as the item shop's list: a narrower grid is easier to scan. */
+.picker { display: flex; flex-direction: column; gap: 8px; max-width: 620px; }
+.query { flex: 1 1 180px; min-width: 0; }
 .filter-row { display: flex; gap: 2px; }
 .divider { width: 1px; height: 22px; background: var(--line); }
 .filter { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 6px; border: 1px solid transparent; }
@@ -69,5 +70,6 @@ function pickFirst() {
 .filter.on { border-color: var(--accent); background: var(--panel2); }
 .filter img { width: 22px; height: 22px; filter: grayscale(1); opacity: .55; }
 .filter:hover img, .filter.on img { filter: none; opacity: 1; }
-.pick-grid { max-height: 260px; overflow-y: auto; }
+.picker .pick-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); max-height: 440px; overflow-y: auto; }
+.picker .pick img { width: 64px; height: 64px; }
 </style>

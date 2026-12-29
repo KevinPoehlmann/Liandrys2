@@ -1,12 +1,12 @@
 <template>
-  <!-- The stats sit right of the build; the item shop and the summoner spell and rune pickers open below the row of
-       items, summoner spells and runes, so they get the whole width; one at a time. -->
+  <!-- The stats sit right of the build; the champion, item, summoner spell and rune pickers open below the row of
+       what they fill, so they get the whole width; one at a time. -->
   <div class="setup" :class="side" :style="background">
     <div class="build">
       <div class="wide">
         <h4>{{ build.dummy ? 'Target dummy' : 'Champion and level' }}</h4>
         <div class="flex flex-wrap items-start gap-4">
-          <button type="button" class="unit" :title="picking ? 'close the picker' : 'change'" @click="picking = !picking">
+          <button ref="unitArea" type="button" class="unit" :title="picking ? 'close the picker' : 'change'" @click="toggleChampions">
             <img v-if="unit" :src="unit.icon" class="portrait" alt="">
             <span v-else class="portrait" />
             <span>{{ unit?.name ?? 'Pick a champion' }} <span class="note">{{ picking ? '▴' : '▾' }}</span></span>
@@ -59,8 +59,6 @@
             <span class="note">{{ spentPoints }} / {{ build.level }} points</span>
           </div>
         </div>
-        <ChampionPicker v-if="picking" class="mt-3" :champions="data.champions" :selected="build.championId" :dummy="!!build.dummy"
-                        @pick="pickChampion" @dummy="pickDummy" />
       </div>
       <div ref="itemArea" class="equipment" @click="openShop(null)">
         <h4>Items</h4>
@@ -103,7 +101,9 @@
     </div>
     <StatsPanel :setup="setup" class="stats" />
     <div v-if="panel" ref="panelArea" class="wide">
-      <ItemPicker v-if="panel.kind === 'items'" :items="shopItems" :slot="panel.slot" :selected="build.items[panel.slot]"
+      <ChampionPicker v-if="panel.kind === 'champion'" :champions="data.champions" :selected="build.championId" :dummy="!!build.dummy"
+                      @pick="pickChampion" @dummy="pickDummy" @close="panel = null" />
+      <ItemPicker v-else-if="panel.kind === 'items'" :items="shopItems" :slot="panel.slot" :selected="build.items[panel.slot]"
                   :tooltips="tooltips?.items ?? null" :blocker="blockerFor(panel.slot)" @pick="pickItem"
                   @clear="build.items[panel.slot] = null" @close="panel = null" />
       <SummonerPicker v-else-if="panel.kind === 'spells'" :options="spellChoices" :slot="panel.slot" :selected="build.summonerspells"
@@ -154,7 +154,6 @@ const shownInputs = computed(() => scenarioInputs(props.setup?.inputs ?? []))
 
 const champion = computed(() => props.data.champions.find(c => c.champion_id === props.build.championId) ?? null)
 const unit = computed(() => unitOf(props.build, props.data))
-const picking = ref(!unit.value)
 // The side's tint over the champion's splash art, so it's clear whose setup is open; the text side stays plain.
 const background = computed(() => unit.value?.splash
   ? { backgroundImage: `linear-gradient(90deg, var(--tint) 40%, color-mix(in srgb, var(--tint) 70%, transparent)), url(${unit.value.splash})` }
@@ -165,13 +164,13 @@ function pickChampion(picked: ChampionEntry) {
   props.build.dummy = null
   props.build.abilityPoints = defaultPoints(picked, props.build.level)
   if (props.build.summonerspells.every(s => s === null)) props.build.summonerspells = ['SummonerFlash', 'SummonerDot']
-  picking.value = false
+  panel.value = null
 }
 
 function pickDummy() {
   props.build.dummy ??= { bonusHealth: 0, bonusResistances: 0 }
   props.build.championId = null
-  picking.value = false
+  panel.value = null
 }
 
 const HEALTH_STEP = 100
@@ -204,9 +203,12 @@ function step(slot: Slot, by: 1 | -1) {
   if (canStep(slot, by)) props.build.abilityPoints[slot] += by
 }
 
-type Panel = { kind: 'items' | 'spells'; slot: number } | { kind: 'runes' }
-const panel = ref<Panel | null>(null)
+type Panel = { kind: 'items' | 'spells'; slot: number } | { kind: 'champion' | 'runes' }
+const panel = ref<Panel | null>(unit.value ? null : { kind: 'champion' })
+const picking = computed(() => panel.value?.kind === 'champion')
+const toggleChampions = () => { panel.value = picking.value ? null : { kind: 'champion' } }
 const panelSlot = (kind: 'items' | 'spells') => panel.value?.kind === kind ? panel.value.slot : null
+const unitArea = ref<HTMLElement | null>(null)
 const itemArea = ref<HTMLElement | null>(null)
 const spellArea = ref<HTMLElement | null>(null)
 const runeArea = ref<HTMLElement | null>(null)
@@ -214,7 +216,7 @@ const panelArea = ref<HTMLElement | null>(null)
 
 function closeOnOutsideClick(event: PointerEvent) {
   const target = event.target as Node
-  if ([itemArea, spellArea, runeArea, panelArea].some(area => area.value?.contains(target))) return
+  if ([unitArea, itemArea, spellArea, runeArea, panelArea].some(area => area.value?.contains(target))) return
   panel.value = null
 }
 onMounted(() => document.addEventListener('pointerdown', closeOnOutsideClick))
