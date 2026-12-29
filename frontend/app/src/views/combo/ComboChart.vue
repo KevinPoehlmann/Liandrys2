@@ -1,31 +1,35 @@
 <template>
   <div>
     <div class="toolbar">
-      <template v-for="actor in actors" :key="actor">
-        <!-- The compared side has a pill per variant; picking one shows its fight. -->
-        <template v-if="actor === comparedSide">
-          <button v-for="f in comparisons" :key="f.key" class="pill flex items-center gap-1"
-                  :class="{ on: view.actor === actor && f.active }" @click="chooseFight(actor, f)">
-            <img v-if="f.icon" :src="f.icon" class="icon tiny" alt="">{{ f.name }}
+      <div class="end">
+        <template v-for="actor in actors" :key="actor">
+          <!-- The compared side has a pill per variant; picking one shows its fight. -->
+          <template v-if="actor === comparedSide">
+            <button v-for="f in comparisons" :key="f.key" class="pill flex items-center gap-1"
+                    :class="{ on: view.actor === actor && f.active }" @click="chooseFight(actor, f)">
+              <img v-if="f.icon" :src="f.icon" class="icon tiny" alt="">{{ f.name }}
+            </button>
+          </template>
+          <button v-else class="pill flex items-center gap-1"
+                  :class="{ on: view.actor === actor, pet: actor !== teamOf(actor) }" @click="choose(actor)">
+            <img v-if="actor === teamOf(actor) && champions[teamOf(actor)].icon" :src="champions[teamOf(actor)].icon!"
+                 class="icon tiny" alt="">{{ actorName(actor, names) }}
           </button>
         </template>
-        <button v-else class="pill flex items-center gap-1"
-                :class="{ on: view.actor === actor, pet: actor !== teamOf(actor) }" @click="choose(actor)">
-          <img v-if="actor === teamOf(actor) && champions[teamOf(actor)].icon" :src="champions[teamOf(actor)].icon!"
-               class="icon tiny" alt="">{{ actorName(actor, names) }}
-        </button>
-      </template>
+      </div>
       <span class="seg">
         <button v-for="(label, mode) in MODES" :key="mode" :class="{ on: options.mode === mode }"
                 @click="options.mode = mode">{{ label }}</button>
       </span>
-      <span class="seg">
-        <button v-for="(label, group) in groups" :key="group" :class="{ on: options.group === group }"
-                @click="options.group = group">{{ label }}</button>
-      </span>
-      <label v-if="options.mode === 'taken'" class="note flex items-center gap-1">
-        <input v-model="options.mitigated" type="checkbox"> mitigated
-      </label>
+      <div class="end">
+        <label v-if="options.mode === 'taken'" class="note flex items-center gap-1">
+          <input v-model="options.mitigated" type="checkbox"> Mitigated
+        </label>
+        <span class="seg ml-auto">
+          <button v-for="(label, group) in groups" :key="group" :class="{ on: options.group === group }"
+                  @click="options.group = group">{{ label }}</button>
+        </span>
+      </div>
     </div>
 
     <table v-if="response && rows.length" class="compare">
@@ -183,8 +187,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{ contribution: [side: Side | null]; show: [fightKey: string] }>()
 
-const MODES = { dealt: 'damage dealt', taken: 'damage taken', healing: 'healing & shielding' } as const
-const GROUPS = { ability: 'by ability', type: 'by damage type', item: 'by item' } as const
+const MODES = { dealt: 'Damage Dealt', taken: 'Damage Taken', healing: 'Healing & Shielding' } as const
+const GROUPS = { ability: 'Abilities', type: 'Damage Type', item: 'Items' } as const
 // Healing has no damage type.
 const groups = computed(() =>
   options.value.mode === 'healing' ? { ability: GROUPS.ability, item: GROUPS.item } : GROUPS)
@@ -351,6 +355,13 @@ const tooltip = computed(() => {
 
 <style scoped>
 .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.toolbar .pill, .toolbar .seg button { padding: 4px 12px; font-size: 13px; }
+.toolbar .note { font-size: 13px; }
+/* Equally wide ends center what's between them; an end with more in it than fits pushes it aside instead of overlapping. */
+.end { flex: 1 1 0; min-width: max-content; display: flex; align-items: center; gap: 6px; }
+@media (max-width: 700px) {
+  .end { flex-basis: 100%; min-width: 0; flex-wrap: wrap; }
+}
 .icon.tiny { width: 16px; height: 16px; border-radius: 3px; }
 .pill.pet { font-size: 12px; margin-left: -2px; }
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }

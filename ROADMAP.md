@@ -63,7 +63,6 @@ All steps done (decisions "Node 26" to "Reference review").
   - Combo timeline: an action during another cast (Lux E's detonation during R) is drawn after that cast, because blocks never cover each other (`placedBlocks`); its times are right
   - Combo timeline: show a recast as one (Lux' second E looks like a new E today), e.g. a mark on the block, the stage's own icon (`Stage.icon`) or a link to its first cast. The response doesn't say which stage ran, so `ActionTiming` needs the stage's index first (a small response addition)
   - Item shop: the order of the stat filters like the in-game shop (a screenshot from the game), an icon for "Has an active"; what the detail column on the right shows and how (today name, gold, stats; the description comes with the tooltips)
-  - Chart: the "by ability / by damage type" switch to the right edge of the toolbar
 - [x] Raspberry Pi dev deploy (decisions "Raspberry Pi dev deploy"): `scripts/deploy-pi.sh code|data|all`; the production build at the end of Phase 6
 
 ## Phase 6: AI drafts, improved and scaled
@@ -103,6 +102,7 @@ Riot's rules (read 2026-12-14/16: developer.riotgames.com `/policies/general`, `
 - [ ] The production setup from Phase 6 runs on the Pi; check from outside that only the user UI and user API answer
 - [ ] Name and domain before buying one: Legal Jibber Jabber forbids domains, social accounts and search keywords with Riot's trademarks or character names, and Riot logos anywhere without a written license. "Liandrys" (an item name) is a gray area: ask Riot, or pick a neutral name
 - [ ] Footer, readily visible, with both notices (exact texts from the pages): the General Policies' "… isn't endorsed by Riot Games …" and Legal Jibber Jabber's "… was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project."
+- [ ] Remove "Use unvalidated drafts" from the header once the beta is over (owner): users get validated data only
 - [ ] Credit the sources: Data Dragon, CommunityDragon, the League wiki (check its license, likely CC BY-SA: attribution and share-alike for copied text)
 - [ ] Register as a production product in the Developer Portal: a detailed description, the link to the running site; name CommunityDragon and the wiki openly (Riot asks for "supported services"), ask about the name and about donations (below)
 - [ ] Money only once the status is "Approved" or "Acknowledged", with a free tier that stays. Ads: allowed for an individual (not a company). Donations: the General Policies allow them for registered products, Legal Jibber Jabber forbids crowdfunding without a license (except a Riot API key granted for the project); the pages don't reconcile this, so ask
