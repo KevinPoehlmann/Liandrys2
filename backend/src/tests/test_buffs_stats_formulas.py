@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from src.server.models.champion import Champion
-from src.server.models.enums import TICK_SECONDS, ActionType, Actor, EffectType, Stat, StatMode, to_ticks
+from src.server.models.enums import TICK_SECONDS, ActionType, Actor, EffectType, Stat, StatMode, stat_growth, to_ticks
 from src.server.models.request import Action, Rank
 from src.server.models.rule import Buff, Input, Rule, SlowedWhile, StatModifier
 from src.server.simulation.character import Character, ShieldInstance
@@ -68,6 +68,20 @@ def test_base_attackspeed_leaves_out_the_growth(load_champion):
     assert evaluate_formula("base_attackspeed", context) == vayne.champion.attackspeed
     assert evaluate_formula("attackspeed", context) == pytest.approx(
         vayne.champion.attackspeed + vayne.champion.attackspeed_ratio * evaluate_formula("bonus_attackspeed", context))
+
+
+def test_item_growth_attackspeed_leaves_out_buffs(load_champion, load_item):
+    # Garen E's spins count only item stats and level growth.
+    champion = load_champion("vayne")
+    champion.passive.buffs.append(modifiers(StatModifier(stat=Stat.ATTACKSPEED_P, formula="0.3")))
+    item = load_item("sheen")
+    item.stats[Stat.ATTACKSPEED_P] = 0.1
+    vayne = Character(champion, 6, Rank(q=1, w=1, e=1, r=1), [item])
+    vayne.apply_buff("modifier", vayne, 1, 0)
+    context = FormulaContext(source=vayne)
+    growth = vayne.champion.attackspeed_per_lvl * stat_growth(6)
+    assert evaluate_formula("item_growth_attackspeed", context) == pytest.approx(growth + 0.1)
+    assert evaluate_formula("bonus_attackspeed", context) == pytest.approx(growth + 0.4)
 
 
 REVD_UP = Buff(name="revd_up", duration="2.5", max_stacks=3, stack_decay="1")

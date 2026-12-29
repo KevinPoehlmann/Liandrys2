@@ -4,6 +4,7 @@ import pytest
 
 from src.server.models.enums import ActionType, Actor, DamageSubType, EffectType, OriginKind, Stat, to_ticks
 from src.server.models.request import Action, Rank
+from src.server.models.rule import Buff
 from src.server.models.rune import Rune
 from src.server.models.summonerspell import Summonerspell
 from src.server.simulation.character import Character
@@ -225,6 +226,21 @@ class TestConquerorStacks():
                  if result.origin.name == "W" and result.type_ == EffectType.DAMAGE]
         assert len(ticks) == 4
         assert (conqueror.start, conqueror.end, conqueror.stacks) == (ticks[0], ticks[0] + to_ticks(5), [(ticks[0], 2)])
+
+
+    def test_every_spin_of_garens_judgment_stacks(self, load_champion):
+        # Bushwhack's ticks stand in for the spins: one cast that hits several times while `judgment` runs.
+        champion = load_champion("nidalee")
+        champion.passive.buffs.append(Buff(name="judgment"))
+        nidalee = Character(champion, 6, Rank(q=0, w=1, e=0, r=1), [], runes=[load_rune("conqueror")])
+        nidalee.apply_buff("judgment", nidalee, 1, 0)
+        sim = Simulation(nidalee, character(load_champion, "darius"))
+        response = sim.do_combo([blue(ActionType.W)])
+
+        ticks = [event.tick for event in response.effect_list for result in event.result if result.type_ == EffectType.DAMAGE]
+        [conqueror] = [record for record in response.buffs if record.name == "conqueror"]
+        assert len(ticks) > 1
+        assert conqueror.stacks == [(tick, 2 * count) for count, tick in enumerate(ticks, start=1)]
 
 
     def test_heals_from_the_hit_after_the_12th_stack(self, load_champion):

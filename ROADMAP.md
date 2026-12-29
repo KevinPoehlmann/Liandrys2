@@ -89,6 +89,8 @@ Node 26, the user API for the new UI and the role quests done (decisions "Node 2
   - A fixed template for Practice Tool measurements: level, attack speed, distance, when to click, a control run, and a table to fill in
 - [ ] **UI polish to the owner's taste:** the look (colors, spacing, sizes, order) once all parts of 5c are in, so nothing gets polished twice; handling and behavior get fixed right away in the step that built them. Collect here what comes up while using it:
   - Champion picker: the owner's notes (written in that step's chat)
+  - Combo timeline: an action during another cast (Lux E's detonation during R) is drawn after that cast, because blocks never cover each other (`placedBlocks`); its times are right
+  - Combo timeline: show a recast as one (Lux' second E looks like a new E today), e.g. a mark on the block, the stage's own icon (`Stage.icon`) or a link to its first cast. The response doesn't say which stage ran, so `ActionTiming` needs the stage's index first (a small response addition)
   - Scrollbars in the page's style (they stand out today): thin, in the theme's colors (`scrollbar-width`/`scrollbar-color`, `::-webkit-scrollbar` for older browsers), for light and dark
   - Item shop: the order of the stat filters like the in-game shop (a screenshot from the game), an icon for "Has an active"; what the detail column on the right shows and how (today name, gold, stats; the description comes with the tooltips)
   - Distance: move it somewhere else (where is open)

@@ -28,6 +28,8 @@ from src.server.simulation.simulation import Simulation
 
 Container = Ability | Passive
 NAME = re.compile(r"(?:\b([a-z]\w*)\.)?\b([A-Za-z_]\w*)")
+# Buffs that formulas of other objects read on purpose: Garen's spins each stack Conqueror.
+FOREIGN_BUFFS = {"judgment"}
 NOT_FORMULAS = {"assumptions", "description"}
 SETUP = "setup"  # building the characters and the start of the fight, before any action
 
@@ -268,7 +270,7 @@ def static_warnings(document: BaseModel) -> list[str]:
             warnings.append(f"{label}: the cooldown uses {COOLDOWN_MULTIPLIER} (directly or through a named value), "
                             "but the simulation applies ability haste to the cooldown again")
         hand_made = container.dict(include=container.HAND_MADE - NOT_FORMULAS)
-        unknown = sorted(_buff_names({name for text in _strings(hand_made) for _, name in names_read(text)}) - known_buffs)
+        unknown = sorted(_buff_names({name for text in _strings(hand_made) for _, name in names_read(text)}) - known_buffs - FOREIGN_BUFFS)
         if unknown:
             warnings.append(f"{label}: formulas read buffs nobody here defines (0 then, a typo?): {', '.join(unknown)}")
         warnings += [f"{label}: {problem}" for problem in _dead_references(container, known_buffs, many_inputs)]

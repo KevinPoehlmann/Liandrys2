@@ -162,6 +162,8 @@ class Simulation():
         self.last_action_tick: int = 0
         # Per champion: the end of its previous action (its start if the windup can be cancelled); the next delay counts from it.
         self.lane_ticks: dict[Actor, int] = {Actor.BLUE: 0, Actor.RED: 0}
+        # Per champion: the start and slot of its previous action; the delay of an action usable during casts counts from it.
+        self.lane_casts: dict[Actor, tuple[int, ActionType]] = {}
         # The previous action's channel: slots it doesn't allow count from its end (or break) instead.
         self.lane_channels: dict[Actor, ChannelEnd] = {}
         self.deaths: dict[Actor, int] = {}
@@ -355,9 +357,14 @@ class Simulation():
 
     def _lane_tick(self, action: Action) -> int:
         character, channel = self.actors[action.actor], self.lane_channels.get(action.actor)
-        if channel is None or character.slot_matches(character.resolve_slot(action.action_type), channel.exceptions):
-            return self.lane_ticks[action.actor]
-        return channel.end
+        slot = character.resolve_slot(action.action_type)
+        if channel is not None and not character.slot_matches(slot, channel.exceptions):
+            return channel.end
+        if action.actor in self.lane_casts:
+            cast_start, casting = self.lane_casts[action.actor]
+            if character.usable_during_cast(slot, casting, cast_start):
+                return cast_start
+        return self.lane_ticks[action.actor]
 
 
     def _check_actor(self, actor: Actor) -> None:
@@ -527,8 +534,10 @@ class Simulation():
             self.windups[action.actor] = Windup(cast, start, end, character.windup_uncancellable(), requested)
         # The clock stays at the start: only the caster waits for its cast time or windup, the enemy acts meanwhile.
         # Slots that cancel the windup may start right away, and the next delay counts from the start then.
-        character.lock(end, action_effect.windup_cancel)
-        self.lane_ticks[action.actor] = start if action_effect.windup_cancel else end
+        character.lock(end, action_effect.windup_cancel, casting=action.action_type)
+        # An action during another cast time doesn't pull the lane back before that cast's end.
+        self.lane_ticks[action.actor] = start if action_effect.windup_cancel else max(self.lane_ticks[action.actor], end)
+        self.lane_casts[action.actor] = (start, action.action_type)
         self.lane_channels.pop(action.actor, None)
         if action_effect.channel:
             self.lane_channels[action.actor] = action_effect.channel

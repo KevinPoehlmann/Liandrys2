@@ -74,6 +74,12 @@ INVENTORY_SLOTS = (ActionType.I1, ActionType.I2, ActionType.I3, ActionType.I4, A
 ITEM_SLOTS = (*INVENTORY_SLOTS, ActionType.ROLE_QUEST)
 
 
+class Lock(NamedTuple):
+    until: int
+    exceptions: set[ActionType]  # slots that may start anyway
+    casting: ActionType | None = None  # the slot whose cast time or windup this is; `Stage.usable_during_casts` ignores those
+
+
 class Recast(NamedTuple):
     """A pending recast: the stage it casts next and the ticks of the casts its window can count from."""
     stage: int
@@ -213,7 +219,7 @@ class Character():
         self.active_buffs: dict[str, BuffInstance] = {}
         self.pets: list[Character] = []  # every pet it summoned, also expired ones
         self.pending_cooldowns: dict[str, ActionType] = {}  # buff -> slot whose cooldown starts when the buff ends
-        self.locks: list[tuple[int, set[ActionType]]] = []  # (until, slots that may start anyway)
+        self.locks: list[Lock] = []
         self.recasts: dict[ActionType, Recast] = {}  # while a recast is possible
         self.single_use_ends: dict[str, int | None] = {}  # a single-use buff's own end, while a recast window cuts it short
         self.max_hp: float = self.get_stat(Stat.HP)  # the maximum `current_hp` last followed (follow_max_hp)
@@ -929,13 +935,13 @@ class Character():
         pay = PayCostAction(type_=RuleActionType.PAY_COST, props=PayCostProps(resource=ability.cost_resource, amount=ability.cost))
         return [RuleEvent(rule=Rule(actions=[pay]), slot=action.action_type, owner=action.actor, target=action.target)]
 
-    def lock(self, until: int, exceptions: set[ActionType]) -> None:
+    def lock(self, until: int, exceptions: set[ActionType], casting: ActionType | None = None) -> None:
         # Locks add up instead of replacing each other: a windup cancel during a dash doesn't cut the dash short.
-        self.locks = [lock for lock in self.locks if lock[0] > self.current_tick] + [(until, exceptions)]
+        self.locks = [lock for lock in self.locks if lock.until > self.current_tick] + [Lock(until, exceptions, casting)]
 
     def cut_lock(self, until: int, tick: int) -> None:
         """An interrupted windup, channel or dash: its lock (the one ending at `until`) ends now."""
-        self.locks = [(tick if end == until else end, exceptions) for end, exceptions in self.locks]
+        self.locks = [lock._replace(until=tick) if lock.until == until else lock for lock in self.locks]
 
     def status_applied(self, statuses: Iterable[StatusType], tick: int) -> bool:
         """Whether one of the statuses landed in this tick (an interrupt reacts only to a CC that lands meanwhile)."""
@@ -954,7 +960,7 @@ class Character():
         return base_value + scaling_value * stat_growth(self.level)
 
     def _get_bonus_stat(self, stat: Stat) -> float:
-        values = [item.stats[stat] for item in self.items if stat in item.stats]
+        values = self._item_values(stat)
         percents = []
         # A modifier formula evaluates all stats, including the one being modified. The guard stops that recursion.
         if stat not in self.evaluating_stat:
@@ -974,6 +980,13 @@ class Character():
         flat = sum(values) + self._adaptive_share(stat) + self._bonus_growth(stat)
         # Percent modifiers scale the whole bonus, buffs included, and add up among themselves (Fishbones).
         return flat * (1 + sum(percents))
+
+    def _item_values(self, stat: Stat) -> list[float]:
+        return [item.stats[stat] for item in self.items if stat in item.stats]
+
+    def get_item_growth_attackspeed(self) -> float:
+        """The bonus attack speed from item stats and level growth alone, without runes, passives and buffs."""
+        return sum(self._item_values(Stat.ATTACKSPEED_P)) + self._bonus_growth(Stat.ATTACKSPEED_P)
 
     def _bonus_growth(self, stat: Stat) -> float:
         # Attack speed growth per level counts as bonus attack speed, unlike the growth of other stats.
@@ -1376,9 +1389,11 @@ class Character():
         return earliest, math.inf if math.isinf(window) else opened + to_ticks(window)
 
     def _action_delay(self, action_type: ActionType, tick: int) -> int:
-        for until, exceptions in self.locks:
-            if not self.slot_matches(action_type, exceptions):
-                tick = max(tick, until)
+        requested = tick
+        for lock in self.locks:
+            if not self.slot_matches(action_type, lock.exceptions) and \
+                    not self.usable_during_cast(action_type, lock.casting, requested):
+                tick = max(tick, lock.until)
         for instance in self.active_buffs.values():
             if self.slot_matches(action_type, instance.definition.blocks):
                 end = self.final_end(instance)
@@ -1405,6 +1420,13 @@ class Character():
     def _next_stage_dashes(self, slot: ActionType, tick: int) -> bool:
         stage = self.stage_at(slot, tick)
         return stage is not None and stage.dash is not None
+
+    def usable_during_cast(self, slot: ActionType, casting: ActionType | None, tick: int) -> bool:
+        """Whether the slot's stage may start during the cast time or windup of `casting` (None: another lock); never during its own."""
+        if casting is None or casting == slot:
+            return False
+        stage = self.stage_at(slot, tick)
+        return stage is not None and stage.usable_during_casts
 
     def stage_at(self, slot: ActionType, tick: int) -> Stage | None:
         """The stage a cast of the slot at this tick would use; None for slots without stages."""

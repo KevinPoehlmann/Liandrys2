@@ -1,7 +1,7 @@
 """Both champions act at the same time: each one's actions run in their order, a cast only locks its own caster."""
 from src.server.models.enums import ActionType, Actor, Comparison, EffectType, Target, to_ticks
 from src.server.models.request import Action, Rank
-from src.server.models.rule import Buff, Condition, Rule
+from src.server.models.rule import Buff, Condition, Rule, Stage
 from src.server.simulation.character import Character
 from src.server.simulation.simulation import Simulation
 
@@ -73,3 +73,45 @@ def test_a_stage_condition_can_wait_for_the_enemys_action(load_champion):
     [hit] = attack_hits(sim, Actor.RED)
     assert hit == to_ticks(1) + windup_ticks(darius)
     assert sim.last_action_tick == hit  # Q starts once the hit has marked Darius
+
+
+class TestUsableDuringCasts:
+    """Vayne Q with a recast that may start during E's cast time (Lux E's detonation during R)."""
+
+    def vayne(self, load_champion, during_casts: bool = True) -> Character:
+        vayne = load_champion("vayne")
+        vayne.e.cast_time = "1"
+        vayne.q.stages = [Stage(cast_time="0"),
+                          Stage(cast_time="0", recast_window="10", usable_during_casts=during_casts)]
+        vayne.q.buffs, vayne.q.cooldown_starts_after = [], None
+        return Character(vayne, 6, Rank(q=1, w=1, e=1, r=1), [])
+
+    def starts(self, load_champion, combo: list[Action], **options) -> list[int]:
+        sim = Simulation(self.vayne(load_champion, **options), champion(load_champion, "darius"))
+        return [timing.start for timing in sim.do_combo(combo).actions]
+
+    def test_the_recast_starts_during_another_cast(self, load_champion):
+        assert self.starts(load_champion, [blue(ActionType.Q), blue(ActionType.E), blue(ActionType.Q)]) == [0, 0, 0]
+
+    def test_without_the_flag_it_waits_for_the_cast(self, load_champion):
+        combo = [blue(ActionType.Q), blue(ActionType.E), blue(ActionType.Q)]
+        assert self.starts(load_champion, combo, during_casts=False) == [0, 0, to_ticks(1)]
+
+    def test_its_delay_counts_from_the_casts_start(self, load_champion):
+        combo = [blue(ActionType.Q), blue(ActionType.E), blue(ActionType.Q, delay=0.5)]
+        assert self.starts(load_champion, combo) == [0, 0, to_ticks(0.5)]
+
+    def test_the_next_action_still_waits_for_the_cast(self, load_champion):
+        combo = [blue(ActionType.Q), blue(ActionType.E), blue(ActionType.Q), blue(ActionType.BA, delay=0.1)]
+        assert self.starts(load_champion, combo)[-1] == to_ticks(1) + to_ticks(0.1)
+
+    def test_a_first_cast_without_the_flag_waits(self, load_champion):
+        assert self.starts(load_champion, [blue(ActionType.E), blue(ActionType.Q)]) == [0, to_ticks(1)]
+
+    def test_it_starts_during_a_windup_and_the_attack_still_lands(self, load_champion):
+        sim = Simulation(self.vayne(load_champion), champion(load_champion, "darius"))
+
+        response = sim.do_combo([blue(ActionType.Q), blue(ActionType.BA), blue(ActionType.Q)])
+
+        assert [timing.start for timing in response.actions] == [0, 0, 0]
+        assert len(attack_hits(sim, Actor.BLUE)) == 1

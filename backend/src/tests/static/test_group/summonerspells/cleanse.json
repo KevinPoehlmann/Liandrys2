@@ -20,6 +20,7 @@
     "stages": [
       {
         "recast_window": "0",
+        "usable_during_casts": true,
         "outcomes": [],
         "rules": [
           {

@@ -9,6 +9,7 @@
     "cooldown": "cooldownTime",
     "cast_time": "0",
     "recharge": "0",
+    "usable_during_cc": true,
     "raw_stats": {
       "range": " 600",
       "breaks stealth": "Yes",
@@ -19,6 +20,7 @@
     "stages": [
       {
         "recast_window": "0",
+        "usable_during_casts": true,
         "outcomes": [],
         "rules": [
           {

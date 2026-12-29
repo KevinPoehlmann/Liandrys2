@@ -39,6 +39,27 @@ def results(sim: Simulation, type_: EffectType, target: Actor = Actor.RED) -> li
 
 class TestIgnite():
 
+    @pytest.mark.parametrize("first", [ActionType.Q, ActionType.BA])
+    def test_usable_during_a_cast_and_a_windup(self, load_champion, ignite, first):
+        # Measured 16.24 (owner): works during Lux R's cast time and an attack's windup, which both go on.
+        annie = Character(load_champion("annie"), 6, Rank(q=1, w=1, e=1, r=1), [], summonerspells=[ignite])
+        darius = Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), [])
+        sim = Simulation(annie, darius)
+        sim.do_combo([Action(actor=Actor.BLUE, target=Actor.RED, action_type=slot) for slot in (first, ActionType.S1)])
+
+        damage = results(sim, EffectType.DAMAGE)
+        assert next(tick for tick, result in damage if result.source == ActionType.S1) == 0
+        assert next(tick for tick, result in damage if result.source == first) > 0
+
+    def test_usable_while_stunned(self, load_champion, ignite):
+        annie = Character(load_champion("annie"), 6, Rank(q=1, w=1, e=1, r=1), [])
+        sim = Simulation(annie, vayne(load_champion, ignite))
+        # Annie's Q stuns Vayne from tick 11 on.
+        ignite_during_stun = Action(actor=Actor.RED, target=Actor.BLUE, action_type=ActionType.S1, delay=0.5)
+        sim.do_combo([blue(ActionType.Q), ignite_during_stun])
+
+        assert results(sim, EffectType.DAMAGE, target=Actor.BLUE)[0][0] == to_ticks(0.5)
+
     def test_five_ticks_1_second_apart_the_first_right_away(self, load_champion, ignite):
         darius = Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), [])
         sim = Simulation(vayne(load_champion, ignite), darius)
@@ -126,6 +147,15 @@ class TestCleanse():
         [(attack, _)] = [(tick, result) for tick, result in results(sim, EffectType.DAMAGE, target=Actor.BLUE)]
         assert attack < STUN_LVL_6_END
         assert sim.last_action_tick == to_ticks(0.5)
+
+
+    @pytest.mark.parametrize("first", [ActionType.Q, ActionType.BA])
+    def test_usable_during_a_cast_and_a_windup(self, load_champion, cleanse, first):
+        annie = Character(load_champion("annie"), 6, Rank(q=1, w=1, e=1, r=1), [], summonerspells=[cleanse])
+        sim = Simulation(annie, Character(load_champion("darius"), 6, Rank(q=1, w=1, e=1, r=1), []))
+        sim.do_combo([blue(first), blue(ActionType.S1)])
+
+        assert sim.last_action_tick == 0
 
 
     def test_removes_ignites_damage_but_not_its_grievous_wounds(self, load_champion, ignite, cleanse):

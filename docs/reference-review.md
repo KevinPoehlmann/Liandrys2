@@ -156,7 +156,7 @@ Phase 2 fixtures: written before missiles, CDragon cast times and hitboxes, with
 - [x] **Banshee's Veil**: nothing to change. Simulated: blocks one ability (Hextech Gunblade's active too), attacks and Ignite go through; back 40 s after the last champion damage, DoT ticks restart it, a pet's don't
 - [x] **Dark Harvest**: nothing to change. Simulated: the hit that crosses 50 % doesn't trigger, the next one does; Liandry's burn doesn't; a soul after 1.75 s, +11 on the next proc after the 35 s cooldown; magic for Lux, physical for Garen with AD. The script's "no damage or heal" is harmless (its runs stay above 50 %)
 - [x] **Lich Bane**: nothing to change. Simulated: only the empowered attack's windup is shorter (4 instead of 5 ticks for Lux), the next attack keeps its time; one proc per attack, the cooldown from the hit, a cast during it gives nothing; no Conqueror stacks of its own
-- [ ] **Aphelios**: Infernum's `[ba, r]` filter, Gravitum Q's stage condition, W's 0.25 s swap, the Sentry (`first_attack_delay 0.37`, `can_crit`), Severum's stacking shield, R's `on_attack: false`; unsourced `0.7` in x2 and x4
+- [x] **Aphelios**: Infernum's `[ba, r]` filter, Gravitum Q's stage condition, W's 0.25 s swap, the Sentry (`first_attack_delay 0.37`, `can_crit`), Severum's stacking shield, R's `on_attack: false`; unsourced `0.7` in x2 and x4
   - [x] Read against the wiki's notes and simulated. Nothing to change: passive, the Sentry, Severum's stacking shield, Gravitum Q's stage condition, W's swap
   - [x] Found. Saved (unvalidated):
     - Spell shield: Calibrum Q, Gravitum Q and Duskwave's wave went through it (wiki: all three blocked). The flag sits on the rules, or the mark's proc and Gravitum's slow from attacks would be blocked too
@@ -170,7 +170,7 @@ Phase 2 fixtures: written before missiles, CDragon cast times and hitboxes, with
   - [x] Measured (16.24, owner, attack range 550): Duskwave's wave hits 0.267 s after the cast start, the Gravitum volley at 1.000, the next attack at 1.500 (simulated 0.297 / 1.023 / 1.518). The volley keeps the old off-hand weapon after W; W can't be used during the cast
   - [x] Measured (16.24, owner): R's attack deals the same 118 with 0, 6 and 12 chakrams; with Severum the blast heals too, at the ability rate (level 6: +12 and +250, then +6), and at full health the flat heal becomes a shield too (301 at level 18, the maximum); a spell shield on Gravitum Q uses up the debuff, one on Duskwave stops the volley too; R and one attack trigger Electrocute, so blast and attack are separate cast instances
   - [x] Found: attack and W mixed two weapons (the missile from the attack's start, the effects from the hit): an attack followed by W lost Gravitum's slow, Infernum's +10 % and the chakram bonus. Measured (16.24, owner, 550 units): W then attack hits 0.734 to 0.767 s after W with the new weapon's projectile (simulated 0.726), without W 0.57 to 0.65 s after the attack's start, so attacks aren't locked during W's 0.25 s; R starts at once and is the new weapon's. So W stays a delay, not a cast time. Fixed in the code (missile chosen at the launch) and the data, saved (unvalidated): each shot carries its weapon's effects
-  - [ ] Validate W, R and the five weapons
+  - [x] Validate W, R and the five weapons
 - [x] **Sylas**: passive refresh (`on_attack_start`, `remaining_`), Petricite Burst's `attack_damage` and crit formula, E's chains and cancellable pull, R (Hijack)
   - [x] Read against the wiki's notes and simulated. Nothing to change: the refresh, Petricite Burst's crit (within 1 damage of the 16.23 measurements), Sheen and Blade of the Ruined King stay physical, life steal, Conqueror stacks once per Q, E's blocked chain (no pull, no knock-up), Hijack's cooldown restart, AD ratios as AP (Darius, Riven)
   - [x] Found. Saved (unvalidated):
@@ -190,13 +190,20 @@ Phase 2 fixtures: written before missiles, CDragon cast times and hitboxes, with
   - [x] Measured (16.24, owner, stats panel, level 6): Annie's magic penetration is 0 % before the steal, 10 % while Sylas holds the ultimate and while Tibbers lives, 0 % after Tibbers' end, as the wiki says
   - [x] Found: Unshackled's attack speed came too early. Measured (16.24, owner, Q then attack, level 1, 0.645 attack speed): the attack hits 0.383 / 0.350 / 0.333 s after Q's cast end, so it has the windup without the bonus (0.260 s, with it 0.116 s) plus the click; the same after R. Its damage is empowered all the same. Saved (unvalidated): the attack speed is its own buff `unshackled_speed`, 0.132 s after the stack. An attack right after a cast doesn't get it, one after W's strike or with stacks left does
   - [x] Validate passive, Q, W and R
-- [ ] **Lux**: E's recast (`counts_as_cast: false`, stage condition), W's stacking return shield and `from_cast_start`
+- [x] **Lux**: E's recast (`counts_as_cast: false`, stage condition), W's stacking return shield and `from_cast_start`
   - [x] Script all `ok`. Read against the wiki's notes and simulated. Nothing to change: R, W (the measured 2.2 s for the return fits CDragon's wand missiles, 1175 units out and back from the cast start: 2.209 s), the mark's order with R, no mark after a blocked Q
-  - [ ] Found: against a spell shield E's zone never exists, because it is a debuff on the target and the shield blocks it. The recast then waits for the whole cooldown and casts a new E (simulated with Banshee's Veil at 500 units: second E at 8.019 s)
-  - [ ] Found: a recast in flight waits for the zone and holds up the rest of the combo (E, E, Q at 500 units: Q starts at 0.990 s instead of 0.264). The wiki allows the recast in flight, it detonates on arrival
-  - [ ] Found: both "Not entered" mark refreshes (attack windup to 0.25 s, R's cast to 1.25 s) can be entered now, like Sylas' passive (`remaining_`, `ApplyBuff` with `stacks: "0"` and `duration`). Simulated: a mark with 0.76 s left at R's cast start isn't consumed. The attack's 0.25 s covers only the windup, not the flight, so it suggests that the game checks the mark at the launch, not at the hit as we do (one with 0.26 s left at the windup start is lost at 100 units); depends on the measurement below
-  - [ ] Q: `speed` 1200 as a literal instead of `missile: LuxLightBindingMis` (same speed)
-  - [ ] Measure: E against a spell shield (shield breaks at the zone or at the detonation, does the damage land), E's recast during R's cast time, an attack in flight when E detonates (does it consume the new mark), the slow's start (arrival or 0.217 s later)
+  - [x] Found: against a spell shield E's zone never exists, because it is a debuff on the target and the shield blocks it. The recast then waits for the whole cooldown and casts a new E (simulated with Banshee's Veil at 500 units: second E at 8.019 s)
+  - [x] Found: a recast in flight waits for the zone and holds up the rest of the combo (E, E, Q at 500 units: Q starts at 0.990 s instead of 0.264). The wiki allows the recast in flight, it detonates on arrival
+  - [x] Found: both "Not entered" mark refreshes (attack windup to 0.25 s, R's cast to 1.25 s) can be entered now, like Sylas' passive (`remaining_`, `ApplyBuff` with `stacks: "0"` and `duration`). Simulated: a mark with 0.76 s left at R's cast start isn't consumed. The attack's 0.25 s covers only the windup, not the flight
+  - [x] Q: `speed` 1200 as a literal instead of `missile: LuxLightBindingMis` (same speed)
+  - [x] Measured (16.24, owner):
+    - E against a spell shield: the zone slows, the shield breaks only at the detonation (manual or automatic), which deals no damage. The wiki's general rule (Spell shield: persistent area damage isn't blocked)
+    - E at maximum range: the slow starts with the missile's arrival (debuff 0.95 / 0.933 s after the cast end), the early recast detonates 1.100 s after the cast end, without a recast 5.2 s after the arrival
+    - An attack in flight when E detonates consumes the new mark, so the mark is checked at the hit, as simulated
+  - [x] Saved (unvalidated): E with the zone on Lux instead of the target, recast in flight, Q's missile, the mark's refreshes. Simulated against the measurements (from the cast start): slow 1.188 (1.200), early recast 1.386 (1.367), automatic detonation 6.402 s (6.400)
+  - [x] Found: E's recast detonates during R's cast time (measured 16.24, owner), ours waited for it. New field `Stage.usable_during_casts` (decisions), set on the recast. Simulated E, R, E: the detonation at R's start, R consumes E's mark and sets a new one
+  - [x] Measured (16.24, owner): E's recast also detonates during Q's cast time and during an attack's windup, and the attack goes on (ours waited for the launch; `usable_during_casts` covers windups now). A press in flight detonates on arrival; one during E's own cast time is ignored, as simulated (our recast waits for the cast's end)
+  - [x] Validate passive, Q and E
 - [x] **Ahri**: Q's returning missile (`turn_at 900`), R's `recast_window_from: first`
   - [x] Found: Q went through a spell shield completely (the wiki says "Special", so the loader set no flag). Measured (16.24, owner): the shield blocks only the first pass, the return hits. Saved (unvalidated): `blocked_by_spell_shield` on Q; the return lands after the 0.1 s window. Only near the turning point (simulated at 800 units) both passes land within it and both are blocked, as the wiki's rule says; not measured
   - [x] Simulated: Q's return 1.22 s after the cast start at 550 units (`turn_at` measured before, 16.23). R's three dashes cost mana once; a recast 14.0 s after the first cast still dashes, one after more than 15 s waits for the cooldown, which counts from the first cast. A spell shield blocks Charm with its CC and only the first of R's three bolts
@@ -219,12 +226,29 @@ Lower risk, but validated without a full read is possible.
 - [x] **Arcane Comet**
   - [x] Found: **it never dealt damage.** Its delayed damage rules asked for "not on cooldown", but conditions are checked at the impact, 0.8 s after the cooldown started. Saved (unvalidated): the falling comet is a buff on the target like Electrocute's strike; lands 0.825 s after the hit (measured 0.85), blocked by a spell shield. `check_reference.py` now reports objects whose rules never deal damage or heal
   - [x] Validate
-- [ ] **Heal**
-- [ ] **Barrier**
+- [x] **Heal** and **Barrier**
+  - [x] Script all `ok`. Simulated at level 18: Heal 318, 191 under Ignite's Grievous Wounds; Barrier 460 for 2.5 s
+  - [x] Found: both waited for the end of a stun (simulated with Riven W: 0.759 s), and so did **Exhaust** and **Ignite** (already reviewed); only Cleanse had `usable_during_cc`. The wiki (Summoner spell, Crowd control): only stasis and suppression disable all summoner spells, other CC only the movement ones (Flash, Teleport, Hexflash, Mark). Saved (unvalidated): the flag on all four
+  - [x] Measured (16.24, owner): all four work during Lux R's cast time and during an attack's windup, ours waited for the end. Saved (unvalidated): `usable_during_casts`. Simulated: the spell at once, R's and the attack's hit unchanged
+  - [x] Measured (16.24, owner): **Cleanse** (already reviewed) does too. Saved (unvalidated): `usable_during_casts`
+  - [x] Validate Barrier, Exhaust, Ignite and Cleanse
+  - [x] Heal's debuff entered (owner): the buff `recently_healed` halves a Heal within `DebuffDuration` (30 s) of the last one. Saved (unvalidated). No 1v1 combo reaches it (240 s cooldown, no second Heal allowed); an ally's Heal (2v2) must read the target's buff instead
+  - [x] Validate Heal
 
 ## 6. Unvalidated, newest
 
-- [ ] **Garen** (whole champion): Q's partial crit `×1.146 / ×1.126` (decisions "Crits")
+- [x] **Garen** (whole champion): Q's partial crit `×1.146 / ×1.126` (decisions "Crits")
+  - [x] Read against the wiki's notes and simulated. Nothing to change: passive, W, R, Q against a spell shield (only the silence is blocked), E through a spell shield, the armor shred from the 6th spin. The script's `CHECK`s are harmless (split hit, nearest enemy's bonus)
+  - [x] Found: a stun during Q's attack windup cancelled it (wiki: uncancellable). Saved (unvalidated): `uncancellable_windup`
+  - [x] Found: E's recast procced Sheen (wiki: it doesn't), W's input `courage_stacks` had no `max`. Saved (unvalidated): `counts_as_cast: false` on the recast, `max` 150 (`ResistMax / ResistGainOnKill`)
+  - [x] Measured (16.24, owner): R during E starts at once and ends E, Q and W don't (ours spun on through R). Saved (unvalidated): an `on_cast` rule in `judgment`, and the recast needs `judgment` running
+  - [x] Measured (16.24, owner), nothing to change: R's damage 0.466 / 0.467 s after the cast start (simulated 0.462), one frame after the cast bar's end, so no flight at 900
+  - [x] Measured (16.24, owner): Q's activation to its hit 0.434 / 0.350 s at level 1 (0.625 attack speed) and 0.367 / 0.350 / 0.334 s at level 18 with 6 Daggers (1.388); simulated 0.297 and 0.231, without the wiki's attack lockout. Saved (unvalidated): the buff `decisive_strike_lockout` blocks attacks for 0.099 s (3 ticks), now 0.396 and 0.330. "Shortened with attack speed" (wiki) didn't show beyond the shorter windup
+  - [x] Measured with it: Q's hit to the next attack's hit 1.616 / 1.600 s and 0.766 / 0.734 / 0.783 s (simulated 1.617 and 0.726), a normal attack time. So CDragon's own attack time for `GarenQAttack` (`mOverrideAttackTime`, 1.7 s − 0.2 × bonus attack speed) doesn't set the timer
+  - [x] Measured (16.24, owner, E's tooltip at level 18 with the attack speed shard): 9 spins with 1 Dagger (1.138), 10 with 2 (1.200), so the shard doesn't count (wiki: only item stats and level growth). New formula variable `item_growth_attackspeed` (decisions), saved in E (unvalidated); simulated 9 and 10
+  - [x] Measured (16.24, owner): every spin gives 2 Conqueror stacks (ours only once per cast), but E alone doesn't trigger Electrocute. So the spins share one cast instance and Conqueror makes an exception. Saved (unvalidated) in Conqueror, with its fixture: `cast_cooldown` is 0 while `judgment` runs. The data check knows `judgment` as a buff read from outside its object (`data_checks.FOREIGN_BUFFS`), so it doesn't warn
+  - [x] Validate Q, W, E and Conqueror
+- All Smites that get entered need `usable_during_cc` and probably `usable_during_casts` too: all five measured summoner spells have it (see Heal and Barrier)
 - [ ] **Smite**: not entered (base Smite can't hit champions): confirm and write the reason into `assumptions`
 - [ ] **Unleashed Smite**
 - [ ] **Primal Smite** (Scorchclaw, 1101): burn 4 × 32.4

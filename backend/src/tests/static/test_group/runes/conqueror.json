@@ -121,7 +121,7 @@
         "speed": "0",
         "acceleration": "0",
         "max_speed": "0",
-        "cast_cooldown": "TimeUntilNextStackFromSameSpell"
+        "cast_cooldown": "0 if stacks_judgment else TimeUntilNextStackFromSameSpell"
       },
       {
         "trigger": "on_debuff_dealt",
@@ -195,7 +195,8 @@
       "Buff max_stacks 12 is MaxStacks (the field takes no formula)",
       "Measured 16.24 (owner): Ignite gives 2 stacks on the cast although its damage is proc damage (Ignite's wiki page), its ticks don't. Smite and Challenging Smite's burn give none. The rule recognizes Ignite by a summoner spell applying Grievous Wounds",
       "Only gaining stacks refreshes them (the wiki says any damage does). Measured 16.24 (owner): Ignite's and Malzahar E's ticks, Liandry's burn and Ahri Q's return don't refresh",
-      "Measured 16.24 (owner): the last tick of Malzahar E (4 s) sometimes gives 2 stacks again, when it lands after the 4 s per cast; the simulation has no such spread"
+      "Measured 16.24 (owner): the last tick of Malzahar E (4 s) sometimes gives 2 stacks again, when it lands after the 4 s per cast; the simulation has no such spread",
+      "Measured 16.24 (owner): every spin of Garen's Judgment gives 2 stacks, although E alone doesn't trigger Electrocute (one cast). The `cast_cooldown` is 0 while his buff `judgment` runs"
     ],
     "raw_stats": {},
     "changes": [],
