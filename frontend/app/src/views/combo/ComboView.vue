@@ -1,28 +1,28 @@
 <template>
   <div class="combo flex flex-col gap-3">
-    <section class="card flex flex-wrap items-center gap-4 text-sm">
-      <label class="flex items-center gap-2">Patch
-        <select v-model="state.patch">
-          <option v-for="p in patches" :key="p.patch" :value="p.patch">{{ p.label }}</option>
-        </select>
-      </label>
-      <label v-if="compared" class="flex items-center gap-2">Patch of {{ shownName }}
-        <select :value="fight.patch" @change="setVariantPatch(state, activeVariant(state, compared), ($event.target as HTMLSelectElement).value)">
-          <option v-for="p in patches" :key="p.patch" :value="p.patch">{{ p.label }}</option>
-        </select>
-      </label>
-      <label class="flex items-center gap-2">Distance
-        <input v-model.number="state.distance" type="number" min="0" step="25" class="w-20">
-      </label>
-      <label class="flex items-center gap-2">
-        <input v-model="state.allowDrafts" type="checkbox"> Use unvalidated drafts
-      </label>
-    </section>
+    <!-- The router renders this page only after the layout is mounted, so the header exists. `combo` brings the colors along. -->
+    <Teleport to="#header-controls">
+      <div class="combo flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <label class="flex items-center gap-2">Patch
+          <select v-model="state.patch" :title="patchNote(state.patch)">
+            <option v-for="p in patches" :key="p.patch" :value="p.patch">{{ p.label }}</option>
+          </select>
+        </label>
+        <label class="flex items-center gap-2">
+          <input v-model="state.allowDrafts" type="checkbox"> Use unvalidated drafts
+        </label>
+      </div>
+    </Teleport>
 
     <section class="card flex flex-col gap-3">
       <div class="matchup">
         <template v-for="side in SIDES" :key="side">
-          <div v-if="side === 'red'" class="vs">vs</div>
+          <div v-if="side === 'red'" class="between">
+            <span class="vs">vs</span>
+            <label class="distance" title="The distance between the two champions, in units">Distance
+              <input v-model.number="state.distance" type="number" min="0" step="25">
+            </label>
+          </div>
           <!-- The variant being edited is the wide card, the other one is small. -->
           <div class="variants">
             <template v-for="(v, i) in state.variants[side]" :key="v.id">
@@ -37,6 +37,12 @@
           </div>
         </template>
       </div>
+      <label v-if="compared" class="flex items-center gap-2 text-sm" :class="compared === 'red' ? 'self-end' : 'self-start'">
+        Patch of {{ shownName }}
+        <select :value="fight.patch" :title="patchNote(fight.patch)" @change="setVariantPatch(state, activeVariant(state, compared), ($event.target as HTMLSelectElement).value)">
+          <option v-for="p in patches" :key="p.patch" :value="p.patch">{{ p.label }}</option>
+        </select>
+      </label>
       <StatsRow v-if="result" :response="result.response" :tick="axis.hoverTick.value" :class="{ stale }" />
       <SetupArea v-if="setupOpen && data && fight.patch" :key="`${setupOpen}-${state.active[setupOpen]}`" :side="setupOpen"
                  :build="fight.builds[setupOpen]"
@@ -113,7 +119,8 @@ const fights = computed(() => fightsOf(state))
 const fight = computed(() => fights.value.find(f => f.key === activeFightKey(state))!)
 const compared = computed(() => comparedSide(state))
 
-const patches = ref<{ patch: string; label: string }[]>([])
+const patches = ref<{ patch: string; label: string; note?: string }[]>([])
+const patchNote = (patch: string | null) => patches.value.find(p => p.patch === patch)?.note
 const patchData = shallowReactive(new Map<string, PatchData>())
 const data = shallowRef<PatchData | null>(null)  // the shown fight's; the last one stays until the next is loaded
 const active = ref<Side>('blue')
@@ -128,7 +135,8 @@ onMounted(async () => {
   ])
   patches.value = all.map(p => ({
     patch: p.patch,
-    label: p.preview ? `${p.patch} (PBE preview)` : p.updated_at ? `${p.patch} (hotfix ${dateLabel(p.updated_at)})` : p.patch
+    label: p.preview ? `${p.patch} PBE` : p.patch,
+    note: p.preview ? 'PBE preview' : p.updated_at ? `With the hotfix of ${dateLabel(p.updated_at)}` : undefined
   }))
   state.patch ??= latest.patch
 })
@@ -524,7 +532,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 <style scoped>
 .matchup { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: stretch; }
-.vs { align-self: center; color: var(--muted); font-weight: 700; }
+.between { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.vs { color: var(--muted); font-weight: 700; }
+.distance { display: flex; flex-direction: column; align-items: center; font-size: 11px; color: var(--muted); }
+.distance input { width: 64px; font-size: 13px; text-align: center; color: var(--text); }
 .variants { display: flex; gap: 6px; align-items: stretch; }
 .add { flex: none; width: 32px; border-radius: 10px; border: 1px dashed var(--line); color: var(--muted); font-size: 18px; }
 .add:hover { color: var(--text); border-color: var(--muted); }

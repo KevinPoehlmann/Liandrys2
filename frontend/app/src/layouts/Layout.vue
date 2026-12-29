@@ -1,7 +1,7 @@
 <template>
   <div class="min-h-screen flex flex-col bg-white text-black dark:bg-gray-900 dark:text-gray-100 transition-colors duration-300">
     <TopBar :is-dark="isDark" @toggle-theme="toggleTheme" />
-    <main class="flex-grow w-full px-4 py-6 pt-20">
+    <main class="flex-grow w-full px-4 pt-5 pb-6">
       <!-- As wide as mockup B; the margins left and right stay free on wider screens. -->
       <div class="max-w-[1100px] mx-auto px-4">
         <ErrorBar />

@@ -1022,6 +1022,7 @@ The owner checked the whole reference set (test group, pilot, Smite: 14 champion
 ### UI polish
 
 - ✅ **Scrollbars** (`index.css`): thin and in the theme's colors for the page and every list, by the standard `scrollbar-width`/`scrollbar-color`; `::-webkit-scrollbar` only where those are missing, since a browser that knows both ignores it
+- ✅ **Patch and "Use unvalidated drafts" in the header, the distance under the "vs"** (owner): the bar above the matchup is gone. `ComboView` teleports its controls into the header (`#header-controls`), so they stay with the page's state and disappear on other pages (over a shared store for two fields). A compared variant's own patch stands below the matchup, on its side. The header is sticky instead of fixed, so it can wrap on a narrow window without covering the page. It spans the whole window, and the patch field shows only the number ("PBE" for the preview), the hotfix's date is its tooltip (owner: a narrower field)
 
 ### Docs cleanup
 
