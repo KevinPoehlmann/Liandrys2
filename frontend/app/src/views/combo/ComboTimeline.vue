@@ -120,7 +120,7 @@ const emit = defineEmits<{
   delay: [side: Side, actionId: number, seconds: number]
 }>()
 
-const LAYER_NAMES = { cc: 'CC', cooldowns: 'Cooldowns', buffs: 'Buffs', hits: 'Hits' }
+const LAYER_NAMES = { cc: 'CC', cooldowns: 'Cooldowns', buffs: 'Buffs / Debuffs', hits: 'Hits' }
 const LANE = 58  // a lane with one row of blocks; the layers' rows go below the blocks
 const BLOCK_ROW = 44  // what each further row of blocks adds
 const ROW = 11

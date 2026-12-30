@@ -50,7 +50,7 @@ export const isControl = (status: StatusType) => CONTROL.includes(status)
 const laneEnd = (timing: ActionTiming) => Math.max(timing.end, timing.channel_end ?? 0, timing.dash_end ?? 0)
 
 export function layoutLane(response: SimulationResponse, refs: ComboRef[], lane: ComboAction[], side: Side): LaneLayout {
-  const statuses = response.statuses.filter(s => s.bearer === side)
+  const statuses = mergeStatuses(response.statuses.filter(s => s.bearer === side))
   const blocks: Block[] = []
   const gaps: Gap[] = []
   const seen = new Set<number>()
@@ -82,6 +82,25 @@ export function layoutLane(response: SimulationResponse, refs: ComboRef[], lane:
     .filter(e => e.result.some(r => r.type_ === 'Damage' && r.value > 0 && teamOf(r.actor) === side))
     .map(e => e.tick)
   return { blocks, gaps, statuses, buffs: response.buffs.filter(b => b.bearer === side), hits }
+}
+
+/** One interval per status and ability while it lasts: a zone that keeps refreshing its slow (Lux E) is one slow.
+ * The strength is the first one's. */
+export function mergeStatuses(statuses: StatusInterval[]): StatusInterval[] {
+  const merged: StatusInterval[] = []
+  const latest = new Map<string, StatusInterval>()
+  for (const status of [...statuses].sort((a, b) => a.start - b.start)) {
+    const key = [status.type_, status.source, status.origin?.kind, status.origin?.name].join('|')
+    const previous = latest.get(key)
+    if (previous && (previous.end === null || status.start <= previous.end)) {
+      previous.end = previous.end === null || status.end === null ? null : Math.max(previous.end, status.end)
+    } else {
+      const interval = { ...status }
+      latest.set(key, interval)
+      merged.push(interval)
+    }
+  }
+  return merged
 }
 
 /** Why an action started after `earliest`: first its own cooldown, then CC, else something the timeline doesn't show

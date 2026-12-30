@@ -51,10 +51,18 @@
     </section>
 
     <section class="card">
-      <ComboTimeline :lanes="timelineLanes" :active="laneKey(active, activeVariant(state, active).id)" :selected="selected"
-                     @select="selectInLanes" @activate="activateLane" @delay="(side, id, s) => (findInVariants(side, id)!.delay = s)" />
+      <ActionDetail :action="selectedAction" :block="selectedBlock" :gaps="selectedGaps"
+                    :info="selectedAction && selected && data ? info(selected.side, selectedAction.slot) : null"
+                    :champion="selected ? champions[selected.side].name : ''"
+                    :other-events="selected ? events[otherSide(selected.side)] : []"
+                    :error="failure && sameRef(failure.ref, selected) ? failure.shown.detail : null"
+                    :inputs="selectedInputs" :crit-note="selectedCritNote" @param="(input, value) => setValue(selectedAction!.params, input, value)"
+                    @delay="s => (selectedAction!.delay = s)" @crit="c => setCrit(fight.lanes, selectedAction!, c, chanceOf)"
+                    @move="by => moveAction(selectedLane!, selectedAction!.id, by)" @remove="removeSelected" />
       <ActionPalette v-if="data" :champion="champions[active].name" :slots="paletteSlots(fight.builds[active], data)"
                      :count="fight.lanes[active].length" @add="add" @clear="clearLane" />
+      <ComboTimeline :lanes="timelineLanes" :active="laneKey(active, activeVariant(state, active).id)" :selected="selected"
+                     @select="selectInLanes" @activate="activateLane" @delay="(side, id, s) => (findInVariants(side, id)!.delay = s)" />
 
       <div v-if="failure" class="banner mt-2">
         <b>{{ failure.shown.title }}:</b> {{ failure.shown.detail }}
@@ -64,15 +72,6 @@
       <ul v-if="result?.response.warnings.length" class="warnings note">
         <li v-for="(w, i) in result.response.warnings" :key="i">⚠ {{ champions[teamOf(w.actor)].name }} · {{ w.origin.name }}: {{ w.message }}</li>
       </ul>
-
-      <ActionDetail :action="selectedAction" :block="selectedBlock" :gaps="selectedGaps"
-                    :info="selectedAction && selected && data ? info(selected.side, selectedAction.slot) : null"
-                    :champion="selected ? champions[selected.side].name : ''"
-                    :other-events="selected ? events[otherSide(selected.side)] : []"
-                    :error="failure && sameRef(failure.ref, selected) ? failure.shown.detail : null"
-                    :inputs="selectedInputs" :crit-note="selectedCritNote" @param="(input, value) => setValue(selectedAction!.params, input, value)"
-                    @delay="s => (selectedAction!.delay = s)" @crit="c => setCrit(fight.lanes, selectedAction!, c, chanceOf)"
-                    @move="by => moveAction(selectedLane!, selectedAction!.id, by)" @remove="removeSelected" />
     </section>
 
     <section class="card">

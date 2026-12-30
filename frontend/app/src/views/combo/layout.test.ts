@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ActionTiming, SimulationResponse, StatusInterval } from './api'
-import { delayFor, laneEvents, layoutLane, packRows } from './layout'
+import { delayFor, laneEvents, layoutLane, mergeStatuses, packRows } from './layout'
 import { type ComboAction, type ComboRef, newAction } from './variant'
 
 function timing(index: number | null, values: Partial<ActionTiming>): ActionTiming {
@@ -84,6 +84,29 @@ describe('layoutLane', () => {
       [stun(0, 5), { ...stun(0, 5), bearer: 'blue.tibbers' }]), refs, actions, 'blue')
     expect(layout.blocks).toHaveLength(1)
     expect(layout.statuses).toHaveLength(1)
+  })
+})
+
+describe('mergeStatuses', () => {
+  const slow = (name: string, start: number, end: number | null): StatusInterval => ({
+    bearer: 'blue', type_: 'Slow', start, end, strength: 0.3, source: 'red', origin: { kind: 'ability', name, buff: null }
+  })
+  const times = (statuses: StatusInterval[]) => mergeStatuses(statuses).map(s => [s.origin?.name, s.start, s.end])
+
+  it('joins the refreshes of one ability, also when a shorter one comes later', () => {
+    expect(times([slow('E', 0, 30), slow('E', 8, 38), slow('E', 38, 50), slow('E', 40, 45)])).toEqual([['E', 0, 50]])
+    expect(times([slow('E', 0, 30), slow('E', 8, null), slow('E', 90, 95)])).toEqual([['E', 0, null]])
+  })
+
+  it('keeps a later slow, another ability and another status apart', () => {
+    expect(times([slow('E', 0, 30), slow('Q', 10, 20), slow('E', 31, 40)])).toEqual([['E', 0, 30], ['Q', 10, 20], ['E', 31, 40]])
+    expect(mergeStatuses([slow('E', 0, 30), { ...slow('E', 0, 30), type_: 'Stun' }])).toHaveLength(2)
+  })
+
+  it('leaves the response unchanged', () => {
+    const first = slow('E', 0, 30)
+    mergeStatuses([first, slow('E', 8, 38)])
+    expect(first.end).toBe(30)
   })
 })
 

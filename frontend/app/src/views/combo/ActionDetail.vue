@@ -127,7 +127,8 @@ onBeforeUnmount(() => { axis.previewTick.value = null })
 </script>
 
 <style scoped>
-.detail { margin-top: 10px; padding: 10px; border-radius: 8px; background: var(--panel2); min-height: 52px; }
+/* As high as with an action, so selecting one doesn't move the timeline below. */
+.detail { margin-bottom: 10px; padding: 10px; border-radius: 8px; background: var(--panel2); min-height: 112px; }
 .head { display: flex; align-items: center; gap: 8px; }
 .facts { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
 .facts b { color: var(--text); font-weight: 600; }

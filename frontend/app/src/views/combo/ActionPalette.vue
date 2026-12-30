@@ -28,7 +28,7 @@ const hotkeyOf = (slot: ActionType) => Object.keys(HOTKEYS).find(key => HOTKEYS[
 </script>
 
 <style scoped>
-.palette { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.palette { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
 .pal { display: flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--panel2); border-radius: 7px;
   padding: 3px 8px 3px 3px; font-size: 12px; }
 .pal:disabled { opacity: .4; cursor: default; }
