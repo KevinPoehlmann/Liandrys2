@@ -20,6 +20,9 @@ const FIXED_SLOTS: Record<ChartGroup, Record<string, number>> = {
 const SHARED_SLOTS = [7, 8]
 const NEUTRAL: Record<string, string> = { True: 'var(--series-true)', [MITIGATED]: 'url(#mitigated)', [OTHER]: 'var(--series-other)' }
 
+/** The color of a key of the champion's kit, also when it isn't in the chart. */
+export const kitColor = (key: string) => `var(--series-${FIXED_SLOTS.ability[key]})`
+
 export interface Colored {
   entries: ChartEntry[]
   colors: Record<string, string>
@@ -41,6 +44,16 @@ export function colorEntries(entries: ChartEntry[], group: ChartGroup): Colored 
     return key === e.key ? e : { ...e, key }
   })
   return { entries: folded, colors }
+}
+
+export const TOTAL = 'Total'
+
+/** One color for everything but what was mitigated: by item, when there is no split to show. */
+export function totalOnly(entries: ChartEntry[]): Colored {
+  return {
+    entries: entries.map(e => (e.key === MITIGATED ? e : { ...e, key: TOTAL })),
+    colors: { [TOTAL]: 'var(--series-true)', [MITIGATED]: NEUTRAL[MITIGATED] }
+  }
 }
 
 /** By item: the champion's own part neutral, each item the color of its slot, so it keeps it whatever the values. */

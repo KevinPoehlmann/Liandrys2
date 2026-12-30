@@ -76,7 +76,7 @@
 
     <section class="card">
       <ComboChart :response="result?.response ?? null" :champions="champions" :stale="stale" :items="data?.items ?? []"
-                  :contribution="shownContribution" :comparisons="comparisons" :compared-side="compared"
+                  :contribution="shownContribution" :comparisons="comparisons" :compared-side="compared" :source-info="sourceInfo"
                   @contribution="side => (contributionSide = side)" @show="showFight" />
     </section>
   </div>
@@ -86,9 +86,9 @@
 import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
 import { ApiError, type ShownError, describeError } from '@/utils/errors'
 import { getJson, keepLatest, postJson } from '@/utils/fetch'
-import { type ActionType, type ContributionResponse, type SetupResponse, type Side, type SimulationResponse, type TooltipResponse, SIDES, teamOf } from './api'
+import { type ActionType, type ContributionResponse, type Origin, type SetupResponse, type Side, type SimulationResponse, type TooltipResponse, SIDES, teamOf } from './api'
 import { AXIS, createAxis } from './axis'
-import { type PatchData, loadPatch, paletteSlots, slotInfo, unitOf } from './catalog'
+import { type PatchData, loadPatch, originInfo, paletteSlots, slotInfo, unitOf } from './catalog'
 import { HOTKEYS, isTyping } from './hotkeys'
 import { castInputs, fitValues, scenarioInputs, setValue } from './inputs'
 import { type LaneEvent, type LaneLayout, type TimelineLane, laneEvents, layoutLane } from './layout'
@@ -389,6 +389,11 @@ function viewOf(f: Fight) {
   const events = Object.fromEntries(SIDES.map(side =>
     [side, laneEvents(layouts[side], r.response, side, slot => infoIn(f, side, slot).name)])) as Record<Side, LaneEvent[]>
   return { layouts, events }
+}
+
+const sourceInfo = (side: Side, origin: Origin) => {
+  const patchData = dataOf(fight.value) ?? data.value
+  return patchData ? originInfo(origin, fight.value.builds[side], patchData) : null
 }
 
 const views = computed(() => Object.fromEntries(fights.value.map(f => [f.key, viewOf(f)])))

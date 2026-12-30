@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { EffectResult, SimulationResponse } from './api'
-import { OTHER, areaPaths, colorEntries, tiles, valueTicks } from './chart'
+import { OTHER, areaPaths, colorEntries, tiles, totalOnly, valueTicks } from './chart'
 import { MITIGATED, stack } from './series'
 
 const entry = (key: string, value = 10, tick = 1) => ({ tick, key, value })
+
+describe('totalOnly', () => {
+  it('draws everything as one part, only what was mitigated apart', () => {
+    const { entries, colors } = totalOnly([entry('Q'), entry('Ignite'), entry(MITIGATED)])
+    expect(stack(entries).keys).toEqual(['Total', MITIGATED])
+    expect(colors.Total).toBe('var(--series-true)')
+  })
+})
 
 describe('colorEntries', () => {
   it('gives abilities fixed colors, whatever else is in the combo', () => {

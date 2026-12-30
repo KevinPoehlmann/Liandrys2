@@ -2,8 +2,9 @@ import basicAttackIcon from '@/assets/basic_attack.png'
 import dummyIcon from '@/assets/target_dummy.svg'
 import { buildUrl, getJson } from '@/utils/fetch'
 import type { RankRules, Slot } from '@/utils/abilityPoints'
-import type { ActionType } from './api'
+import type { ActionType, Origin } from './api'
 import type { ChampionClass, Position } from './championFilter'
+import { STAT_ICONS } from './statIcons'
 import type { Build, Catalog } from './variant'
 
 // One patch's lists from the user API (the Short<Type> models), and what the combo shows for a slot.
@@ -162,6 +163,36 @@ export function slotInfo(slot: ActionType, build: Build, data: PatchData): SlotI
     return plain(item?.name ?? slot.toUpperCase(), item ? imageUrl(item.image) : null)
   }
   return plain(slot.toUpperCase(), null)
+}
+
+export interface SourceInfo {
+  name: string
+  icon: string
+}
+
+const VAMP_ICONS: Record<string, string> = { 'life steal': 'vamp', omnivamp: 'omnivamp' }
+
+/** The name and icon of a result's origin in a side's build; null when it has none. Items, runes and summoner spells
+ * come by name. */
+export function originInfo(origin: Origin, build: Build, data: PatchData): SourceInfo | null {
+  const { kind, name } = origin
+  const champion = data.champions.find(c => c.champion_id === build.championId)
+  const slot = name.toLowerCase()
+  const named = (entry: { name: string; image: Image } | null | undefined, suffix = '') =>
+    entry ? { name: entry.name + suffix, icon: imageUrl(entry.image) } : null
+  switch (kind) {
+    case 'attack': return { name: 'Attack', icon: basicAttackIcon }
+    case 'passive': return named(champion?.passive, ' (passive)')
+    case 'ability': return (RANKED as string[]).includes(slot) ? named(champion?.[slot as Slot], ` (${name})`) : null
+    case 'summoner': return named(data.summonerspells.find(s => s.name === name))
+    case 'item': {
+      const items = data.items.filter(i => i.name === name)
+      return named(items.find(i => build.items.includes(i.item_id)) ?? items[0])
+    }
+    case 'rune': return named(data.runes.find(r => r.name === name))
+    case 'vamp': return VAMP_ICONS[name] ? { name, icon: STAT_ICONS[VAMP_ICONS[name]] } : null
+    default: return null
+  }
 }
 
 /** What the palette offers: attack, abilities, the summoner spells in the build, and items with an active. */

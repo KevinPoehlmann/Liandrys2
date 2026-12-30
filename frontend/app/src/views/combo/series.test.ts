@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EffectResult, SimulationResponse } from './api'
-import { MITIGATED, actorName, chartActors, chartEntries, chartVictim, deathsOf, indexAt, stack } from './series'
+import { MITIGATED, actorName, chartActors, chartEntries, chartVictim, deathsOf, indexAt, keyRank, keySources, stack } from './series'
 
 function effect(values: Partial<EffectResult>): EffectResult {
   return {
@@ -40,6 +40,16 @@ describe('chartEntries', () => {
     expect(chartEntries(response, { actor: 'blue', mode: 'healing', group: 'ability', mitigated: false }))
       .toEqual([{ tick: 30, key: 'Q shield', value: 40 }])
     expect(chartEntries(response, { actor: 'red', mode: 'healing', group: 'ability', mitigated: false })).toEqual([])
+  })
+})
+
+describe('keySources', () => {
+  it('keeps both sides apart and knows pets and shields', () => {
+    const sources = keySources(response)
+    expect(sources['tibbers BA'].blue).toMatchObject({ pet: 'Tibbers', shield: false, origin: { kind: 'attack' } })
+    expect(sources['Q shield'].blue).toMatchObject({ pet: null, shield: true, origin: { name: 'Q' } })
+    expect(sources['BA'].red).toMatchObject({ side: 'red' })
+    expect(sources['BA'].blue).toBeUndefined()
   })
 })
 
@@ -91,6 +101,16 @@ describe('stack', () => {
 
   it('puts the biggest source at the bottom and Mitigated on top', () => {
     expect(result.keys).toEqual(['Q', 'BA', MITIGATED])
+  })
+
+  it('follows a given order instead, Mitigated still on top', () => {
+    const entries = ['Ignite', 'R', MITIGATED, 'tibbers BA', 'Sheen', 'Other', 'passive', 'BA'].map(key => ({ tick: 1, key, value: 10 }))
+    const sources = keySources({ effect_list: [{ tick: 1, result: [
+      effect({ origin: { kind: 'summoner', name: 'Ignite', buff: null } }), effect({ origin: { kind: 'item', name: 'Sheen', buff: null } }),
+      effect({ actor: 'blue.tibbers', origin: { kind: 'attack', name: 'BA', buff: null } })
+    ] }] })
+    expect(stack(entries, key => keyRank(key, sources)).keys)
+      .toEqual(['BA', 'passive', 'R', 'tibbers BA', 'Ignite', 'Sheen', 'Other', MITIGATED])
   })
 
   it('gives running totals per key, the total without Mitigated', () => {

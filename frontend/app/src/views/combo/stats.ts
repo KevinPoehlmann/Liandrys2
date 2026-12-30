@@ -44,6 +44,7 @@ export function healthLine(response: SimulationResponse, victim: Actor): HealthL
 }
 
 export interface StatEntry {
+  icon: string | null  // the file name in assets/stats; null shows the label (the game has no shield icon)
   label: string
   value: string
 }
@@ -54,31 +55,31 @@ const percent = (fraction: number) => `${Math.round(fraction * 100)}%`
 /** The compact stat line: health and resource first, penetration and heal power only when there is any. */
 export function statEntries(snapshot: StatSnapshot): StatEntry[] {
   const { stats } = snapshot
-  const entries: StatEntry[] = [{ label: 'HP', value: `${whole(snapshot.current_hp)} / ${whole(stats.hp)}` }]
-  if (snapshot.shield > 0) entries.push({ label: 'Shield', value: whole(snapshot.shield) })
+  const entries: StatEntry[] = [{ icon: 'hp', label: 'Health', value: `${whole(snapshot.current_hp)} / ${whole(stats.hp)}` }]
+  if (snapshot.shield > 0) entries.push({ icon: null, label: 'Shield', value: whole(snapshot.shield) })
   if (stats.resource === 'mana' || stats.resource === 'energy') {
     const label = stats.resource === 'mana' ? 'Mana' : 'Energy'
-    entries.push({ label, value: `${whole(snapshot.current_resource)} / ${whole(stats.resource_max)}` })
+    entries.push({ icon: 'mana', label, value: `${whole(snapshot.current_resource)} / ${whole(stats.resource_max)}` })
   }
   entries.push(
-    { label: 'AD', value: whole(stats.ad) },
-    { label: 'AP', value: whole(stats.ap) },
-    { label: 'Armor', value: whole(stats.armor) },
-    { label: 'MR', value: whole(stats.mr) },
-    { label: 'AS', value: stats.attack_speed.toFixed(2) },
-    { label: 'AH', value: whole(stats.ability_haste) },
-    { label: 'Crit', value: percent(stats.crit_chance) },
-    { label: 'MS', value: whole(stats.move_speed) }
+    { icon: 'ad', label: 'Attack damage', value: whole(stats.ad) },
+    { icon: 'ap', label: 'Ability power', value: whole(stats.ap) },
+    { icon: 'armor', label: 'Armor', value: whole(stats.armor) },
+    { icon: 'mr', label: 'Magic resist', value: whole(stats.mr) },
+    { icon: 'as', label: 'Attack speed', value: stats.attack_speed.toFixed(2) },
+    { icon: 'haste', label: 'Ability haste', value: whole(stats.ability_haste) },
+    { icon: 'crit', label: 'Critical strike chance', value: percent(stats.crit_chance) },
+    { icon: 'ms', label: 'Move speed', value: whole(stats.move_speed) }
   )
-  const optional: [string, number, (value: number) => string][] = [
-    ['Lethality', stats.lethality, whole],
-    ['Armor pen', stats.armor_pen_percent, percent],
-    ['Magic pen', stats.magic_pen, whole],
-    ['Magic pen', stats.magic_pen_percent, percent],
-    ['Heal & shield power', stats.heal_and_shield_power, percent]
+  const optional: [string, string, number, (value: number) => string][] = [
+    ['armorpen', 'Lethality', stats.lethality, whole],
+    ['armorpen', 'Armor penetration', stats.armor_pen_percent, percent],
+    ['magicpen', 'Magic penetration', stats.magic_pen, whole],
+    ['magicpen', 'Magic penetration', stats.magic_pen_percent, percent],
+    ['healshield', 'Heal and shield power', stats.heal_and_shield_power, percent]
   ]
-  for (const [label, value, format] of optional) {
-    if (value > 0) entries.push({ label, value: format(value) })
+  for (const [icon, label, value, format] of optional) {
+    if (value > 0) entries.push({ icon, label, value: format(value) })
   }
   return entries
 }

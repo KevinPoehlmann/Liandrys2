@@ -1,4 +1,4 @@
-import type { Actor, EffectResult, Side, SimulationResponse } from './api'
+import type { Actor, EffectResult, Origin, OriginKind, Side, SimulationResponse } from './api'
 import { SIDES, TICK_SECONDS, teamOf } from './api'
 import { otherSide } from './variant'
 
@@ -67,6 +67,43 @@ function dealtBy(r: EffectResult, actor: Actor): boolean {
   return dealer && r.target === otherSide(teamOf(actor))
 }
 
+/** Where a key of the coloring by ability comes from, for its icon: "tibbers BA" is an attack of blue's pet. */
+export interface KeySource {
+  side: Side
+  origin: Origin
+  pet: string | null
+  shield: boolean
+}
+
+export type KeySources = Record<string, Partial<Record<Side, KeySource>>>
+
+export function keySources(response: Pick<SimulationResponse, 'effect_list'>): KeySources {
+  const sources: KeySources = {}
+  for (const r of response.effect_list.flatMap(e => e.result)) {
+    if (!r.origin) continue
+    const side = teamOf(r.actor)
+    const shield = r.type_ === 'Shield'
+    const pet = isPet(r.actor) ? actorName(r.actor, { blue: '', red: '' }) : null
+    const key = shield ? `${abilityKey(r)} shield` : abilityKey(r)
+    sources[key] ??= {}
+    sources[key][side] ??= { side, origin: r.origin, pet, shield }
+  }
+  return sources
+}
+
+// The keys of a champion's own kit, in the order the chart shows them.
+export const KIT = ['BA', 'passive', 'Q', 'W', 'E', 'R']
+const AFTER_KIT: OriginKind[] = ['summoner', 'item', 'rune', 'vamp']
+
+/** The fixed place of a key in the coloring by ability: the kit, the pets' attacks and abilities, then the rest by kind. */
+export function keyRank(key: string, sources: KeySources): number {
+  const source = sources[key]?.blue ?? sources[key]?.red
+  const inKit = KIT.indexOf(source?.origin.name ?? key)
+  if (inKit >= 0) return source?.pet ? KIT.length + inKit : inKit
+  const kind = source ? AFTER_KIT.indexOf(source.origin.kind) : -1
+  return 2 * KIT.length + (kind >= 0 ? kind : AFTER_KIT.length)
+}
+
 export function chartEntries(response: Pick<SimulationResponse, 'effect_list'>, options: ChartOptions): ChartEntry[] {
   const { actor, mode, group, mitigated } = options
   const received = (r: EffectResult) => petGroup(r.target) === actor
@@ -104,16 +141,16 @@ export interface Stack {
   totals: number[]  // per tick: the sum over all keys except Mitigated
 }
 
-export function stack(entries: ChartEntry[]): Stack {
+/** Bottom to top by `rank`; without one, or within the same rank, the biggest at the bottom, so small ones don't shift it. */
+export function stack(entries: ChartEntry[], rank: (key: string) => number = () => 0): Stack {
   const totalsByKey = new Map<string, number>()
   const byKeyAndTick = new Map<string, number>()
   for (const e of entries) {
     totalsByKey.set(e.key, (totalsByKey.get(e.key) ?? 0) + e.value)
     byKeyAndTick.set(`${e.key}@${e.tick}`, (byKeyAndTick.get(`${e.key}@${e.tick}`) ?? 0) + e.value)
   }
-  // Biggest at the bottom, so the shape of the main source isn't shifted by small ones.
   const keys = [...totalsByKey.keys()].sort((a, b) =>
-    Number(a === MITIGATED) - Number(b === MITIGATED) || totalsByKey.get(b)! - totalsByKey.get(a)!)
+    Number(a === MITIGATED) - Number(b === MITIGATED) || rank(a) - rank(b) || totalsByKey.get(b)! - totalsByKey.get(a)!)
   const ticks = [...new Set([0, ...entries.map(e => e.tick)])].sort((a, b) => a - b)
   const cumulative = keys.map(key => {
     let sum = 0

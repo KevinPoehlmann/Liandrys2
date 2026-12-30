@@ -58,15 +58,20 @@
 
     <!-- With the totals, the legend doubles as the chart's table. -->
     <div v-if="chart" class="legend">
-      <span v-for="(key, k) in chart.stack.keys" :key="key" :class="{ pick: slotOf(key), on: slotOf(key) && slotOf(key) === withoutSlot }"
-            :title="slotOf(key) ? itemTitle(key) : undefined" @click="pickWithout(slotOf(key))">
-        <svg width="10" height="10"><rect width="10" height="10" rx="2" :fill="chart.colors[key]" /></svg>
+      <span v-for="{ key, total, color } in legend" :key="key" class="entry"
+            :class="{ clickable: slotOf(key), on: slotOf(key) && slotOf(key) === withoutSlot, unused: total === 0 }"
+            :title="slotOf(key) ? itemTitle(key) : labels[key].title" @click="pickWithout(slotOf(key))">
+        <span v-if="labels[key].icon" class="badge" :style="{ background: color }">
+          <span class="letter">{{ labels[key].letter }}</span>
+          <img :src="labels[key].icon!" :alt="labels[key].title">
+        </span>
+        <svg v-else width="20" height="20"><rect width="20" height="20" rx="4" :fill="color" /></svg>
         <template v-if="itemSplit">
-          {{ key }} <b>{{ round(itemSplit.rates[key]) }} {{ rateUnit }}</b>
+          {{ labels[key].text }} <b>{{ round(itemSplit.rates[key]) }} {{ rateUnit }}</b>
           <span v-if="perGold(key, itemSplit.rates[key]) !== null" class="pergold">
             {{ signed(perGold(key, itemSplit.rates[key])!) }} / 1000 g</span>
         </template>
-        <template v-else>{{ key }} <b>{{ round(last(chart.stack.cumulative[k])) }}</b></template>
+        <template v-else>{{ labels[key].text }} <b>{{ round(total) }}</b></template>
       </span>
       <span v-if="healthPaths">
         <svg width="14" height="10"><line x1="0" x2="14" y1="5" y2="5" class="healthline" /></svg>
@@ -91,9 +96,9 @@
 (and its active). Items that strengthen each other count that in each, so the values don't add up.">
           Health left thanks to each item of {{ names[side] }}:</span>
         <button v-for="row in itemRows" :key="row.slot" class="itemchip" :class="{ on: row.slot === withoutSlot }"
-                :disabled="row.value === null" :title="row.error ?? 'Click: the damage taken without it'"
+                :disabled="row.value === null" :title="`${row.name}: ${row.error ?? 'click for the damage taken without it'}`"
                 @click="pickWithout(row.slot)">
-          <img v-if="row.icon" :src="row.icon" class="icon tiny" alt="">{{ row.name }}
+          <SourceLabel :icon="row.icon" :text="row.icon ? '' : row.name" :title="row.name" />
           <template v-if="row.value !== null">
             <b>{{ signed(row.value) }}</b>
             <span v-if="row.perThousandGold !== null" class="note">{{ signed(row.perThousandGold) }} / 1000 g</span>
@@ -151,7 +156,7 @@ what each adds alone.">{{ rateUnit }} split by item · click an item for the tot
             <b>{{ tooltip.seconds }} s</b> · total {{ round(tooltip.total) }}
             <div v-for="row in tooltip.rows" :key="row.key" class="flex items-center gap-1">
               <svg width="8" height="8"><rect width="8" height="8" rx="2" :fill="chart!.colors[row.key]" /></svg>
-              {{ row.key }} {{ round(row.value) }}
+              <SourceLabel v-bind="labels[row.key]" /> {{ round(row.value) }}
             </div>
             <div v-if="tooltip.without !== null" class="vitals">without {{ withoutName }} {{ round(tooltip.without) }}</div>
             <div v-for="row in tooltip.compared" :key="row.name" class="vitals">{{ row.name }} {{ round(row.value) }}</div>
@@ -165,15 +170,17 @@ what each adds alone.">{{ rateUnit }} split by item · click an item for the tot
 
 <script setup lang="ts">
 import { computed, inject, reactive, ref, watch } from 'vue'
-import { type ActionType, type ContributionResponse, type Actor, type Side, type SimulationResponse, SIDES, teamOf, toSeconds } from './api'
+import { type ActionType, type ContributionResponse, type Actor, type Origin, type Side, type SimulationResponse, SIDES, teamOf, toSeconds } from './api'
 import { AXIS, useAxisScroller } from './axis'
-import { type ItemEntry, imageUrl } from './catalog'
-import { areaPaths, colorEntries, itemColors, stepBand, stepLine, tiles, valueTicks } from './chart'
+import { type ItemEntry, type SourceInfo, imageUrl } from './catalog'
+import { areaPaths, colorEntries, itemColors, kitColor, stepBand, stepLine, tiles, totalOnly, valueTicks } from './chart'
 import { type ComparedFight, comparisonLines, comparisonRows } from './compare'
 import { itemStack, itemValues, totalLine, valueAt } from './contribution'
-import { type ChartOptions, actorName, chartActors, chartEntries, chartVictim, deathsOf, indexAt, stack } from './series'
+import { type ChartOptions, type KeySource, KIT, actorName, chartActors, chartEntries, chartVictim, deathsOf, indexAt, keyRank, keySources, stack } from './series'
 import { tickToX } from './scale'
+import { otherSide } from './variant'
 import { healthLine, snapshotAt } from './stats'
+import SourceLabel from './SourceLabel.vue'
 
 const props = defineProps<{
   response: SimulationResponse | null
@@ -183,6 +190,7 @@ const props = defineProps<{
   contribution: { response: ContributionResponse | null; error: string | null } | null  // null: not computed yet
   comparisons: ComparedFight[]  // every fight while a side compares its variants, else empty
   comparedSide: Side | null
+  sourceInfo: (side: Side, origin: Origin) => SourceInfo | null
 }>()
 
 const emit = defineEmits<{ contribution: [side: Side | null]; show: [fightKey: string] }>()
@@ -267,7 +275,7 @@ function perGold(key: string, value: number): number | null {
 
 function itemTitle(key: string): string {
   const alone = itemRows.value?.find(row => row.slot === slotOf(key))?.value
-  return `Alone (the fight without it against the whole build): ${alone == null ? '—' : `${signed(alone)} ${rateUnit.value}`}. Click: the total without it`
+  return `${key}. Alone (the fight without it against the whole build): ${alone == null ? '—' : `${signed(alone)} ${rateUnit.value}`}. Click: the total without it`
 }
 
 // The chosen item's run as a dashed total line; it goes with the item values.
@@ -278,12 +286,13 @@ const withoutRun = computed(() =>
 const withoutName = computed(() => itemRows.value?.find(row => row.slot === withoutSlot.value)?.name ?? '')
 const withoutLine = computed(() => (withoutRun.value ? totalLine(withoutRun.value, view.value) : null))
 
-// By item while its values are computed (and for damage taken, whose item values are health) colors by ability.
+// By item without a split (no items, still computing, or damage taken, whose item values are health) is one color.
 function stackAndColors(response: SimulationResponse) {
   if (itemSplit.value) return { stacked: itemSplit.value.stack, colors: itemColors(itemSplit.value.slots) }
-  const group = view.value.group === 'item' ? 'ability' : view.value.group
-  const { entries, colors } = colorEntries(chartEntries(response, { ...view.value, group }), group)
-  return entries.length ? { stacked: stack(entries), colors } : null
+  const { group } = view.value
+  const found = chartEntries(response, view.value)
+  const { entries, colors } = group === 'item' ? totalOnly(found) : colorEntries(found, group)
+  return entries.length ? { stacked: stack(entries, group === 'ability' ? key => keyRank(key, sources.value) : undefined), colors } : null
 }
 
 const chart = computed(() => {
@@ -297,6 +306,45 @@ const chart = computed(() => {
   const ticks = valueTicks(healthTop <= top * HEALTH_RANGE ? Math.max(top, healthTop) : top)
   return { stack: stacked, colors, ticks, max: last(ticks) }
 })
+
+// An icon instead of a key's name where there is one; the name is its title. Damage taken comes from the other side,
+// a heal or shield can come from either.
+const sources = computed(() => (props.response ? keySources(props.response) : {}))
+const dealer = computed(() => (options.value.mode === 'taken' ? otherSide(side.value) : side.value))
+const LETTERS: Record<string, string> = { BA: 'A', passive: 'P', Q: 'Q', W: 'W', E: 'E', R: 'R' }
+
+function kitSource(key: string): KeySource | null {
+  if (!KIT.includes(key)) return null
+  const kind = key === 'BA' ? 'attack' : key === 'passive' ? 'passive' : 'ability'
+  return { side: dealer.value, origin: { kind, name: key, buff: null }, pet: null, shield: false }
+}
+
+// By ability the whole kit of the champion that deals the damage, so every ability keeps its place.
+const legend = computed(() => {
+  if (!chart.value) return []
+  const { stack: s, colors } = chart.value
+  const shown = s.keys.map((key, k) => ({ key, total: last(s.cumulative[k]), color: colors[key] }))
+  const { group, mode } = options.value
+  const dealerIsChampion = mode === 'taken' || shownActor.value === side.value
+  if (group !== 'ability' || mode === 'healing' || !dealerIsChampion || !props.sourceInfo(dealer.value, kitSource('Q')!.origin)) return shown
+  const kit = KIT.map(key => shown.find(entry => entry.key === key) ?? { key, total: 0, color: kitColor(key) })
+  return [...kit, ...shown.filter(entry => !KIT.includes(entry.key))]
+})
+
+function labelOf(key: string) {
+  const plain = { icon: null, text: key, title: key, letter: '' }
+  if (itemSplit.value) {
+    const icon = itemRows.value?.find(row => row.slot === slotOf(key))?.icon
+    return icon ? { ...plain, icon, text: '' } : plain
+  }
+  if (options.value.group !== 'ability') return plain
+  const source = sources.value[key]?.[dealer.value] ?? sources.value[key]?.[otherSide(dealer.value)] ?? kitSource(key)
+  const info = source && props.sourceInfo(source.side, source.origin)
+  if (!info) return plain
+  const text = [source.pet, source.shield ? 'shield' : null].filter(Boolean).join(' ')
+  return { icon: info.icon, text, letter: LETTERS[source.origin.name] ?? '', title: [source.pet, info.name, source.shield ? 'shield' : null].filter(Boolean).join(' ') }
+}
+const labels = computed(() => Object.fromEntries([...(chart.value?.stack.keys ?? []), ...legend.value.map(entry => entry.key)].map(key => [key, labelOf(key)])))
 
 const y = (value: number) => TOP + PLOT * (1 - value / (chart.value?.max ?? 1))
 const paths = computed(() => (chart.value ? areaPaths(chart.value.stack, scale.value.ticks, x, y) : []))
@@ -367,8 +415,14 @@ const tooltip = computed(() => {
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
 .tile { background: var(--panel2); border-radius: 8px; padding: 8px 10px; }
 .tile .v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); margin: 8px 0 6px var(--label); }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 13px; color: var(--muted); margin: 8px 0 6px var(--label); }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend .entry b { font-size: 15px; }
+.legend .badge { height: 30px; gap: 0; padding: 1px; border-radius: 6px; }
+.legend .badge img { width: 28px; height: 28px; border-radius: 5px; }
+.legend .unused { opacity: .45; }
+.legend .letter { width: 20px; justify-content: center; color: #111; font-size: 14px; font-weight: 700; }
+.dark .legend .letter { color: #fff; }
 .legend b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .plot { display: flex; user-select: none; }
 .plot.stale .content { opacity: .55; }
@@ -388,8 +442,8 @@ const tooltip = computed(() => {
 .items { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; margin: 0 0 8px var(--label); }
 .itemchip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); }
 .itemchip.on { border-color: var(--accent); }
-.legend .pick { cursor: pointer; border-radius: 4px; padding: 0 3px; }
-.legend .pick.on { outline: 1px solid var(--accent); }
+.legend .clickable { cursor: pointer; border-radius: 4px; padding: 0 3px; }
+.legend .clickable.on { outline: 1px solid var(--accent); }
 .pergold { color: var(--muted); }
 .itemchip:disabled { cursor: default; opacity: .7; }
 .itemchip b { font-weight: 600; font-variant-numeric: tabular-nums; }

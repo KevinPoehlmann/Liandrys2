@@ -46,7 +46,7 @@ describe('healthLine', () => {
 describe('statEntries', () => {
   it('shows health, shield and resource, and hides penetration that is zero', () => {
     const entries = statEntries(snapshot('red', 10, 800, 50))
-    expect(entries.slice(0, 3).map(e => `${e.label} ${e.value}`)).toEqual(['HP 800 / 1,000', 'Shield 50', 'Mana 400 / 400'])
+    expect(entries.slice(0, 3).map(e => `${e.label} ${e.value}`)).toEqual(['Health 800 / 1,000', 'Shield 50', 'Mana 400 / 400'])
     expect(entries.map(e => e.label)).not.toContain('Lethality')
   })
 
