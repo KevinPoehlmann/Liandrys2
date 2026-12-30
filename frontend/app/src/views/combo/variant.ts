@@ -219,6 +219,14 @@ function setupOf(build: Build, catalog: Catalog): Setup | null {
 
 /** The request for one fight, or null while a side has no champion (or one the patch lacks).
  * The backend runs each actor's actions in their order and both lanes at once, so the lanes are simply concatenated. */
+/** Both sides' setups for the setup panel and the tooltips. A target dummy with the side's items stands in for a champion
+ *  that isn't picked yet, so the other side needn't wait for it. */
+export function toSetupRequest(fight: Fight, catalog: Catalog) {
+  const orDummy = (build: Build) => setupOf(build, catalog)
+    ?? setupOf({ ...build, championId: null, dummy: { bonusHealth: 0, bonusResistances: 0 }, scenario: {} }, catalog)
+  return { blue: orDummy(fight.builds.blue), red: orDummy(fight.builds.red), allow_drafts: fight.allowDrafts }
+}
+
 export function toRequest(fight: Fight, catalog: Catalog): { request: SimulationRequest; refs: ComboRef[] } | null {
   const blue = setupOf(fight.builds.blue, catalog)
   const red = setupOf(fight.builds.red, catalog)

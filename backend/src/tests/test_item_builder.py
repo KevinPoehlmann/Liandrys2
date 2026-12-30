@@ -112,6 +112,11 @@ class TestBuild():
         # Potion 1, Consumable and Default without one; potions stack in one slot (maxStack 5).
         assert build_item(raw(POTION), entry(POTION)).limit_groups == {"Potion": 1}
 
+    def test_shop_classes_are_the_shops_tabs(self):
+        record = item_record(ITEMS, SHEEN) | {"mItemAttributes": [1, 32]}
+
+        assert build_item(raw(SHEEN, record), entry(SHEEN)).shop_classes == ["Fighter", "Support"]
+
     def test_requirements_come_from_cdragon_and_the_text_from_the_wiki(self):
         record = item_record(ITEMS, SHEEN) | {
             "mRequiredChampion": "FiddleSticks", "mRequiredBuffCurrencyName": "Feats_NoxianBootPurchaseBuff",

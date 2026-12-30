@@ -60,12 +60,12 @@
           </div>
         </div>
       </div>
-      <div ref="itemArea" class="equipment" @click="openShop(null)">
+      <div ref="itemArea" class="equipment" @click="panel = { kind: 'items' }">
         <h4>Items</h4>
         <div class="slots">
           <button v-for="(item, slot) in items" :key="slot" type="button" class="slot"
-                  :class="{ on: panelSlot('items') === slot, bad: problems[slot], boots: slot === BOOTS_SLOT }"
-                  :style="slotPlace(slot)" :title="slotTitle(item, slot)" @click.stop="openShop(slot)">
+                  :class="{ bad: problems[slot], boots: slot === BOOTS_SLOT }"
+                  :style="slotPlace(slot)" :title="slotTitle(item, slot)" @click.stop="clickItem(slot)">
             <img v-if="item" :src="imageUrl(item.image)" alt="">
           </button>
         </div>
@@ -75,7 +75,7 @@
         <h4>Summoner spells</h4>
         <div class="flex gap-1">
           <button v-for="(spell, slot) in summonerspells" :key="slot" type="button" class="slot"
-                  :class="{ on: panelSlot('spells') === slot, bad: spellProblem(spell, heldItems) }"
+                  :class="{ on: spellSlot === slot, bad: spellProblem(spell, heldItems) }"
                   :title="spellTitle(spell)" @click.stop="openSpells(slot)">
             <img v-if="spell" :src="imageUrl(spell.image)" alt="">
           </button>
@@ -99,13 +99,12 @@
         </div>
       </div>
     </div>
-    <StatsPanel :setup="setup" class="stats" />
+    <StatsPanel :setup="setup" :picked="!!unit" class="stats" />
     <div v-if="panel" ref="panelArea" class="wide">
       <ChampionPicker v-if="panel.kind === 'champion'" :champions="data.champions" :selected="build.championId" :dummy="!!build.dummy"
                       @pick="pickChampion" @dummy="pickDummy" @close="panel = null" />
-      <ItemPicker v-else-if="panel.kind === 'items'" :items="shopItems" :slot="panel.slot" :selected="build.items[panel.slot]"
-                  :tooltips="tooltips?.items ?? null" :blocker="blockerFor(panel.slot)" @pick="pickItem"
-                  @clear="build.items[panel.slot] = null" @close="panel = null" />
+      <ItemPicker v-else-if="panel.kind === 'items'" :items="shopItems" :held="build.items"
+                  :tooltips="tooltips?.items ?? null" :blocker="itemBlocker" @buy="buyItem" @close="panel = null" />
       <SummonerPicker v-else-if="panel.kind === 'spells'" :options="spellChoices" :slot="panel.slot" :selected="build.summonerspells"
                       :blocker="spellBlocker(panel.slot)"
                       :tooltips="tooltips?.summonerspells ?? null" @pick="pickSummoner" @clear="build.summonerspells[panel.slot] = null" @close="panel = null" />
@@ -118,7 +117,7 @@
         <InputField v-for="input in shownInputs" :key="input.name" :input="input" :value="valueOf(build.scenario, input)" show-origin
                     @set="value => setValue(build.scenario, input, value)" />
       </div>
-      <span v-else class="note">{{ setup ? 'Nothing in this build asks for a scenario input.' : 'Loading…' }}</span>
+      <span v-else class="note">{{ setup ? 'Nothing in this build asks for a scenario input.' : unit ? 'Loading…' : 'Pick a champion first.' }}</span>
     </div>
   </div>
 </template>
@@ -128,10 +127,10 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import goldIcon from '@/assets/gold.png'
 import { type Slot, SLOTS, canChange, defaultPoints } from '@/utils/abilityPoints'
 import type { Side, SideSetup, TooltipResponse } from './api'
+import { byId, purchase } from './buildPath'
 import { type ChampionEntry, type ItemEntry, type PatchData, type SummonerEntry, imageUrl, unitOf } from './catalog'
 import { POSITIONS, POSITION_ICONS, POSITION_LABELS, type Position, toggled } from './championFilter'
-import { BOOTS_SLOT, type Wearer, inShop, levelCap, pickBlocker, questReward, shownSlots, slotForPick, slotProblems,
-  slotsForQuest } from './equipment'
+import { BOOTS_SLOT, type Wearer, inShop, levelCap, pickBlocker, questReward, shownSlots, slotProblems, slotsForQuest } from './equipment'
 import { nextEmptySlot, totalGold } from './items'
 import { scenarioInputs, setValue, valueOf } from './inputs'
 import { type RuneSelection, runePage } from './runes'
@@ -203,11 +202,12 @@ function step(slot: Slot, by: 1 | -1) {
   if (canStep(slot, by)) props.build.abilityPoints[slot] += by
 }
 
-type Panel = { kind: 'items' | 'spells'; slot: number } | { kind: 'champion' | 'runes' }
+type Panel = { kind: 'spells'; slot: number } | { kind: 'champion' | 'items' | 'runes' }
 const panel = ref<Panel | null>(unit.value ? null : { kind: 'champion' })
 const picking = computed(() => panel.value?.kind === 'champion')
 const toggleChampions = () => { panel.value = picking.value ? null : { kind: 'champion' } }
-const panelSlot = (kind: 'items' | 'spells') => panel.value?.kind === kind ? panel.value.slot : null
+const spellSlot = computed(() => panel.value?.kind === 'spells' ? panel.value.slot : null)
+const shopOpen = computed(() => panel.value?.kind === 'items')
 const unitArea = ref<HTMLElement | null>(null)
 const itemArea = ref<HTMLElement | null>(null)
 const spellArea = ref<HTMLElement | null>(null)
@@ -234,42 +234,34 @@ const wearer = computed<Wearer>(() => props.build.dummy
       summonerspells: props.build.summonerspells.map(key => key && baseOf(key)) })
 const problems = computed(() => slotProblems(heldItems.value, wearer.value))
 const shopItems = computed(() => props.data.items.filter(item => inShop(item, wearer.value)))
-const blockerFor = (slot: number) => (item: ItemEntry) =>
-  pickBlocker(item, slotForPick(item, slot, props.build.items, wearer.value.roleQuest), heldItems.value, wearer.value)
+const itemsById = computed(() => byId(props.data.items))
+const purchaseOf = (item: ItemEntry) => purchase(item, props.build.items, itemsById.value, wearer.value.roleQuest)
+function itemBlocker(item: ItemEntry) {
+  const bought = purchaseOf(item)
+  return bought ? pickBlocker(item, bought.slot, bought.slots.map(itemOf), wearer.value) : 'No free item slot'
+}
 
 // Two rows of three like the game's inventory, the bot lane's boots slot to their right.
 const slotPlace = (slot: number) => slot === BOOTS_SLOT
   ? { gridColumn: 4, gridRow: '1 / span 2' }
   : { gridColumn: slot % 3 + 1, gridRow: Math.floor(slot / 3) + 1 }
 
-// The 7th slot is the bot lane quest's: filling a build walks only the six usual ones.
-const usualSlots = () => props.build.items.slice(0, BOOTS_SLOT)
-
-// A click on the items opens the shop: on that slot, or on the first empty one. While it's open, a click on an item
-// removes it.
-function openShop(slot: number | null) {
-  const open = panelSlot('items') !== null
-  if (slot === null) {
-    if (!open) panel.value = { kind: 'items', slot: nextEmptySlot(usualSlots(), BOOTS_SLOT - 1) ?? 0 }
-    return
-  }
-  if (open) props.build.items[slot] = null
-  panel.value = { kind: 'items', slot }
+// A click on the items opens the shop. While it's open, a click on an item removes it.
+function clickItem(slot: number) {
+  if (shopOpen.value) props.build.items[slot] = null
+  panel.value = { kind: 'items' }
 }
 
 function slotTitle(item: ItemEntry | null, slot: number) {
   if (!item) return slot === BOOTS_SLOT ? "empty · boots only (bot lane quest's reward)" : 'empty'
   const problem = problems.value[slot] ? ` · ${problems.value[slot]}` : ''
-  return `${item.name} · ${item.gold} gold${problem}${panelSlot('items') !== null ? ' · click to remove' : ''}`
+  return `${item.name} · ${item.gold} gold${problem}${shopOpen.value ? ' · click to remove' : ''}`
 }
 
-// Filling a build goes on with the next empty slot (or stays, when boots went into the 7th slot instead); the picker
-// closes once all are full.
-function pickItem(item: ItemEntry) {
-  const slot = panelSlot('items')!
-  props.build.items[slotForPick(item, slot, props.build.items, wearer.value.roleQuest)] = item.item_id
-  const next = props.build.items[slot] === null ? slot : nextEmptySlot(usualSlots(), Math.min(slot, BOOTS_SLOT - 1))
-  panel.value = next === null ? null : { kind: 'items', slot: next }
+// The shop stays open: a full build still takes upgrades of its components.
+function buyItem(item: ItemEntry) {
+  const bought = purchaseOf(item)
+  if (bought) props.build.items = bought.slots.map((id, slot) => slot === bought.slot ? item.item_id : id)
 }
 
 // A role stands for its completed quest's reward. Like in the game, the bot lane's moves the boots; levels 19 and 20
@@ -303,7 +295,7 @@ const spellTitle = (spell: SummonerEntry | null) => {
 // Only two slots and the swap: a click on a spell targets its slot and keeps it.
 function openSpells(slot: number | null) {
   if (slot !== null) panel.value = { kind: 'spells', slot }
-  else if (panelSlot('spells') === null) panel.value = { kind: 'spells', slot: Math.max(0, props.build.summonerspells.indexOf(null)) }
+  else if (spellSlot.value === null) panel.value = { kind: 'spells', slot: Math.max(0, props.build.summonerspells.indexOf(null)) }
 }
 
 const jungler = computed(() => props.build.role === 'jungle' && !props.build.dummy)
@@ -317,7 +309,7 @@ const spellBlocker = (slot: number) => (option: SpellOption | null) => jungler.v
 // Primal Smite is the completed jungle quest: its reward comes with it, and the pet that grew into it leaves the
 // items. Another Smite takes the reward back.
 function pickSummoner({ spell, reward }: SpellOption) {
-  const slot = panelSlot('spells')!
+  const slot = spellSlot.value!
   props.build.summonerspells = pickSpell(props.build.summonerspells, slot, spell.key, (a, b) => baseOf(a) === baseOf(b))
   if (jungler.value && baseOf(spell.key) === SMITE) {
     props.build.roleQuest = reward?.item_id ?? null

@@ -40,7 +40,10 @@ export interface ItemEntry {
   item_id: string
   name: string
   gold: number  // the total cost
+  from_: string[]  // its components' item ids, one entry per piece
+  into: string[]  // the item ids it builds into
   class_: string
+  shop_classes: ChampionClass[]  // the in-game shop's class tabs that show it
   role: Position | null  // the role quest a reward belongs to
   pet: string | null  // a jungle reward's pet (item id): the reward is that pet's upgraded Smite
   active: boolean

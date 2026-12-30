@@ -46,7 +46,7 @@
       <StatsRow v-if="result" :response="result.response" :tick="axis.hoverTick.value" :class="{ stale }" />
       <SetupArea v-if="setupOpen && data && fight.patch" :key="`${setupOpen}-${state.active[setupOpen]}`" :side="setupOpen"
                  :build="fight.builds[setupOpen]"
-                 :data="data" :setup="setupInfo?.[setupOpen] ?? null"
+                 :data="data" :setup="isPicked(setupOpen) ? setupInfo?.[setupOpen] ?? null : null"
                  :tooltips="tooltips?.side === setupOpen ? tooltips.response : null" />
     </section>
 
@@ -98,7 +98,7 @@ import { snapshotAt } from './stats'
 import type { ComparedFight } from './compare'
 import {
   type Build, type ComboAction, type ComboRef, type Fight, activeFightKey, activeVariant, canDuplicate, comparedSide, duplicateVariant,
-  fightKeyFor, fightsOf, moveAction, newAction, newState, otherSide, removeAction, removeVariant, setVariantPatch, toRequest,
+  fightKeyFor, fightsOf, moveAction, newAction, newState, otherSide, removeAction, removeVariant, setVariantPatch, toRequest, toSetupRequest,
   variantLabels
 } from './variant'
 import ActionDetail from './ActionDetail.vue'
@@ -321,10 +321,12 @@ const shownContribution = computed(() =>
 
 // The setup answer: which inputs the builds declare and their bounds. Asked again when a build changes, and the
 // values in the state are fitted to it, since the simulation refuses values the build no longer allows.
+// For an unpicked side the answer is about the stand-in dummy.
+const isPicked = (side: Side) => !!unitOf(fight.value.builds[side], data.value)
 const setupInfo = shallowRef<SetupResponse | null>(null)
 const setupKey = computed(() => {
-  const request = built.value?.request
-  return request ? JSON.stringify({ blue: request.blue, red: request.red, allow_drafts: request.allow_drafts }) : null
+  const catalog = dataOf(fight.value)
+  return catalog ? JSON.stringify(toSetupRequest(fight.value, catalog)) : null
 })
 const fetchSetup = keepLatest((body: string) => postJson<SetupResponse>('/simulation/setup', JSON.parse(body), 'load the setup'))
 
@@ -365,7 +367,7 @@ function replaceIfChanged<T>(current: T, fitted: T, assign: (value: T) => void) 
 }
 
 function fitInputs(setup: SetupResponse) {
-  for (const side of SIDES) {
+  for (const side of SIDES.filter(isPicked)) {
     const { inputs } = setup[side]
     const build = fight.value.builds[side]
     replaceIfChanged(build.scenario, fitValues(build.scenario, scenarioInputs(inputs)), v => { build.scenario = v })

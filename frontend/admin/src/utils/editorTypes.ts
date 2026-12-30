@@ -71,7 +71,7 @@ export const EDITOR_TYPES: Record<string, EditorType> = {
   champion: { title: 'Champion', idField: 'champion_id', facts: CHAMPION_STATS, factsTab: 'Stats', tabs: championTabs },
   item: {
     title: 'Item', idField: 'item_id', factsTab: 'Item', tabs: itemTabs,
-    facts: ['gold', 'class_', 'role', 'pet', 'maps', 'from_', 'into', 'stats', 'masterwork', 'limitations',
+    facts: ['gold', 'class_', 'shop_classes', 'role', 'pet', 'maps', 'from_', 'into', 'stats', 'masterwork', 'limitations',
       'limit_groups', 'requirements'],
   },
   rune: { title: 'Rune', idField: 'rune_id', facts: ['tree', 'row', 'slot'], factsTab: null, tabs: singleTab('passive', 'Passive') },

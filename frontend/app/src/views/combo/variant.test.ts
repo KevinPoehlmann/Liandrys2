@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   type Catalog, activeFightKey, activeVariant, comparedSide, duplicateVariant, fightKeyFor, fightsOf, moveAction, newAction, newState,
-  removeAction, removeVariant, setVariantPatch, toRequest, variantLabels
+  removeAction, removeVariant, setVariantPatch, toRequest, toSetupRequest, variantLabels
 } from './variant'
 
 const catalog: Catalog = {
@@ -19,6 +19,16 @@ function annieVsAatrox() {
 }
 
 const onlyFight = () => fightsOf(annieVsAatrox())[0]
+
+describe('toSetupRequest', () => {
+  it('lets a target dummy with the items stand in for a champion that isn\'t picked', () => {
+    const variant = onlyFight()
+    variant.builds.red.championId = null
+    const { blue, red } = toSetupRequest(variant, catalog)
+    expect(blue).toHaveProperty('champion_id')
+    expect(red).toMatchObject({ dummy: { bonus_health: 0, bonus_resistances: 0 }, level: 1 })
+  })
+})
 
 describe('toRequest', () => {
   it('waits until both sides have a champion of the patch', () => {

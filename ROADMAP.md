@@ -62,7 +62,6 @@ All steps done (decisions "Node 26" to "Reference review").
 - [ ] **UI polish to the owner's taste:** the look (colors, spacing, sizes, order) once all parts of 5c are in, so nothing gets polished twice; handling and behavior get fixed right away in the step that built them. Collect here what comes up while using it:
   - Combo timeline: an action during another cast (Lux E's detonation during R) is drawn after that cast, because blocks never cover each other (`placedBlocks`); its times are right
   - Combo timeline: show a recast as one (Lux' second E looks like a new E today), e.g. a mark on the block, the stage's own icon (`Stage.icon`) or a link to its first cast. The response doesn't say which stage ran, so `ActionTiming` needs the stage's index first (a small response addition)
-  - Item shop: the order of the stat filters like the in-game shop (a screenshot from the game), an icon for "Has an active"; what the detail column on the right shows and how (today name, gold, stats; the description comes with the tooltips)
 - [x] Raspberry Pi dev deploy (decisions "Raspberry Pi dev deploy"): `scripts/deploy-pi.sh code|data|all`; the production build at the end of Phase 6
 
 ## Phase 6: AI drafts, improved and scaled
@@ -115,7 +114,7 @@ Limits for features, also after V1: nothing that dictates decisions (a build sug
 
 Ideas collected for later; mostly frontend.
 
-- Item shop like in game: tag filters (Data Dragon item `tags`) and a build tree from `from`/`into`. Plus a short pick list per slot with the most built items (needs Riot API match data: API key, collecting matches)
+- Item shop: the game's on-hit filter (needs a field that says which items have on-hit effects). Plus a short pick list per slot with the most built items (needs Riot API match data: API key, collecting matches)
 - Damage summary: total physical / magic / true taken, and a breakdown per source
 - Quick rune pages: first by hand in the admin editor or "recently used" in the browser; later aggregated from the Riot Match-V5 API, which would also give positions for a position filter (needs a production API key, rate limits, a collector job). Riot offers no recommended pages through the API
 - Import from a past game: Riot ID → match list → pick a match and a minute → champions, levels, runes, summoner spells, items and ability points of both sides are filled in. Sources: Match-V5 match details (champion, runes, summoners) and timeline (per-minute frames with level; item purchase/sell/undo/destroy and skill level-up events, replayed up to the chosen time). Not in the data: stacks (Veigar Q, Mejai's), so they stay manual. Needs the same production API key as the rune pages, and data for the match's patch (older patches may be missing or unvalidated)

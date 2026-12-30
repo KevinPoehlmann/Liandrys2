@@ -17,8 +17,8 @@ const spell = (key: string, name: string, extra: Partial<SummonerEntry> = {}): S
   _id: `_${key}`, key, name, upgrade_of: null, pet: null, image: { full: '', group: 'spell' }, ...extra
 })
 const item = (item_id: string, name: string, extra: Partial<ItemEntry> = {}): ItemEntry => ({
-  _id: `_${item_id}`, item_id, name, class_: 'starter item', gold: 0, role: null, pet: null, active: false, stats: {}, limit_groups: {},
-  image: { full: '', group: 'item' },
+  _id: `_${item_id}`, item_id, name, class_: 'starter item', gold: 0, from_: [], into: [], shop_classes: [], role: null, pet: null, active: false,
+  stats: {}, limit_groups: {}, image: { full: '', group: 'item' },
   requirements: { champion: null, role_quest: null, summoner_spell: null, level: 1, ranged: false, text: '' }, ...extra
 })
 const UNLEASHED = 'S5_SummonerSmitePlayerGanker'

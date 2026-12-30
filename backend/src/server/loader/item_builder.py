@@ -13,7 +13,7 @@ from src.server.loader.patch_notes import wikitext_to_text
 from src.server.loader.summonerspell_builder import maps
 from src.server.models.ability import ItemActive
 from src.server.models.change import Change
-from src.server.models.enums import ActiveType, ItemClass, Map, Role, Stat
+from src.server.models.enums import ActiveType, ChampionClass, ItemClass, Map, Role, Stat
 from src.server.models.json_validation import ItemJson
 from src.server.models.item import ItemRequirements, NewItem, RawItem
 from src.server.models.passive import ItemPassive
@@ -72,6 +72,9 @@ ROLE_QUEST_REWARDS = {
 # The buff a completed quest grants and the shop asks for (`mRequiredBuffCurrencyName`). Other currencies don't gate a
 # build: Gangplank's Silver Serpents (his items are bound to him anyway), the broken Stopwatch, the support item's.
 ROLE_QUEST_CURRENCIES = {"Feats_NoxianBootPurchaseBuff": Role.MID, "S11Support_Quest_Completion_Buff": Role.SUPPORT}
+# `mItemAttributes`: the shop's class tabs as bit values (compared with the live shop's marksman tab, 16.24).
+SHOP_CLASSES = {1: ChampionClass.FIGHTER, 2: ChampionClass.MARKSMAN, 4: ChampionClass.ASSASSIN, 8: ChampionClass.TANK,
+                16: ChampionClass.MAGE, 32: ChampionClass.SUPPORT}
 MARKUP = re.compile(r"<[^>]+>")
 PET_ICON = re.compile(r"icons2d/(\d+)_buff\.dds$", re.IGNORECASE)
 
@@ -150,6 +153,7 @@ def apply_loader_part(item: NewItem, raw: RawItem, entry: ItemJson, loaded: Load
     item.stats = item_stats(raw.cdragon)
     item.class_ = ItemClass.ROLE_QUEST if item.role else item_class(raw.item_data)
     item.masterwork = masterwork(item.stats) if item.class_ == ItemClass.LEGENDARY else {}
+    item.shop_classes = shop_classes(raw.cdragon)
     item.limitations = limitations(raw.item_data)
     item.limit_groups = limit_groups(raw.groups)
     item.requirements = requirements(raw.cdragon, raw.item_data)
@@ -205,6 +209,10 @@ def limit_groups(groups: dict[str, dict]) -> dict[str, int]:
     own. Without a maximum, or with 0 (other modes' elixirs), a group limits nothing."""
     return {group.get("mItemGroupID", link): group["mMaxGroupOwnable"] for link, group in groups.items()
             if group.get("mMaxGroupOwnable")}
+
+
+def shop_classes(record: dict) -> list[ChampionClass]:
+    return [SHOP_CLASSES[tab] for tab in record.get("mItemAttributes") or [] if tab in SHOP_CLASSES]
 
 
 def reward_pet(record: dict) -> str | None:

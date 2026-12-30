@@ -104,6 +104,14 @@ class TestItemRequirementsAndGroups():
         assert changes == {"requirements": {"text": "Old text"}, "limit_groups": {}}
 
 
+async def test_shop_classes_come_from_the_raw_data(monkeypatch):
+    monkeypatch.setattr(db, "fetch_raw_item", AsyncMock(return_value=Mock(cdragon={"mItemAttributes": [16, 2, 64]})))
+
+    changes = await MIGRATIONS["item"][7].per_document({"item_id": "3036", "patch": "16.24.1", "name": "Item"})
+
+    assert changes == {"shop_classes": ["Mage", "Marksman"]}  # an unknown tab is left out
+
+
 class TestItemPet():
 
     async def test_a_jungle_reward_gets_its_pet_from_the_raw_record(self, monkeypatch):

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { ItemEntry } from './catalog'
-import { availableFilters, bestMatch, itemGroups, nextEmptySlot, statLines, totalGold } from './items'
+import { availableFilters, bestMatch, itemGroups, itemsOfClass, nextEmptySlot, statLines, totalGold } from './items'
 
 const item = (item_id: string, name: string, class_: string, gold: number, stats: Record<string, number> = {}, active = false): ItemEntry =>
-  ({ _id: `_${item_id}`, item_id, name, class_, gold, stats, active, role: null, pet: null, limit_groups: {}, image: { full: '', group: 'item' },
+  ({ _id: `_${item_id}`, item_id, name, class_, gold, from_: [], into: [], shop_classes: [], stats, active, role: null, pet: null, limit_groups: {}, image: { full: '', group: 'item' },
     requirements: { champion: null, role_quest: null, summoner_spell: null, level: 1, ranged: false, text: '' } })
 
 const items = [
@@ -43,10 +43,25 @@ describe('itemGroups', () => {
   })
 })
 
+describe('itemsOfClass', () => {
+  it('takes the class from the components when an item names none', () => {
+    const bounty = { ...item('3867', 'Bounty of Worlds', 'legendary item', 400), shop_classes: ['Support' as const] }
+    const bloodsong = { ...item('3877', 'Bloodsong', 'legendary item', 400), from_: ['3867', 'gone'] }
+    const rod = { ...item('1058', 'Rod', 'Basic', 1200), shop_classes: ['Mage' as const] }
+    expect(itemsOfClass([bounty, bloodsong, rod], 'Support')).toEqual([bounty, bloodsong])
+    expect(itemsOfClass([bounty, bloodsong, rod], null)).toHaveLength(3)
+  })
+
+  it('keeps the boots on every tab', () => {
+    const boots = { ...item('3006', 'Greaves', 'boots item', 1100), shop_classes: ['Marksman' as const] }
+    expect(itemsOfClass([boots], 'Mage')).toEqual([boots])
+  })
+})
+
 describe('availableFilters', () => {
   it('offers only filters a pickable item matches', () => {
     const keys = availableFilters(items).map(filter => filter.key)
-    expect(keys).toEqual(['ad', 'as', 'crit', 'armorpen', 'ap', 'hp', 'armor', 'ms', 'active'])
+    expect(keys).toEqual(['ad', 'crit', 'as', 'armorpen', 'ap', 'hp', 'armor', 'ms', 'active'])
   })
 })
 
@@ -75,6 +90,9 @@ describe('totalGold', () => {
 describe('statLines', () => {
   it('writes percent stats as percent and flat ones as they are', () => {
     expect(statLines({ ad: 65, 'critical strike chance percent': 0.25, attackspeed: 0.15, hp_regen: 0.8, mana: 0 }))
-      .toEqual(['+65 Attack damage', '+25% Critical strike chance', '+15% Attack speed', '+0.8 Health regen per second'])
+      .toEqual([
+        { icon: 'ad', text: '65 Attack damage' }, { icon: 'crit', text: '25% Critical strike chance' },
+        { icon: 'as', text: '15% Attack speed' }, { icon: 'hp', text: '0.8 Health regen per second' }
+      ])
   })
 })

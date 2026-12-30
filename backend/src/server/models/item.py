@@ -9,7 +9,7 @@ from src.server.models.passive import ItemPassive
 from src.server.models.image import Image
 from src.server.models.pydanticid import PydanticObjectId
 
-from src.server.models.enums import ItemClass, Map, Role, Stat
+from src.server.models.enums import ChampionClass, ItemClass, Map, Role, Stat
 
 
 class ItemRequirements(BaseModel):
@@ -35,6 +35,7 @@ class NewItem(BaseModel):
     into: list[str]
     from_: list[str]
     class_: ItemClass = ItemClass.NONE
+    shop_classes: list[ChampionClass] = []  # the shop's class tabs that show it (CDragon's `mItemAttributes`)
     role: Role | None = None  # a role quest reward's role
     pet: str | None = None  # a jungle reward's pet (its item id): the reward is that pet's upgraded Smite
     validated: bool = True  # computed from the active and passives, stored for the lists
@@ -61,8 +62,9 @@ class NewItem(BaseModel):
     HAND_MADE: ClassVar[frozenset[str]] = frozenset({"active", "passives"})
     NESTED: ClassVar[frozenset[str]] = frozenset()
     LOADER_OWNED: ClassVar[frozenset[str]] = frozenset({
-        "item_id", "name", "patch", "gold", "into", "from_", "class_", "role", "pet", "validated", "stats", "masterwork",
-        "limitations", "limit_groups", "requirements", "maps", "values", "tooltip", "tooltip_strings", "changes", "image"})
+        "item_id", "name", "patch", "gold", "into", "from_", "class_", "shop_classes", "role", "pet", "validated",
+        "stats", "masterwork", "limitations", "limit_groups", "requirements", "maps", "values", "tooltip", "tooltip_strings",
+        "changes", "image"})
 
     @property
     def containers(self) -> list[ItemActive | ItemPassive]:
@@ -84,7 +86,10 @@ class ShortItem(BaseModel):
     item_id: str
     name: str
     gold: int
+    into: list[str] = []
+    from_: list[str] = []
     class_: ItemClass
+    shop_classes: list[ChampionClass] = []
     role: Role | None = None
     pet: str | None = None
     active: bool

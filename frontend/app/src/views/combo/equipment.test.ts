@@ -4,7 +4,7 @@ import { type Wearer, inShop, levelCap, pickBlocker, questReward, shownSlots, sl
 
 const item = (item_id: string, name: string, class_: string, extra: Partial<ItemEntry> = {},
   requirements: Partial<ItemRequirements> = {}): ItemEntry => ({
-  _id: `_${item_id}`, item_id, name, class_, gold: 0, role: null, pet: null, active: false, stats: {}, limit_groups: {},
+  _id: `_${item_id}`, item_id, name, class_, gold: 0, from_: [], into: [], shop_classes: [], role: null, pet: null, active: false, stats: {}, limit_groups: {},
   requirements: { champion: null, role_quest: null, summoner_spell: null, level: 1, ranged: false, text: '', ...requirements },
   image: { full: '', group: 'item' }, ...extra
 })
