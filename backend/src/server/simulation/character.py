@@ -1537,7 +1537,8 @@ class Character():
         # The cost is paid when the cast time ends, so a broken channel refunds nothing.
         cost = self._cost_event(action) if index == 0 else []
         buff_ends = self._end_single_use(slot, index + 1 == len(ability.stages), cast_end)
-        return ActionEffect(tick=cast_end, rule_events=cost + on_cast_end, dash=dash, channel=channel, buff_ends=buff_ends)
+        return ActionEffect(tick=cast_end, rule_events=cost + on_cast_end, dash=dash, channel=channel, stage=index,
+                            buff_ends=buff_ends)
 
     def _end_single_use(self, slot: ActionType, last_stage: bool, cast_end: int) -> list[str]:
         """Moves the end of the single-use buffs that put this ability on a key: to the end of its last stage's cast time,

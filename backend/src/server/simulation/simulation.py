@@ -542,7 +542,8 @@ class Simulation():
         if action_effect.channel:
             self.lane_channels[action.actor] = action_effect.channel
         timing = ActionTiming(index=requested[0] if requested else None, actor=action.actor, action_type=action.action_type,
-                              cast=cast, earliest=start if earliest is None else earliest, start=start, end=end,
+                              stage=action_effect.stage, cast=cast,
+                              earliest=start if earliest is None else earliest, start=start, end=end,
                               channel_end=action_effect.channel.end if action_effect.channel else None,
                               dash_end=action_effect.dash.end if action_effect.dash else None)
         self.action_timings[cast] = self.last_actions[slot_key] = timing

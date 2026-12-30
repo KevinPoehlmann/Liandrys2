@@ -18,7 +18,7 @@ const hits = (...pairs: [number, number][]) => pairs.map(([tick, value]) => hit(
 
 // A combo of blue whose last action ends at `end` (in ticks; the channel's end when it has one).
 function endingAt(end: number, channelEnd: number | null = null): ActionTiming[] {
-  return [{ index: 0, actor: 'blue', action_type: 'q', cast: 0, earliest: 0, start: 0, end, channel_end: channelEnd,
+  return [{ index: 0, actor: 'blue', action_type: 'q', stage: 0, cast: 0, earliest: 0, start: 0, end, channel_end: channelEnd,
     dash_end: null, cooldown_ready: null, interrupted: false }]
 }
 

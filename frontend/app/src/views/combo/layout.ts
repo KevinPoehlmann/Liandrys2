@@ -1,4 +1,4 @@
-import type { ActionType, BuffInterval, Side, SimulationResponse, StatusInterval, StatusType } from './api'
+import type { ActionTiming, ActionType, BuffInterval, Side, SimulationResponse, StatusInterval, StatusType } from './api'
 import { teamOf, toSeconds, toTicks } from './api'
 import type { SlotInfo } from './catalog'
 import type { ComboAction, ComboRef } from './variant'
@@ -9,7 +9,9 @@ import type { ComboAction, ComboRef } from './variant'
 export interface Block {
   actionId: number | null  // null: the backend ran it without a combo entry
   slot: ActionType
+  stage: number  // above 0: a recast
   cast: number
+  row: number  // above 0: it ran during another action (Lux E's detonation during R), so it goes below that one
   start: number
   castEnd: number  // the end of the cast time or windup
   end: number  // the lane moves on here: after a channel or dash
@@ -23,6 +25,7 @@ export type GapKind = 'delay' | 'cooldown' | 'cc' | 'waiting'
 export interface Gap {
   actionId: number | null
   kind: GapKind
+  row: number  // its action's
   from: number
   to: number
 }
@@ -44,12 +47,18 @@ const CONTROL: StatusType[] = [
 
 export const isControl = (status: StatusType) => CONTROL.includes(status)
 
+const laneEnd = (timing: ActionTiming) => Math.max(timing.end, timing.channel_end ?? 0, timing.dash_end ?? 0)
+
 export function layoutLane(response: SimulationResponse, refs: ComboRef[], lane: ComboAction[], side: Side): LaneLayout {
   const statuses = response.statuses.filter(s => s.bearer === side)
   const blocks: Block[] = []
   const gaps: Gap[] = []
   const seen = new Set<number>()
-  for (const timing of response.actions.filter(a => a.actor === side)) {
+  const timings = response.actions.filter(a => a.actor === side)
+  const rows = new Map(packRows(timings.map(t => ({ cast: t.cast, start: t.start, end: laneEnd(t) })))
+    .map(({ bar, row }) => [bar.cast, row]))
+  for (const timing of timings) {
+    const row = rows.get(timing.cast)!
     const ref = timing.index === null ? undefined : refs[timing.index]
     const action = lane.find(a => a.id === ref?.actionId)
     const firstRun = timing.index !== null && !seen.has(timing.index)
@@ -58,15 +67,15 @@ export function layoutLane(response: SimulationResponse, refs: ComboRef[], lane:
     const anchor = firstRun && action ? timing.earliest - toTicks(action.delay) : null
     const previousCast = [...blocks].reverse().find(b => b.slot === timing.action_type)
     const block: Block = {
-      actionId: action?.id ?? null, slot: timing.action_type, cast: timing.cast,
+      actionId: action?.id ?? null, slot: timing.action_type, stage: timing.stage, cast: timing.cast, row,
       start: timing.start, castEnd: timing.end,
-      end: Math.max(timing.end, timing.channel_end ?? 0, timing.dash_end ?? 0),
+      end: laneEnd(timing),
       interrupted: timing.interrupted, cooldownReady: timing.cooldown_ready, anchor
     }
     if (anchor !== null && anchor < timing.earliest) {
-      gaps.push({ actionId: block.actionId, kind: 'delay', from: anchor, to: timing.earliest })
+      gaps.push({ actionId: block.actionId, kind: 'delay', row, from: anchor, to: timing.earliest })
     }
-    gaps.push(...waits(block.actionId, timing.earliest, timing.start, previousCast?.cooldownReady ?? null, statuses))
+    gaps.push(...waits(block.actionId, row, timing.earliest, timing.start, previousCast?.cooldownReady ?? null, statuses))
     blocks.push(block)
   }
   const hits = response.effect_list
@@ -77,18 +86,18 @@ export function layoutLane(response: SimulationResponse, refs: ComboRef[], lane:
 
 /** Why an action started after `earliest`: first its own cooldown, then CC, else something the timeline doesn't show
  * (resource, a buff that blocks the slot, a stage condition). */
-function waits(actionId: number | null, earliest: number, start: number, cooldownReady: number | null,
+function waits(actionId: number | null, row: number, earliest: number, start: number, cooldownReady: number | null,
                statuses: StatusInterval[]): Gap[] {
   const gaps: Gap[] = []
   let from = earliest
   if (cooldownReady !== null && cooldownReady > from && from < start) {
     const to = Math.min(cooldownReady, start)
-    gaps.push({ actionId, kind: 'cooldown', from, to })
+    gaps.push({ actionId, kind: 'cooldown', row, from, to })
     from = to
   }
   if (from < start) {
     const controlled = statuses.some(s => isControl(s.type_) && s.start < start && (s.end ?? Infinity) > from)
-    gaps.push({ actionId, kind: controlled ? 'cc' : 'waiting', from, to: start })
+    gaps.push({ actionId, kind: controlled ? 'cc' : 'waiting', row, from, to: start })
   }
   return gaps
 }
@@ -109,7 +118,7 @@ export function laneEvents(layout: LaneLayout, response: SimulationResponse, sid
                            nameOf: (slot: ActionType) => string = slot => slot.toUpperCase()): LaneEvent[] {
   const events: LaneEvent[] = []
   for (const block of layout.blocks) {
-    const name = nameOf(block.slot)
+    const name = block.stage > 0 ? `${nameOf(block.slot)} (recast ${block.stage + 1})` : nameOf(block.slot)
     events.push({ tick: block.start, label: `${name} starts` })
     if (block.castEnd > block.start) events.push({ tick: block.castEnd, label: `${name} cast time ends` })
     if (block.end > block.castEnd) events.push({ tick: block.end, label: `${name} ends` })
@@ -127,7 +136,7 @@ export function laneEvents(layout: LaneLayout, response: SimulationResponse, sid
   return events.sort((a, b) => a.tick - b.tick)
 }
 
-/** Rows for bars that may overlap (buffs, cooldowns): each bar takes the first row that is free at its start.
+/** Rows for bars that may overlap (blocks, buffs, cooldowns): each bar takes the first row that is free at its start.
  * `end` null runs to the fight's end. */
 export function packRows<T extends { start: number; end: number | null }>(bars: T[]): { bar: T; row: number }[] {
   const rowEnds: number[] = []

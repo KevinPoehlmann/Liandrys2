@@ -47,6 +47,7 @@ class ActionTiming(BaseModel):
     index: int | None  # its position in the request's combo
     actor: Actor
     action_type: ActionType  # the slot that ran, after swaps (Aphelios' weapons)
+    stage: int = 0  # the index of the ability stage that ran; above 0 it was a recast
     cast: int  # the cast instance, as in EffectResult.cast
     earliest: int  # when its delay let it start; a later start waited for a cooldown, CC, resource or stage condition
     start: int

@@ -6,8 +6,9 @@
     </p>
     <template v-else>
       <div class="head">
-        <img v-if="info!.icon" :src="info!.icon" class="icon" alt="">
+        <img v-if="icon" :src="icon" class="icon" alt="">
         <strong>{{ champion }} · {{ info!.name }}</strong>
+        <span v-if="block && block.stage > 0" class="note">recast {{ block.stage + 1 }}</span>
         <span v-if="block?.interrupted" class="note">interrupted by CC, started over</span>
       </div>
 
@@ -58,7 +59,7 @@
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { type ScenarioInput, TICK_SECONDS, toSeconds } from './api'
 import { AXIS } from './axis'
-import type { SlotInfo } from './catalog'
+import { type SlotInfo, stageIcon } from './catalog'
 import { type Block, type Gap, type GapKind, type LaneEvent, delayFor } from './layout'
 import { valueOf } from './inputs'
 import type { CritNote } from './crits'
@@ -96,6 +97,7 @@ const CRIT: [boolean | null, string, string][] = [
 ]
 const WAIT_TEXT: Record<GapKind, string> = { delay: 'delay', cooldown: 'waits for its cooldown', cc: 'waits out CC', waiting: 'waits' }
 
+const icon = computed(() => (props.info ? stageIcon(props.info, props.block?.stage ?? 0) : null))
 const seconds = (ticks: number) => `${toSeconds(ticks)} s`
 const critText = computed(() => {
   const note = props.critNote

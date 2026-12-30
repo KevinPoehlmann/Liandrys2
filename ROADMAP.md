@@ -60,8 +60,6 @@ All steps done (decisions "Node 26" to "Reference review").
 ### 5d: Close
 
 - [ ] **UI polish to the owner's taste:** the look (colors, spacing, sizes, order) once all parts of 5c are in, so nothing gets polished twice; handling and behavior get fixed right away in the step that built them. Collect here what comes up while using it:
-  - Combo timeline: an action during another cast (Lux E's detonation during R) is drawn after that cast, because blocks never cover each other (`placedBlocks`); its times are right
-  - Combo timeline: show a recast as one (Lux' second E looks like a new E today), e.g. a mark on the block, the stage's own icon (`Stage.icon`) or a link to its first cast. The response doesn't say which stage ran, so `ActionTiming` needs the stage's index first (a small response addition)
 - [x] Raspberry Pi dev deploy (decisions "Raspberry Pi dev deploy"): `scripts/deploy-pi.sh code|data|all`; the production build at the end of Phase 6
 
 ## Phase 6: AI drafts, improved and scaled

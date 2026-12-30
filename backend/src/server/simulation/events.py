@@ -92,4 +92,5 @@ class ActionEffect:
     windup_cancel: set = field(default_factory=set)
     dash: DashEnd | None = None
     channel: ChannelEnd | None = None
+    stage: int = 0  # the index of the ability stage that ran
     buff_ends: list[str] = field(default_factory=list)  # the caster's buffs whose end the action moved (single_use)

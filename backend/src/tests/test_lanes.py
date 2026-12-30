@@ -93,6 +93,11 @@ class TestUsableDuringCasts:
     def test_the_recast_starts_during_another_cast(self, load_champion):
         assert self.starts(load_champion, [blue(ActionType.Q), blue(ActionType.E), blue(ActionType.Q)]) == [0, 0, 0]
 
+    def test_the_timing_says_which_stage_ran(self, load_champion):
+        sim = Simulation(self.vayne(load_champion), champion(load_champion, "darius"))
+        response = sim.do_combo([blue(ActionType.Q), blue(ActionType.E), blue(ActionType.Q)])
+        assert [timing.stage for timing in response.actions] == [0, 0, 1]
+
     def test_without_the_flag_it_waits_for_the_cast(self, load_champion):
         combo = [blue(ActionType.Q), blue(ActionType.E), blue(ActionType.Q)]
         assert self.starts(load_champion, combo, during_casts=False) == [0, 0, to_ticks(1)]

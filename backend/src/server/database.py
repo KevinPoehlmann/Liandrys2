@@ -307,6 +307,13 @@ async def fetch_champions_by_patch(patch: str) -> list[Champion]:
     return champions
 
 
+def _resolve_stage_images(champion: dict) -> None:
+    """Stages store only their icon's key; the lists carry the image it points to."""
+    icons = champion.get("icons", {})
+    for slot in ("q", "w", "e", "r"):
+        champion[slot]["stage_images"] = [icons.get(stage.get("icon")) for stage in champion[slot].get("stages", [])]
+
+
 async def fetch_short_champions_by_patch(patch: str) -> list[ShortChampion]:
     champions = []
     cursor = champion_collection.find(
@@ -322,6 +329,7 @@ async def fetch_short_champions_by_patch(patch: str) -> list[ShortChampion]:
             "validated": 1,
             "image": 1,
             "splash": 1,
+            "icons": 1,
             "passive.name": 1,
             "passive.image": 1,
             "q.name": 1,
@@ -329,29 +337,34 @@ async def fetch_short_champions_by_patch(patch: str) -> list[ShortChampion]:
             "q.rank_levels": 1,
             "q.free_rank_levels": 1,
             "q.image": 1,
+            "q.stages.icon": 1,
             "q.validated": 1,
             "w.name": 1,
             "w.maxrank": 1,
             "w.rank_levels": 1,
             "w.free_rank_levels": 1,
             "w.image": 1,
+            "w.stages.icon": 1,
             "w.validated": 1,
             "e.name": 1,
             "e.maxrank": 1,
             "e.rank_levels": 1,
             "e.free_rank_levels": 1,
             "e.image": 1,
+            "e.stages.icon": 1,
             "e.validated": 1,
             "r.name": 1,
             "r.maxrank": 1,
             "r.rank_levels": 1,
             "r.free_rank_levels": 1,
             "r.image": 1,
+            "r.stages.icon": 1,
             "r.validated": 1
         }
 ,
         sort=[("name", 1)])
     async for document in cursor:
+        _resolve_stage_images(document)
         champion = ShortChampion(**document)
         champions.append(champion)
     return champions

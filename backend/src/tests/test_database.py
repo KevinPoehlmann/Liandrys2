@@ -3,7 +3,7 @@ from unittest.mock import Mock
 import pytest
 
 import src.server.database as database
-from src.server.database import _keys_query, patch_document
+from src.server.database import _keys_query, _resolve_stage_images, patch_document
 from src.server.models.image import Image
 from src.server.models.patch import NewPatch, Patch, RuneTree
 
@@ -41,3 +41,14 @@ async def test_only_the_listed_objects_count(monkeypatch):
     assert counts["loaded_item_count"] == 1
     assert queries[2] == {"$and": [{"patch": "16.23.1"}, {"item_id": {"$in": ["1001"]}}]}
     assert queries[3]["$and"][0] == queries[2]  # changed: the same objects, with changes
+
+
+def test_stage_images_come_from_the_champions_icons():
+    second = {"full": "aatrox_q2.png", "group": "spell"}
+    champion = {"icons": {"aatrox_q2": second}, "w": {}, "e": {}, "r": {},
+                "q": {"stages": [{"icon": None}, {"icon": "aatrox_q2"}, {"icon": "renamed"}]}}
+
+    _resolve_stage_images(champion)
+
+    assert champion["q"]["stage_images"] == [None, second, None]
+    assert champion["w"]["stage_images"] == []

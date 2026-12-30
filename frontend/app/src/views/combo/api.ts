@@ -100,6 +100,7 @@ export interface ActionTiming {
   index: number | null  // its position in the request's combo
   actor: Actor
   action_type: ActionType
+  stage: number  // the index of the ability stage that ran; above 0 it was a recast
   cast: number
   earliest: number
   start: number

@@ -16,6 +16,7 @@ export interface Image {
 export interface AbilityEntry extends RankRules {
   name: string
   image: Image
+  stage_images: (Image | null)[]  // per stage its own icon, null shows the ability's
 }
 
 export interface ChampionEntry {
@@ -130,19 +131,26 @@ export interface SlotInfo {
   slot: ActionType
   name: string
   icon: string | null
+  stageIcons: (string | null)[]  // per stage of a recast ability; null shows `icon`
   rank: number | null  // ability points in Q/W/E/R; null for slots without ranks
   maxRank: number
 }
 
+export const stageIcon = (info: SlotInfo, stage: number) => info.stageIcons[stage] ?? info.icon
+
 const RANKED: Slot[] = ['q', 'w', 'e', 'r']
 
 export function slotInfo(slot: ActionType, build: Build, data: PatchData): SlotInfo {
-  const plain = (name: string, icon: string | null): SlotInfo => ({ slot, name, icon, rank: null, maxRank: 0 })
+  const plain = (name: string, icon: string | null): SlotInfo => ({ slot, name, icon, stageIcons: [], rank: null, maxRank: 0 })
   const champion = data.champions.find(c => c.champion_id === build.championId)
   if (slot === 'ba') return plain('Attack', basicAttackIcon)
   if (champion && (RANKED as string[]).includes(slot)) {
     const ability = champion[slot as Slot]
-    return { slot, name: ability.name, icon: imageUrl(ability.image), rank: build.abilityPoints[slot as Slot], maxRank: ability.maxrank }
+    return {
+      slot, name: ability.name, icon: imageUrl(ability.image),
+      stageIcons: ability.stage_images.map(image => (image ? imageUrl(image) : null)),
+      rank: build.abilityPoints[slot as Slot], maxRank: ability.maxrank
+    }
   }
   if (slot === 's1' || slot === 's2') {
     const spell = data.summonerspells.find(s => s.key === build.summonerspells[Number(slot[1]) - 1])

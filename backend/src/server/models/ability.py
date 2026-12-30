@@ -108,4 +108,5 @@ class ShortChampionAbility(BaseModel):
     rank_levels: list[int] = []
     free_rank_levels: list[int] = []
     image: Image
+    stage_images: list[Image | None] = []  # per stage its own icon's image; None shows the ability's
     validated: bool

@@ -5,7 +5,7 @@ import { type ComboAction, type ComboRef, newAction } from './variant'
 
 function timing(index: number | null, values: Partial<ActionTiming>): ActionTiming {
   return {
-    index, actor: 'blue', action_type: 'q', cast: index ?? 99, earliest: 0, start: 0, end: 10,
+    index, actor: 'blue', action_type: 'q', stage: 0, cast: index ?? 99, earliest: 0, start: 0, end: 10,
     channel_end: null, dash_end: null, cooldown_ready: null, interrupted: false, ...values
   }
 }
@@ -39,7 +39,7 @@ describe('layoutLane', () => {
       timing(0, { action_type: 'ba', start: 0, end: 12 }),
       timing(1, { earliest: 22, start: 22, end: 30 })
     ]), refs, actions, 'blue')
-    expect(layout.gaps).toEqual([{ actionId: q.id, kind: 'delay', from: 12, to: 22 }])
+    expect(layout.gaps).toEqual([{ actionId: q.id, kind: 'delay', row: 0, from: 12, to: 22 }])
     expect(layout.blocks[1].anchor).toBe(12)
   })
 
@@ -63,6 +63,19 @@ describe('layoutLane', () => {
     ]), refs, actions, 'blue')
     expect(layout.blocks.map(b => b.anchor)).toEqual([0, null])
     expect(layout.blocks.map(b => b.actionId)).toEqual([actions[0].id, actions[0].id])
+  })
+
+  it('puts an action during another cast in a second row, with its delay', () => {
+    const detonation = { ...newAction('e'), delay: 0.33 }  // 10 ticks
+    const { lane: actions, refs } = lane(newAction('e'), newAction('r'), detonation, newAction('ba'))
+    const layout = layoutLane(response([
+      timing(0, { action_type: 'e', start: 0, end: 8 }),
+      timing(1, { action_type: 'r', earliest: 8, start: 8, end: 38 }),
+      timing(2, { action_type: 'e', stage: 1, earliest: 18, start: 18, end: 18 }),
+      timing(3, { action_type: 'ba', earliest: 38, start: 38, end: 45 })
+    ]), refs, actions, 'blue')
+    expect(layout.blocks.map(b => [b.row, b.stage, b.start])).toEqual([[0, 0, 0], [0, 0, 8], [1, 1, 18], [0, 0, 38]])
+    expect(layout.gaps).toEqual([{ actionId: detonation.id, kind: 'delay', row: 1, from: 8, to: 18 }])
   })
 
   it('leaves out the other side and pets', () => {
