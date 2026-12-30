@@ -43,24 +43,9 @@ Done, see [docs/decisions.md](docs/decisions.md#phase-4-admin-side-complete). Th
 - [x] Loader: `champion_builder.py`, `patchloader.py`, `cdragon.py`, `champion_patcher.py`, `wiki_text.py`
 - [x] Optional, lower priority: admin editor (`utils/schema.ts`, `PatchLoader.vue`, `Migration.vue`) and the user app's `fetch.ts`/`errors.ts`
 
-## Phase 5: User side V1
+## Phase 5: User side V1 ✅
 
-### 5a: Simulation and formats (backend)
-
-All steps done (decisions "Timeline" to "What the user sees when something can't run"), incl. the Practice Tool check of Hijack.
-
-### 5b: UI design
-
-All steps done (decisions "UI design"). The mockups stay in `docs/mockups/` as the reference for 5c.
-
-### 5c: User UI (Vue, TypeScript)
-
-All steps done (decisions "Node 26" to "Reference review").
-
-### 5d: Close
-
-- [ ] **UI polish to the owner's taste:** the look (colors, spacing, sizes, order) once all parts of 5c are in, so nothing gets polished twice; handling and behavior get fixed right away in the step that built them. Collect here what comes up while using it:
-- [x] Raspberry Pi dev deploy (decisions "Raspberry Pi dev deploy"): `scripts/deploy-pi.sh code|data|all`; the production build at the end of Phase 6
+Done, see [docs/decisions.md](docs/decisions.md#phase-5-user-side-v1). The UI mockups stay in `docs/mockups/`; the Pi's dev deploy is `scripts/deploy-pi.sh code|data|all`, its production build comes at the end of Phase 6. Further UI polish waits for the beta (Phase 7, "Public release").
 
 ## Phase 6: AI drafts, improved and scaled
 

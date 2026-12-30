@@ -6,8 +6,8 @@
   --cc: 220, 38, 38; --soft: 124, 58, 237; --gridline: rgba(0, 0, 0, .04); --crosshair: rgba(0, 0, 0, .35);
   --label: 110px;
   /* The chart's categorical slots (validated for color vision deficiencies, in this order) and its neutrals. */
-  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
-  --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
+  --series-1: #3676c3; --series-2: #da7445; --series-3: #3daa8d; --series-4: #dda141;
+  --series-5: #d880a2; --series-6: #277d2a; --series-7: #614ec1; --series-8: #d1514e;
   --series-true: #b8c0cc; --series-other: #64748b;
   color: var(--text);
 }
@@ -15,9 +15,9 @@
   --panel: #182030; --panel2: #202a3c; --line: #2e3a50; --text: #e6e9ef; --muted: #8b95a8;
   --blue: #3b82f6; --blue-block: #2557b8; --red: #ef4444; --red-block: #b03030; --accent: #fbbf24;
   --cc: 248, 113, 113; --soft: 167, 139, 250; --gridline: rgba(255, 255, 255, .025); --crosshair: rgba(255, 255, 255, .35);
-  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
-  --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
-  --series-true: #e5e7eb; --series-other: #7c8799;
+  --series-1: #4b8dda; --series-2: #d87245; --series-3: #41a48a; --series-4: #c89241;
+  --series-5: #d35f8b; --series-6: #41a744; --series-7: #988cde; --series-8: #dc706e;
+  --series-true: #b9c2d0; --series-other: #7c8799;
 }
 @media (max-width: 700px) {
   .combo { --label: 48px; }

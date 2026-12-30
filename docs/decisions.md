@@ -1041,6 +1041,7 @@ The owner checked the whole reference set (test group, pilot, Smite: 14 champion
 - ✅ **Icons in the chart's legend, crosshair tooltip and item values** (owner), the name is the tooltip; what has none (damage types, "Other", "Mitigated") keeps its name. `keySources` says which side a key comes from (damage taken: the enemy's abilities), `originInfo` finds the name and icon in that side's build. A pet's name and "shield" stay beside the icon
 - ✅ **"Items" without a split is one color** (owner; it showed the abilities' colors): without items, while the values are computed, and for damage taken, whose item values are health. What was mitigated stays apart
 - ✅ **By ability in a fixed order** (owner, over the biggest first): attack, passive, Q, W, E, R, the pets', summoner spells, items, runes; the stacked areas follow the legend. The legend shows the whole kit of the champion that deals the damage, what did none pale with 0, so every ability keeps its place; summoner spells and items only when they did damage. The colored box holds the letter (A, P, Q ...) and the icon. Damage types and items stay sorted by size
+- ✅ **Calmer chart colors** (owner: they stood out from the page): the same hues at 80 % of the chroma, light mode slightly darker. Further down, neighbors fail the check for normal vision. The kit's slots follow the stacking order now, since the palette is validated (color vision deficiencies) only for neighboring slots; the fixed order had put the passive's green on Q's orange
 
 ### Docs cleanup
 

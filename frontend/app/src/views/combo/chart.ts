@@ -13,7 +13,7 @@ export const OTHER = 'Other'
 // A source keeps its color whatever else is in the combo: the slots are fixed, only items, runes, summoner spells
 // and pets share the last two, and anything beyond them folds into "Other" (a generated ninth hue isn't readable).
 const FIXED_SLOTS: Record<ChartGroup, Record<string, number>> = {
-  ability: { BA: 1, Q: 2, W: 3, E: 4, R: 5, passive: 6 },
+  ability: { BA: 1, passive: 2, Q: 3, W: 4, E: 5, R: 6 },  // in stacking order: only neighboring slots are validated
   type: { Magic: 1, Physical: 2 },
   item: {}
 }

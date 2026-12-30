@@ -16,7 +16,7 @@ describe('totalOnly', () => {
 describe('colorEntries', () => {
   it('gives abilities fixed colors, whatever else is in the combo', () => {
     const { colors } = colorEntries([entry('R'), entry('Q')], 'ability')
-    expect(colors).toEqual({ R: 'var(--series-5)', Q: 'var(--series-2)' })
+    expect(colors).toEqual({ R: 'var(--series-6)', Q: 'var(--series-3)' })
   })
 
   it('shares two slots among the biggest other sources and folds the rest', () => {
