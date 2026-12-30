@@ -10,7 +10,7 @@
         </button>
       </div>
       <span class="note">Click shows an item; right click, double click or Enter buys it.</span>
-      <button type="button" class="btn ml-auto" @click="emit('close')">Close</button>
+      <button type="button" class="btn ml-auto" @click="emit('close')"><span class="cross">✕</span> Close</button>
     </div>
     <!-- A double click buys; without this it would also select the texts and icons around it. -->
     <div class="body" @mousedown="event => event.detail > 1 && event.preventDefault()">

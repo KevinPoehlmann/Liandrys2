@@ -28,6 +28,8 @@
 .combo .pill.on { border-color: var(--accent); color: var(--accent); }
 .combo .btn { border: 1px solid var(--line); background: var(--panel2); border-radius: 6px; padding: 3px 10px; font-size: 13px; }
 .combo .btn:hover:not(:disabled) { border-color: var(--muted); }
+.combo .btn .cross { color: var(--red); font-weight: 700; }
+.combo .btn:hover:has(.cross) { border-color: var(--red); }
 .combo .btn:disabled { opacity: .35; cursor: default; }
 .combo .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .combo .seg button { background: transparent; padding: 2px 9px; font-size: 12px; }

@@ -3,7 +3,7 @@
        what they fill, so they get the whole width; one at a time. -->
   <div class="setup" :class="side" :style="background">
     <div class="build">
-      <div class="wide">
+      <div class="wide champion" :class="{ open: picking }">
         <h4>{{ build.dummy ? 'Target dummy' : 'Champion and level' }}</h4>
         <div class="flex flex-wrap items-start gap-4">
           <button ref="unitArea" type="button" class="unit" :title="picking ? 'close the picker' : 'change'" @click="toggleChampions">
@@ -60,18 +60,18 @@
           </div>
         </div>
       </div>
-      <div ref="itemArea" class="equipment" @click="panel = { kind: 'items' }">
+      <div ref="itemArea" class="equipment" :class="{ open: shopOpen }" @click="panel = { kind: 'items' }">
         <h4>Items</h4>
         <div class="slots">
           <button v-for="(item, slot) in items" :key="slot" type="button" class="slot"
-                  :class="{ bad: problems[slot], boots: slot === BOOTS_SLOT }"
+                  :class="{ bad: problems[slot], removable: shopOpen && item, boots: slot === BOOTS_SLOT }"
                   :style="slotPlace(slot)" :title="slotTitle(item, slot)" @click.stop="clickItem(slot)">
             <img v-if="item" :src="imageUrl(item.image)" alt="">
           </button>
         </div>
         <span class="gold"><img :src="goldIcon" alt="gold">{{ totalGold(build.items, data.items) }}</span>
       </div>
-      <div v-if="!build.dummy" ref="spellArea" class="equipment" @click="openSpells(null)">
+      <div v-if="!build.dummy" ref="spellArea" class="equipment" :class="{ open: spellSlot !== null }" @click="openSpells(null)">
         <h4>Summoner spells</h4>
         <div class="flex gap-1">
           <button v-for="(spell, slot) in summonerspells" :key="slot" type="button" class="slot"
@@ -81,7 +81,7 @@
           </button>
         </div>
       </div>
-      <div v-if="!build.dummy" ref="runeArea" class="equipment" @click="panel = { kind: 'runes' }">
+      <div v-if="!build.dummy" ref="runeArea" class="equipment" :class="{ open: panel?.kind === 'runes' }" @click="panel = { kind: 'runes' }">
         <h4>Runes</h4>
         <div class="page" :class="{ on: panel?.kind === 'runes' }">
           <span class="flex flex-col gap-1">
@@ -365,6 +365,16 @@ h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing
 .slot.boots:not(.on, .bad) { border-style: dotted; }
 .slot img { width: 100%; height: 100%; object-fit: cover; }
 .equipment { cursor: pointer; }
+/* What a click opens lights up under the mouse; the title stays lit while its picker is open. */
+h4, .slot, .page, .portrait { transition: color .15s, border-color .15s; }
+.equipment:hover > h4, .equipment.open > h4, .champion:has(.unit:hover) > h4, .champion.open > h4 { color: var(--accent); }
+.equipment:hover .slot:not(.on, .bad) { border-color: var(--muted); }
+/* While the shop is open, a click takes the item out. */
+.slot.removable { position: relative; }
+.slot.removable:hover::after { content: '✕'; position: absolute; top: 0; right: 0; width: 16px; height: 16px; font-size: 11px;
+  font-weight: 700; line-height: 16px; color: #fff; background: var(--red); border-bottom-left-radius: 6px; }
+.equipment .slot:hover:not(.bad), .equipment:hover .page, .unit:hover .portrait { border-color: var(--accent); }
+.equipment .slot.removable:hover:not(.bad) { border: 2px solid var(--red); }
 .page { display: inline-flex; align-items: flex-start; gap: 8px; padding: 4px; border-radius: 6px; border: 1px dashed var(--line); }
 .page.on { border: 2px solid var(--accent); }
 .rune { width: 22px; height: 22px; border-radius: 50%; background: var(--panel2); }

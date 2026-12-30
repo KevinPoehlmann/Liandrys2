@@ -5,7 +5,7 @@
       <button type="button" class="btn ml-auto" :disabled="!selection.refs.length && !selection.trees.primary" @click="emit('clear')">
         Clear Page
       </button>
-      <button type="button" class="btn" @click="emit('close')">Close</button>
+      <button type="button" class="btn" @click="emit('close')"><span class="cross">✕</span> Close</button>
     </div>
     <div class="body">
       <section v-for="column in columns" :key="column.label" class="column">
